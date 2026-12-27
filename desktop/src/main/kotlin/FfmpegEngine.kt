@@ -133,7 +133,7 @@ class FfmpegEngine(private val ffmpeg: String, private val cache: SongCache, pri
     /** All songs at the same loudness; never louder than the limiter can carry with grace. */
     private fun gainFor(t: Track, s: SoundSettings): Double = if (!s.on || !s.even || s.pure && t.lossless) 1.0 else levels[t.id]?.let { 10.0.pow(((-14.0 - it).coerceIn(-14.0, 5.0)) / 20) } ?: 1.0
 
-    private val mixer = Thread({ mix() }, "mixer").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
+    private val mixer = Thread({ mix() }, "mixer").apply { isDaemon = true; priority = Thread.NORM_PRIORITY + 2; start() }
     private fun mix() {
         val n = 960; val b = FloatArray(n * 2)
         while (alive) {

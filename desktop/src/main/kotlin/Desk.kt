@@ -28,7 +28,7 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
         val ffmpeg: String = parts?.let { File(it, if (windows) "ffmpeg.exe" else "ffmpeg") }?.takeIf { it.exists() }?.path ?: "ffmpeg"
     }
     override val form get() = Form.Desk
-    override val version: String = System.getProperty("bbmplay.version") ?: "1.0.6"
+    override val version: String = System.getProperty("bbmplay.version") ?: "1.0.7"
     override val country: String get() = java.util.Locale.getDefault().country.ifEmpty { "US" }
     override val language: String get() = java.util.Locale.getDefault().language.ifEmpty { "en" }
     var window: Frame? = null

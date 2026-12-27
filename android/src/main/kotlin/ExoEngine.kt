@@ -175,7 +175,7 @@ class ExoEngine(private val c: Context, private val cache: SongCache, private va
         main.postDelayed(beat, if (fadeMs > 0 || left < f + 1500) 25 else 300)
     }
     override fun play() { if (now == null) return; if (!focus()) return; want = true; if (deck.exo.playbackState == androidx.media3.common.Player.STATE_IDLE) deck.exo.prepare(); deck.exo.playWhenReady = true; if (fadeMs > 0) other?.exo?.playWhenReady = true; tick(); listener?.changed() }
-    override fun pause() { want = false; paused = false; hold(); listener?.changed() }
+    override fun pause() { want = false; paused = false; hold(); if (tv) unfocus(); listener?.changed() }
     private fun hold() { deck.exo.playWhenReady = false; if (fadeMs > 0) { fadeMs = 0; other?.exo?.stop(); volume() } }
     override fun seek(ms: Long) { deck.exo.seekTo(ms); if (fadeMs > 0) { fadeMs = 0; other?.exo?.stop(); volume() }; tick() }
     private fun volume() { if (fadeMs == 0L) deck.exo.volume = gain * duck }

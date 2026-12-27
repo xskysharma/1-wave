@@ -40,6 +40,10 @@ val LocalStill = staticCompositionLocalOf { false }
 val LocalKeys = staticCompositionLocalOf { mutableStateOf(false) }
 /** 3D touch: what is pressed tilts and catches the light. */
 val LocalDeep = staticCompositionLocalOf { true }
+/** Whether frosted glass blur is enabled in settings: provided once at the root so individual glass panes never subscribe to LibraryData. */
+val LocalGlass = compositionLocalOf { true }
+/** Whether living backgrounds and wave motion are enabled in settings. */
+val LocalMotion = compositionLocalOf { true }
 
 /** The colours of a picture: a deep one for the ground, two that glow, and one that can carry text. */
 @Immutable data class Tones(val deep: Color, val glow: Color, val second: Color, val accent: Color, val tiny: ImageBitmap? = null)
@@ -124,19 +128,34 @@ fun calm(c: Color, most: Float = 0.20f): Color { var x = c; repeat(24) { if (x.l
 
 @Composable
 fun BbmTheme(app: Bbm, form: Form, wide: Boolean, tones: Tones?, still: Boolean = false, low: Boolean = false, large: Float = 1f, content: @Composable () -> Unit) {
-    val d by app.library.data.collectAsState(); val s = d.settings
+    // Subscribe ONLY to appearance-relevant settings so likes, downloads, history, or queue changes never recompose the root theme.
+    val appearance by remember(app) {
+        app.library.data.let { flow ->
+            kotlinx.coroutines.flow.flow {
+                var last: List<Any?>? = null
+                flow.collect { d ->
+                    val s = d.settings
+                    val key = listOf(s.look, s.accent, s.touch3d, s.glass, s.motion)
+                    if (key != last) { last = key; emit(s) }
+                }
+            }
+        }
+    }.collectAsState(app.library.data.value.settings)
+    val s = appearance
     val dark = when (s.look) { Look.System -> form == Form.Tv || isSystemInDarkTheme(); Look.Light -> false; else -> true }
     val own = s.accent?.let { Color(it) }
     val t = own?.let { val (h, sa, _) = hsl(it); Tones(tone(h, sa * 0.6f, 0.1f), it, tone(h + 40, sa * 0.9f, 0.5f), tone(h, sa, 0.7f), tones?.tiny) } ?: tones ?: Violet
-    // The colours of a new song come in a few small steps and not with every picture: each step paints all that is in sight anew, and that would hold up a page that is just opening.
-    var c by remember { mutableStateOf(listOf(t.glow, t.second, t.deep, t.accent)) }; val to = listOf(t.glow, t.second, t.deep, t.accent); val steps = if (still) 1 else if (form == Form.Tv) 4 else 12
-    LaunchedEffect(to) { if (c != to) { val from = c; if (steps > 1) delay(260); for (i in 1..steps) { val k = i / steps.toFloat(); c = List(4) { lerp(from[it], to[it], k) }; if (i < steps) delay(55) } } }; val (glow, second, deep, acc) = c
-    val p = paintOf(dark, s.look == Look.Black, form == Form.Tv, glow, second, deep, acc)
+    // Smooth stepped color transition: few enough steps to avoid frame storms on Windows while keeping song transitions calm.
+    var c by remember { mutableStateOf(listOf(t.glow, t.second, t.deep, t.accent)) }; val to = listOf(t.glow, t.second, t.deep, t.accent); val steps = if (still) 1 else if (form == Form.Tv) 4 else if (form == Form.Desk) 6 else 10
+    LaunchedEffect(to) { if (c != to) { val from = c; if (steps > 1) delay(220); for (i in 1..steps) { val k = i / steps.toFloat(); c = List(4) { lerp(from[it], to[it], k) }; if (i < steps) delay(if (form == Form.Desk) 65 else 55) } } }; val (glow, second, deep, acc) = c
+    val black = s.look == Look.Black
+    val p = remember(dark, black, form, glow, second, deep, acc) { paintOf(dark, black, form == Form.Tv, glow, second, deep, acc) }
     val fonts = remember { FontFamily(listOf(400, 500, 600, 700, 800).map { app.platform.font(FontWeight(it)) }) }
-    val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(primary = p.accent, onPrimary = p.onAccent, background = p.ground, onBackground = p.text, surface = p.panel, onSurface = p.text, onSurfaceVariant = p.soft, surfaceContainer = p.panel, surfaceContainerHigh = p.high)
+    val scheme = remember(p) { (if (p.dark) darkColorScheme() else lightColorScheme()).copy(primary = p.accent, onPrimary = p.onAccent, background = p.ground, onBackground = p.text, surface = p.panel, onSurface = p.text, onSurfaceVariant = p.soft, surfaceContainer = p.panel, surfaceContainerHigh = p.high) }
     val base = LocalDensity.current
     val zoom = large * when (form) { Form.Tv -> 0.94f; else -> 1f }
-    CompositionLocalProvider(LocalApp provides app, LocalForm provides form, LocalWide provides wide, LocalLow provides low, LocalPaint provides p, LocalStill provides still, LocalDeep provides app.library.data.collectAsState().value.settings.touch3d, LocalDensity provides Density(base.density * zoom, base.fontScale)) {
+    val density = remember(base.density, base.fontScale, zoom) { Density(base.density * zoom, base.fontScale) }
+    CompositionLocalProvider(LocalApp provides app, LocalForm provides form, LocalWide provides wide, LocalLow provides low, LocalPaint provides p, LocalStill provides still, LocalDeep provides s.touch3d, LocalGlass provides s.glass, LocalMotion provides s.motion, LocalDensity provides density) {
         MaterialTheme(scheme) { ProvideTextStyle(TextStyle(fontFamily = fonts, color = p.text)) { content() } }
     }
 }

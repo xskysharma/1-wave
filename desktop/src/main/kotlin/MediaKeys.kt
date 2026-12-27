@@ -18,7 +18,7 @@ object MediaKeys {
     /** Set by the window: brings it to the front. */
     var raise: () -> Unit = {}; var quit: () -> Unit = {}
     /** Windows: the system's own media panel once there is a window; the plain keys only where that fails. */
-    fun panel(app: Bbm, w: java.awt.Window) { if (Desk.windows) Thread({ runCatching { Smtc(app, w).follow(); note(app, "on") }.onFailure { note(app, it.stackTraceToString()); runCatching { windows(app) } } }, "media-panel").apply { isDaemon = true; start() } }
+    fun panel(app: Bbm, w: java.awt.Window) { if (Desk.windows) { val hwnd = runCatching { com.sun.jna.Native.getComponentPointer(w) }.getOrNull() ?: return; Thread({ runCatching { Smtc(app, hwnd).follow(); note(app, "on") }.onFailure { note(app, it.stackTraceToString()); runCatching { windows(app) } } }, "media-panel").apply { isDaemon = true; start() } } }
     private fun note(app: Bbm, t: String) { runCatching { java.io.File(app.platform.dir, "panel.txt").writeText(t) } }
     fun start(app: Bbm) { Thread({ runCatching { if (!Desk.windows) linux(app) } }, "media-keys").apply { isDaemon = true; start() } }
     private fun on(app: Bbm, f: () -> Unit) { app.scope.launch { f() } }

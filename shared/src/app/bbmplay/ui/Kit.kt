@@ -58,14 +58,25 @@ fun Modifier.tap(shape: Shape = RoundedCornerShape(14.dp), sink: Float = 0.96f, 
     val deep = LocalDeep.current; val tv = LocalForm.current == Form.Tv; val tick = if (deep && !tv) LocalApp.current.platform else null
     // Held down, it sinks further until its options open.
     var further by remember { mutableStateOf(false) }; if (hold != null && deep) LaunchedEffect(down) { further = false; if (down) { delay(130); further = true } }
-    val z = animateFloatAsState(if (down) sink - (if (further) 0.035f else 0f) else if (lit) grow else 1f, spring(dampingRatio = 0.7f, stiffness = 700f), label = "tap")
-    val glow = animateFloatAsState(if (lit) 1f else if (over) 0.35f else 0f, tween(if (tv && deep) 320 else 140), label = "over")
+    val z = animateFloatAsState(if (down) sink - (if (further) 0.035f else 0f) else if (lit) grow.coerceAtMost(1.045f) else 1f, spring(dampingRatio = 0.72f, stiffness = 680f), label = "tap")
+    val glow = animateFloatAsState(if (lit) 1f else if (over) 0.35f else 0f, tween(if (tv && deep) 240 else 120), label = "over")
     val spot = LocalSpot.current; val me = if (spot != null) remember { FocusRequester() } else null
-    this.then(if (spot != null) Modifier.focusRequester(me!!).onFocusChanged { if (it.isFocused) spot.value = me } else Modifier).graphicsLayer { val lift = if (tv && deep) 1f + glow.value * (10.dp.toPx() / size.width.coerceAtLeast(1f)).coerceAtMost(0.06f) else 1f; scaleX = z.value * lift; scaleY = z.value * lift }.then(if (deep && !tv) Modifier.deep(shape) else Modifier)
-        .drawWithContent { drawContent(); val g = glow.value; if (g > 0f) { val o = shape.createOutline(size, layoutDirection, this)
-            if (!lit || !ring) drawOutline(o, p.text.copy(alpha = 0.10f * g)); if (lit && ring) { if (out) { val e = 4.5.dp.toPx(); translate(-e, -e) { drawOutline(shape.createOutline(Size(size.width + 2 * e, size.height + 2 * e), layoutDirection, this), p.text.copy(alpha = g), style = Stroke(2.5.dp.toPx())) } } else drawOutline(o, p.text.copy(alpha = g), style = Stroke(2.5.dp.toPx())) }
+    this.then(if (lit) Modifier.zIndex(1f) else Modifier)
+        .then(if (spot != null) Modifier.focusRequester(me!!).onFocusChanged { if (it.isFocused) spot.value = me } else Modifier)
+        .graphicsLayer { val lift = if (tv && deep) 1f + glow.value * (6.dp.toPx() / size.width.coerceAtLeast(1f)).coerceAtMost(0.035f) else 1f; scaleX = z.value * lift; scaleY = z.value * lift }
+        .then(if (deep && !tv) Modifier.deep(shape) else Modifier)
+        .drawWithContent { drawContent(); val g = glow.value; if (g > 0.005f) { val o = shape.createOutline(size, layoutDirection, this)
+            if (!lit || !ring) drawOutline(o, p.text.copy(alpha = (if (p.dark) 0.09f else 0.065f) * g))
+            if (lit && ring) {
+                if (tv) {
+                    val halo = 4.dp.toPx()
+                    translate(-halo, -halo) { drawOutline(shape.createOutline(Size(size.width + 2 * halo, size.height + 2 * halo), layoutDirection, this), p.accent.copy(alpha = 0.38f * g), style = Stroke(5.dp.toPx())) }
+                }
+                if (out) { val e = 4.5.dp.toPx(); translate(-e, -e) { drawOutline(shape.createOutline(Size(size.width + 2 * e, size.height + 2 * e), layoutDirection, this), Color.White.copy(alpha = g), style = Stroke(2.8.dp.toPx())) } }
+                else drawOutline(o, (if (tv) Color.White else p.text).copy(alpha = g), style = Stroke((if (tv) 2.8f else 2.5f).dp.toPx()))
+            }
             // On a television the light runs once across what the remote has reached.
-            if (tv && deep && lit && g < 1f) { val x = size.width * (g * 1.6f - 0.3f); val w = size.height.coerceAtLeast(size.width * 0.3f); drawOutline(o, Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(0.30f), Color.Transparent), Offset(x - w / 2, 0f), Offset(x + w / 2, size.height))) } } }
+            if (tv && deep && lit && g < 1f) { val x = size.width * (g * 1.6f - 0.3f); val w = size.height.coerceAtLeast(size.width * 0.3f); drawOutline(o, Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(0.28f), Color.Transparent), Offset(x - w / 2, 0f), Offset(x + w / 2, size.height))) } } }
         .combinedClickable(i, null, enabled, label, role, onLongClick = hold, onClick = if (tick != null) ({ tick.tick(); onClick() }) else onClick)
         .let { m -> if (hold != null) m.pointerInput(hold) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) { e.changes.forEach { it.consume() }; hold() } } } } else m }
 }
@@ -73,19 +84,50 @@ fun Modifier.tap(shape: Shape = RoundedCornerShape(14.dp), sink: Float = 0.96f, 
 /** On a television: a place where the page notes what the remote was on last. */
 val LocalSpot = staticCompositionLocalOf<MutableState<FocusRequester?>?> { null }
 val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
-/** Frosted glass: what lies behind melts into soft colour, and the upper rim catches the light. On a TV, and when glass is off, it is a plain pane. */
+/** Optical iOS/macOS frosted glass: crisp backdrop blur, vibrancy tint, specular meniscus sheen, and dual-hairline refraction rim drawn strictly along the clipped outline. */
 fun Modifier.glass(shape: Shape, strong: Boolean = false): Modifier = composed {
-    val p = paint; val h = LocalHaze.current; val on = h != null && LocalApp.current.platform.blurs && LocalForm.current != Form.Tv && LocalApp.current.library.data.collectAsState().value.settings.glass
-    // On a computer the glass is worked out from a smaller picture: behind so wide a blur nobody can tell, and a plain graphics chip keeps up while the page moves.
+    val p = paint; val h = LocalHaze.current; val on = h != null && LocalApp.current.platform.blurs && LocalForm.current != Form.Tv && LocalGlass.current
     val desk = LocalForm.current == Form.Desk
-    val tint = if (p.pure) Color(0xFF101013) else if (p.dark) lerp(lerp(p.ground, Color.White, 0.11f), p.glow, 0.05f) else lerp(Color.White, p.glow, 0.02f)
-    // Thin tint over a wide blur, the colours behind made a little richer, and the finest grain: the depth of real frosted glass.
-    val a = if (strong) (if (p.dark) 0.50f else 0.58f) else if (p.dark) 0.42f else 0.46f
-    val m = if (on) clip(shape).hazeEffect(h) { blurRadius = if (strong) 64.dp else 52.dp; noiseFactor = 0.045f; inputScale = if (desk) HazeInputScale.Fixed(0.4f) else HazeInputScale.Auto; backgroundColor = p.ground; tints = listOf(HazeTint(p.glow.copy(if (p.dark) 0.09f else 0.05f)), HazeTint(tint.copy(alpha = a))) } else clip(shape).background(if (strong) tint else tint.copy(alpha = 0.98f))
-    m.drawWithCache { val d = density; val b = Brush.verticalGradient(0f to Color.White.copy(if (p.dark) 0.11f else 0.55f), 0.30f to Color.White.copy(if (p.dark) 0.025f else 0.14f), 0.70f to Color.Transparent, 1f to (if (p.dark) Color.Black.copy(0.10f) else p.glow.copy(0.05f))); val g = Offset(size.width * 0.12f, 0f); val z = maxOf(size.width * 0.75f, 120f * d); val s = Brush.radialGradient(listOf(Color.White.copy(if (p.dark) 0.09f else 0.40f), Color.Transparent), g, z)
-        onDrawWithContent { drawRect(b); drawRect(s); drawContent() } }
-        // Light on the rim: bright above on the left, a second gleam below on the right.
-        .border(1.dp, Brush.linearGradient(0f to Color.White.copy(if (p.dark) 0.46f else 1f), 0.32f to Color.White.copy(if (p.dark) 0.12f else 0.55f), 0.68f to Color.White.copy(if (p.dark) 0.05f else 0.35f), 1f to Color.White.copy(if (p.dark) 0.28f else 0.95f)), shape)
+    val tint = if (p.pure) Color(0xFF0E0F13) else if (p.dark) lerp(lerp(p.ground, Color.White, 0.12f), p.glow, 0.06f) else lerp(Color.White, p.glow, 0.025f)
+    val a = if (strong) (if (p.pure) 0.62f else if (p.dark) 0.50f else 0.68f) else if (p.pure) 0.52f else if (p.dark) 0.40f else 0.56f
+    val m = if (on) clip(shape).hazeEffect(h) {
+        blurRadius = if (strong) 44.dp else 32.dp
+        noiseFactor = if (desk) 0.028f else 0.036f
+        inputScale = if (desk) HazeInputScale.Fixed(0.28f) else HazeInputScale.Auto
+        backgroundColor = p.ground
+        tints = listOf(HazeTint(p.glow.copy(if (p.dark) 0.085f else 0.045f)), HazeTint(tint.copy(alpha = a)))
+    } else clip(shape).background(Brush.verticalGradient(listOf(tint.copy(alpha = if (strong) 0.96f else 0.93f), lerp(tint, p.ground, if (p.dark) 0.16f else 0.04f).copy(alpha = if (strong) 0.98f else 0.95f))))
+    m.drawWithCache {
+        val d = density
+        val o = shape.createOutline(size, layoutDirection, this)
+        val sheen = Brush.verticalGradient(
+            0f to Color.White.copy(if (p.dark) 0.14f else 0.68f),
+            0.22f to Color.White.copy(if (p.dark) 0.04f else 0.22f),
+            0.65f to Color.Transparent,
+            1f to (if (p.dark) Color.Black.copy(0.14f) else p.glow.copy(0.06f))
+        )
+        val bloom = Brush.radialGradient(
+            listOf(Color.White.copy(if (p.dark) 0.11f else 0.45f), Color.Transparent),
+            Offset(size.width * 0.16f, 0f),
+            maxOf(size.width * 0.72f, 110f * d)
+        )
+        val rim = Brush.linearGradient(
+            0f to Color.White.copy(if (p.dark) 0.52f else 1f),
+            0.28f to Color.White.copy(if (p.dark) 0.16f else 0.65f),
+            0.66f to Color.White.copy(if (p.dark) 0.06f else 0.34f),
+            1f to lerp(Color.White, p.glow, 0.22f).copy(if (p.dark) 0.34f else 0.92f)
+        )
+        val outerSep = if (p.dark) Color.Black.copy(0.26f) else Color(0xFF14161A).copy(0.085f)
+        val rimStroke = Stroke(1.05.dp.toPx())
+        val sepStroke = Stroke(0.75.dp.toPx())
+        onDrawWithContent {
+            drawOutline(o, sheen)
+            drawOutline(o, bloom)
+            drawContent()
+            drawOutline(o, rim, style = rimStroke)
+            drawOutline(o, outerSep, style = sepStroke)
+        }
+    }
 }
 
 @Composable fun T(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, color: Color = paint.text, lines: Int = 1, weight: FontWeight? = null, align: androidx.compose.ui.text.style.TextAlign? = null) =
@@ -113,7 +155,7 @@ fun Pill(text: String, icon: ImageVector? = null, filled: Boolean = false, big: 
 fun Chips(items: List<String>, chosen: Int, modifier: Modifier = Modifier, pad: Dp = side(), onPick: (Int) -> Unit) { val st = androidx.compose.foundation.lazy.rememberLazyListState()
     // The chosen one is always seen whole.
     LaunchedEffect(chosen) { if (chosen < 0) return@LaunchedEffect; val l = st.layoutInfo; val v = l.visibleItemsInfo.firstOrNull { it.index == chosen }; val over = v?.let { it.offset + it.size - (l.viewportEndOffset - l.afterContentPadding) }; if (v == null) st.scrollToItem(chosen) else if (v.offset < 0) st.animateScrollBy(v.offset.toFloat()) else if (over!! > 0) st.animateScrollBy(over.toFloat()) }
-    LazyRow(modifier.focusGroup().grab(st, true), st, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(modifier.focusRestorer().focusGroup().grab(st, true), st, contentPadding = PaddingValues(horizontal = pad, vertical = if (LocalForm.current == Form.Tv) 4.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     items(items.size) { i -> val on = i == chosen; val p = paint; val c by animateColorAsState(if (on) p.text else p.high.part(0.8f), label = "chip")
         Box(Modifier.height(36.dp).tap(CircleShape, role = Role.Tab) { onPick(i) }.semantics { selected = on }.clip(CircleShape).background(c).border(1.dp, if (on) Color.Transparent else p.line, CircleShape).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) { T(items[i], Type.item.copy(fontSize = 13.5.sp), color = if (on) p.ground else p.text) } }
 } }
@@ -134,10 +176,11 @@ fun Art(url: String?, modifier: Modifier = Modifier, shape: Shape = RoundedCorne
 /** The size a cover is asked for: larger on dense and very large screens, so that it is as sharp there as on any other. A few steps only, or every window would fetch its own. */
 fun sharp(px: Int, density: Float): Int = (px * (if (density <= 2.4f) 1f else if (density <= 3.4f) 1.5f else if (density <= 4.6f) 2f else 3f)).toInt().coerceAtMost(2880)
 
-/** Three bars that dance on the song that plays. */
+/** Three bars that dance on the song that plays. Paced cleanly so it never forces 60fps backdrop re-blurs on Windows. */
 @Composable fun Dancing(size: Dp = 18.dp, color: Color = Color.White) { val still = LocalStill.current; val st by LocalApp.current.player.state.collectAsState()
-    val t = if (still || !st.playing) remember { mutableFloatStateOf(0.6f) } else rememberInfiniteTransition(label = "dance").animateFloat(0f, 2 * PI.toFloat(), infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "dance")
-    Canvas(Modifier.size(size)) { val w = this.size.width / 5; for (i in 0..2) { val h = this.size.height * (0.3f + 0.65f * abs(sin(t.value * (1.6f + i * 0.45f) + i * 1.7f))); drawRoundRect(color, Offset(i * 2 * w, this.size.height - h), Size(w, h), CornerRadius(w / 2)) } } }
+    val t = remember { mutableFloatStateOf(0.6f) }
+    if (!still && st.playing) LaunchedEffect(Unit) { var last = withFrameMillis { it }; while (true) { delay(60); withFrameMillis { now -> t.floatValue = (t.floatValue + (now - last).coerceAtMost(120) * (2f * PI.toFloat() / 1400f)) % (2f * PI.toFloat()); last = now } } }
+    Canvas(Modifier.size(size)) { val w = this.size.width / 5; for (i in 0..2) { val h = this.size.height * (0.3f + 0.65f * abs(sin(t.floatValue * (1.6f + i * 0.45f) + i * 1.7f))); drawRoundRect(color, Offset(i * 2 * w, this.size.height - h), Size(w, h), CornerRadius(w / 2)) } } }
 
 @Composable fun Tag(text: String, color: Color = paint.accent) = Box(Modifier.clip(RoundedCornerShape(5.dp)).background(color.copy(0.16f)).padding(horizontal = 5.dp, vertical = 1.5.dp)) { T(text, Type.tag, color = color) }
 @Composable fun Marks(t: Track) { if (t.explicit) { Box(Modifier.size(15.dp).clip(RoundedCornerShape(3.5.dp)).background(paint.faint.copy(0.55f)), contentAlignment = Alignment.Center) { T("E", Type.tag.copy(fontSize = 9.sp, letterSpacing = 0.sp), color = paint.ground) }; Spacer(Modifier.width(6.dp)) }
@@ -188,10 +231,10 @@ fun ShelfView(s: Shelf, tile: Dp = tile(), more: (() -> Unit)? = null) { val app
         Heading(s.title, s.strap, more = more ?: s.more?.let { m -> { app.nav.go(if (m.browse.startsWith("UC")) Page.ArtistPage(m.browse, s.title) else if (m.browse.startsWith("VL")) Page.Opened(Card(Kind.Playlist, m.browse, s.title, params = m.params)) else Page.Listing(s.title, m)) } }.takeIf { form != Form.Tv || s.more != null })
         Spacer(Modifier.height(12.dp))
         if (songs.size > s.entries.size / 2 && songs.size > 5 && songs.none { it.video && it.art.orEmpty().contains("ytimg") && songs.size < 24 }) {
-            val st = rememberLazyListState(); val rows = 4
+            val st = rememberLazyListState(); val rows = 4; val chunks = remember(songs) { songs.chunked(rows) }
             BoxWithConstraints { val cw = if (maxWidth > 700.dp) 380.dp else maxWidth * 0.88f
-                val snap = rememberSnapFlingBehavior(st); LazyRow(Modifier.focusGroup().grab(st, true, fling = snap), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(12.dp), flingBehavior = snap) { items(songs.chunked(rows).size) { c -> Grouped(Modifier.width(cw), inset = 14.dp, radius = 24.dp) { songs.chunked(rows)[c].forEachIndexed { r, t -> val i = c * rows + r; SongRow(t, pad = 8.dp, number = (s.entries.getOrNull(i) as? Song)?.rank) { app.player.play(songs, i, s.title) } } } } } }
-        } else { val st = rememberLazyListState(); LazyRow(Modifier.focusGroup().grab(st, true), st, contentPadding = PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(if (form == Form.Tv) 20.dp else 15.dp)) {
+                val snap = rememberSnapFlingBehavior(st); LazyRow(Modifier.focusRestorer().focusGroup().grab(st, true, fling = snap), st, PaddingValues(horizontal = side(), vertical = if (form == Form.Tv) 4.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), flingBehavior = snap) { items(chunks.size) { c -> val col = chunks[c]; Grouped(Modifier.width(cw), inset = 14.dp, radius = 24.dp) { col.forEachIndexed { r, t -> val i = c * rows + r; SongRow(t, pad = 8.dp, number = (s.entries.getOrNull(i) as? Song)?.rank) { app.player.play(songs, i, s.title) } } } } } }
+        } else { val st = rememberLazyListState(); LazyRow(Modifier.focusRestorer().focusGroup().grab(st, true), st, contentPadding = PaddingValues(horizontal = side(), vertical = if (form == Form.Tv) 6.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(if (form == Form.Tv) 20.dp else 15.dp)) {
             items(s.entries.size) { i -> when (val e = s.entries[i]) { is Tile -> TileView(e.card, tile); is Song -> VideoTile(e.track, tile * 1.35f) { app.player.playRadio(e.track, s.title) } } } } }
     }
 }
@@ -212,13 +255,14 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, icon: Imag
 @Composable
 fun Slide(value: Float, range: ClosedFloatingPointRange<Float>, label: String, modifier: Modifier = Modifier, step: Float = (range.endInclusive - range.start) / 20, middle: Float? = null, thick: Dp = 6.dp, onDone: () -> Unit = {}, onChange: (Float) -> Unit) { val p = paint; val now by rememberUpdatedState(value); val change by rememberUpdatedState(onChange); val done by rememberUpdatedState(onDone); var focus by remember { mutableStateOf(false) }; var hold by remember { mutableStateOf(false) }
     val fat = animateFloatAsState(if (hold || focus) 1.7f else 1f, spring(stiffness = 600f), label = "fat")
-    Canvas(modifier.fillMaxWidth().height(36.dp).onFocusChanged { focus = it.isFocused }.onPreviewKeyEvent { e -> val d = when (e.key) { Key.DirectionLeft -> -step; Key.DirectionRight -> step; else -> 0f }; if (d != 0f) { if (e.type == KeyEventType.KeyDown) change((now + d).coerceIn(range)) else done(); true } else false }.focusable()
+    Canvas(modifier.fillMaxWidth().height(36.dp).onFocusChanged { focus = it.isFocused }.onPreviewKeyEvent { e -> val d = when (e.key) { Key.DirectionLeft -> -step; Key.DirectionRight -> step; else -> 0f }; if (d != 0f) { if (d < 0f && now <= range.start + 1e-4f) return@onPreviewKeyEvent false; if (e.type == KeyEventType.KeyDown) change((now + d).coerceIn(range)) else done(); true } else false }.focusable()
         .semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(value, range); setProgress { change(it.coerceIn(range)); true } }
         .pointerInput(range) { detectTapGestures { o -> change((range.start + (o.x / size.width) * (range.endInclusive - range.start)).coerceIn(range)); done() } }
         .pointerInput(range) { detectHorizontalDragGestures({ hold = true }, { hold = false; done() }, { hold = false }) { c, _ -> c.consume(); change((range.start + (c.position.x / size.width).coerceIn(0f, 1f) * (range.endInclusive - range.start))) } }) {
         val h = thick.toPx() * fat.value; val y = size.height / 2; fun x(v: Float) = size.width * ((v - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+        if (focus) drawRoundRect(p.accent.copy(0.22f), Offset(0f, y - h - 4.dp.toPx()), Size(size.width, h * 2 + 8.dp.toPx()), CornerRadius(h + 4.dp.toPx()))
         drawRoundRect(p.text.copy(0.16f), Offset(0f, y - h / 2), Size(size.width, h), CornerRadius(h)); val a = x(middle ?: range.start); val b = x(value)
-        drawRoundRect(p.accent, Offset(min(a, b), y - h / 2), Size(abs(b - a), h), CornerRadius(h)); val k = h * 0.95f + 2.dp.toPx(); val at = Offset(b.coerceIn(k, size.width - k), y); drawCircle(Color.Black.copy(0.14f), k + 1.dp.toPx(), at + Offset(0f, 1.dp.toPx())); drawCircle(Color.White, k, at)
+        drawRoundRect(p.accent, Offset(min(a, b), y - h / 2), Size(abs(b - a), h), CornerRadius(h)); val k = h * 0.95f + 2.dp.toPx(); val at = Offset(b.coerceIn(k, size.width - k), y); drawCircle(Color.Black.copy(0.14f), k + 1.dp.toPx(), at + Offset(0f, 1.dp.toPx())); drawCircle(Color.White, k, at); if (focus) drawCircle(p.accent, k + 2.dp.toPx(), at, style = Stroke(2.dp.toPx()))
     } }
 @Composable fun Switch(on: Boolean) { val p = paint; val x by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.72f, stiffness = 700f), label = "switch"); Canvas(Modifier.size(48.dp, 28.dp)) { drawRoundRect(lerp(p.text.copy(0.2f), p.accent, x.coerceIn(0f, 1f)), cornerRadius = CornerRadius(size.height)); val r = size.height / 2 - 3.dp.toPx(); val c = Offset(size.height / 2 + (size.width - size.height) * x, size.height / 2); drawCircle(Color.Black.copy(0.16f), r + 0.5f.dp.toPx(), c + Offset(0f, 1.dp.toPx())); drawCircle(Color.White, r, c) } }
 
@@ -236,16 +280,26 @@ fun Slide(value: Float, range: ClosedFloatingPointRange<Float>, label: String, m
     return v }
 
 /** Soft light has no edges: a sixteenth of the points is painted and laid over the whole place by the graphics chip, and what moves above it leaves it alone. */
-@Composable fun Modifier.thrift(by: Int = 4): Modifier = if (LocalForm.current == Form.Desk) this else this.layout { m, c -> if (!c.hasBoundedWidth || !c.hasBoundedHeight) { val x = m.measure(c); return@layout layout(x.width, x.height) { x.place(0, 0) } }
+@Composable fun Modifier.thrift(by: Int = 4): Modifier = this.layout { m, c -> if (!c.hasBoundedWidth || !c.hasBoundedHeight) { val x = m.measure(c); return@layout layout(x.width, x.height) { x.place(0, 0) } }
     val x = m.measure(androidx.compose.ui.unit.Constraints.fixed((c.maxWidth + by - 1) / by, (c.maxHeight + by - 1) / by)); layout(c.maxWidth, c.maxHeight) { x.placeWithLayer(0, 0) { scaleX = by.toFloat(); scaleY = by.toFloat(); transformOrigin = TransformOrigin(0f, 0f) } } }.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
 
-/** A calm ground with one large soft disc of the song's colour. It stands still: what never moves costs nothing, and the glass above stays quick. */
+/** A calm ground with one large soft disc of the song's colour. Cached cleanly by size and colours so recompositions never stall Windows. */
 @Composable fun Aurora(modifier: Modifier = Modifier, strength: Float = 1f, disc: Offset? = null) { val p = paint; if (p.pure) { Box(modifier.fillMaxSize().background(Color.Black)); return }; val at = disc ?: if (LocalWide.current) Offset(0.16f, 0.30f) else Offset(1.0f, 0.04f)
     val light: DrawScope.() -> Unit = { drawRect(p.ground); drawRect(Brush.verticalGradient(listOf(Color.White.copy(if (p.dark) 0.025f else 0.35f), Color.Transparent, Color.Black.copy(if (p.dark) 0.12f else 0.045f))))
         val r = (if (size.width > size.height) size.height * 0.62f else size.width * 0.80f); val a = (if (p.dark) 0.34f else 0.42f) * strength; val c = Offset(at.x * size.width, at.y * size.height)
         drawCircle(Brush.radialGradient(0f to p.glow.copy(a), 0.45f to p.glow.copy(a * 0.72f), 0.75f to lerp(p.glow, p.second, 0.5f).copy(a * 0.25f), 1f to p.second.copy(0f), center = c, radius = r), r, c)
         // Two softer lights further back give the glass something to work with.
         val e = Offset(size.width - c.x * 0.82f, size.height * 0.80f); drawCircle(Brush.radialGradient(0f to p.second.copy(a * 0.62f), 0.5f to p.second.copy(a * 0.30f), 1f to p.second.copy(0f), center = e, radius = r * 1.05f), r * 1.05f, e); val f = Offset(size.width * 0.52f, size.height * 0.44f); drawCircle(Brush.radialGradient(0f to p.glow.copy(a * 0.24f), 1f to p.glow.copy(0f), center = f, radius = r * 0.9f), r * 0.9f, f) }
-    // In a window the light is worked out once for each song and size, and then only laid down: a page that moves above it costs far less.
-    if (LocalForm.current == Form.Desk) Box(modifier.fillMaxSize().drawWithCache { val w = (size.width / 2).toInt().coerceAtLeast(1); val h = (size.height / 2).toInt().coerceAtLeast(1); val b = ImageBitmap(w, h); CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(b), Size(w.toFloat(), h.toFloat())) { light() }; val to = IntSize(size.width.roundToInt(), size.height.roundToInt()); onDrawBehind { drawImage(b, dstSize = to, filterQuality = FilterQuality.Low) } })
-    else Canvas(modifier.fillMaxSize().thrift()) { light() } }
+    if (LocalForm.current == Form.Desk) {
+        val cache = remember { arrayOfNulls<Pair<List<Any>, ImageBitmap>>(1) }
+        Box(modifier.fillMaxSize().drawWithCache {
+            val w = (size.width / 4).toInt().coerceAtLeast(1); val h = (size.height / 4).toInt().coerceAtLeast(1)
+            val key = listOf(w, h, p.ground, p.glow, p.second, p.dark, at, strength)
+            val b = cache[0]?.takeIf { it.first == key }?.second ?: ImageBitmap(w, h).also { img ->
+                CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(img), Size(w.toFloat(), h.toFloat())) { light() }
+                cache[0] = key to img
+            }
+            val to = IntSize(size.width.roundToInt(), size.height.roundToInt())
+            onDrawBehind { drawImage(b, dstSize = to, filterQuality = FilterQuality.Low) }
+        })
+    } else Canvas(modifier.fillMaxSize().thrift()) { light() } }

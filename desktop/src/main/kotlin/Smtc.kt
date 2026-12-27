@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.*
 import java.util.UUID
 
 /** Windows' own media panel: the song, its cover, the buttons and the place in the song, on the lock screen, above the volume and in the notification centre. It speaks to Windows directly, by the numbers of its published interfaces. */
-internal class Smtc(private val app: Bbm, window: java.awt.Window) {
+internal class Smtc(private val app: Bbm, hwndPtr: Pointer) {
     private val com = NativeLibrary.getInstance("combase"); private val keep = ArrayList<Any>()
     private fun id(s: String) = Memory(16).also { m -> val u = UUID.fromString(s); m.setInt(0, (u.mostSignificantBits ushr 32).toInt()); m.setShort(4, (u.mostSignificantBits ushr 16).toShort()); m.setShort(6, u.mostSignificantBits.toShort()); for (i in 0..7) m.setByte(8L + i, (u.leastSignificantBits ushr (56 - 8 * i)).toByte()) }
     private fun ok(h: Int, what: String) { if (h < 0) throw IllegalStateException("$what: ${"%08x".format(h)}") }
@@ -33,7 +33,7 @@ internal class Smtc(private val app: Bbm, window: java.awt.Window) {
     private val panel: Pointer; private val more: Pointer; private val face: Pointer; private val music: Pointer; private val album: Pointer
     init {
         com.getFunction("RoInitialize").invokeInt(arrayOf(1)); val f = factory("Windows.Media.SystemMediaTransportControls", "ddb0472d-c911-4a1f-86d9-dc3d71a95f5a")
-        panel = f.get(6, WinDef.HWND(Native.getComponentPointer(window)), id("99fa3ff4-1742-42a6-902e-087d41f965ec")); f.free()
+        panel = f.get(6, WinDef.HWND(hwndPtr), id("99fa3ff4-1742-42a6-902e-087d41f965ec")); f.free()
         more = panel.cast("ea98d2f6-7f3c-4af2-a586-72889808efb1"); face = panel.get(8); face.call(7, 1); music = face.get(12); album = music.cast("00368462-97d3-44b9-b00f-008afcefaf18")
         for (n in listOf(11, 13, 17, 25, 27)) ok(panel.call(n, 1.toByte()), "button $n")
         val token = Memory(8)

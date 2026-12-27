@@ -65,19 +65,30 @@ private class Covers(private val c: Context, private val app: Bbm) : androidx.me
 @OptIn(UnstableApi::class)
 class PlayService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
+    private var prefJob: Job? = null
     private val app get() = (application as BbmApplication).bbm
     override fun onCreate() {
         super.onCreate(); setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_note) })
         session = MediaLibrarySession.Builder(this, SessionPlayer(app), Tree()).setBitmapLoader(CacheBitmapLoader(Covers(this, app))).setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).putExtra("player", true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build()
         // Beside play and skip: like, shuffle, repeat, the sound, and more music like this. Android puts as many of them in the bar as fit, the rest behind the dots.
-        app.scope.launch { combine(app.player.queue, app.library.data) { q, d -> listOf(q.current?.let { t -> d.liked.any { it.id == t.id } }, q.shuffled, q.repeat, app.soundNow(), q.current?.live) }.distinctUntilChanged().collect { (on, mix, again, sound, live) ->
+        prefJob = app.scope.launch { combine(app.player.queue, app.library.data) { q, d -> listOf(q.current?.let { t -> d.liked.any { it.id == t.id } }, q.shuffled, q.repeat, app.soundNow(), q.current?.live) }.distinctUntilChanged().collect { (on, mix, again, sound, live) ->
             fun b(icon: Int, name: String, cmd: SessionCommand, pic: Int = 0) = CommandButton.Builder(icon).setDisplayName(name).setSessionCommand(cmd).apply { if (pic != 0) setCustomIconResId(pic) }.build()
             session?.setMediaButtonPreferences(ImmutableList.copyOf(listOfNotNull(b(if (on == true) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED, if (on == true) "Remove from liked songs" else "Like", LIKE), if (live == true) null else b(CommandButton.ICON_RADIO, "More like this", STATION),
                 b(if (mix == true) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF, if (mix == true) "Shuffle is on" else "Shuffle", MIX), b(when (again) { Repeat.One -> CommandButton.ICON_REPEAT_ONE; Repeat.All -> CommandButton.ICON_REPEAT_ALL; else -> CommandButton.ICON_REPEAT_OFF }, "Repeat", AGAIN), b(CommandButton.ICON_UNDEFINED, "Sound: ${sound ?: "own"}", SOUND, R.drawable.car_sound)))) } }
     }
     override fun onGetSession(c: MediaSession.ControllerInfo) = session
-    override fun onTaskRemoved(i: Intent?) { app.library.save(); if (!app.player.state.value.playing) stopSelf() }
-    override fun onDestroy() { session?.let { it.player.release(); it.release() }; session = null; super.onDestroy() }
+    override fun onTaskRemoved(i: Intent?) {
+        app.library.save()
+        if (BuildConfig.TV) {
+            app.player.pause()
+            (application as BbmApplication).unlink()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        } else if (!app.player.state.value.playing) {
+            stopSelf()
+        }
+    }
+    override fun onDestroy() { prefJob?.cancel(); prefJob = null; session?.let { it.player.release(); it.release() }; session = null; super.onDestroy() }
 
     /** What a car's screen can browse, and what a voice can ask for. */
     private inner class Tree : MediaLibrarySession.Callback {
@@ -123,7 +134,7 @@ class PlayService : MediaLibraryService() {
 /** The song on the home screen. */
 class Widget : AppWidgetProvider() {
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) { val app = (c.applicationContext as BbmApplication).bbm; app.scope.launch { draw(c.applicationContext, app) } }
-    override fun onReceive(c: Context, i: Intent) { val app = (c.applicationContext as BbmApplication).bbm; when (i.action) { "play" -> app.player.toggle(); "next" -> app.player.next(); "prev" -> app.player.previous(); else -> super.onReceive(c, i) } }
+    override fun onReceive(c: Context, i: Intent) { val app = (c.applicationContext as BbmApplication).bbm; when (i.action) { "play" -> app.player.toggle(); "next" -> app.player.next(); "prev" -> app.player.previous(); "like" -> app.player.queue.value.current?.let { app.like(it) }; else -> super.onReceive(c, i) } }
     companion object { private var last: Pair<String?, Bitmap?>? = null
         suspend fun draw(c: Context, app: Bbm) { val m = AppWidgetManager.getInstance(c) ?: return; val ids = m.getAppWidgetIds(ComponentName(c, Widget::class.java)); if (ids.isEmpty()) return; val t = app.player.queue.value.current; val v = RemoteViews(c.packageName, R.layout.widget)
             fun act(a: String) = PendingIntent.getBroadcast(c, a.hashCode(), Intent(c, Widget::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE)

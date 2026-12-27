@@ -1,4 +1,4 @@
-; ISCC /DVersion=1.0.6 /DApp=folder /DCpu=x64|arm64 /DName=file-name /O<out> 1-wave.iss
+; ISCC /DVersion=1.0.7 /DApp=folder /DCpu=x64|arm64 /DName=file-name /O<out> 1-wave.iss
 [Setup]
 AppId={{B5E0B6E4-7C1D-4F43-9A35-5D0C6E1B91A7}
 AppName=1-wave

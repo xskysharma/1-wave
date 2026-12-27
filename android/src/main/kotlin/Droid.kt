@@ -52,27 +52,58 @@ class BbmApplication : Application() {
         fun one(id: String, name: String, icon: Int, put: Intent.() -> Unit) = android.content.pm.ShortcutInfo.Builder(this, id).setShortLabel(name).setIcon(android.graphics.drawable.Icon.createWithResource(this, icon)).setIntent(Intent(Intent.ACTION_MAIN, null, this, MainActivity::class.java).apply(put)).build()
         m.dynamicShortcuts = listOf(one("search", "Search", R.drawable.short_search) { putExtra("go", "search") }, one("station", "My station", R.drawable.short_station) { putExtra("go", "station") }, one("liked", "Liked songs", R.drawable.short_heart) { putExtra("go", "liked") }, one("downloads", "Downloads", R.drawable.short_load) { putExtra("downloads", true) }).take(m.maxShortcutCountPerActivity) }
     private fun getProcessName2() = if (Build.VERSION.SDK_INT >= 28) getProcessName() else packageName
-    private var controller: Any? = null
+    private var controller: com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaController>? = null
     /** A connected controller keeps the service's notification in step from the first second. */
     private fun link() { if (controller != null) return; controller = androidx.media3.session.MediaController.Builder(this, androidx.media3.session.SessionToken(this, ComponentName(this, PlayService::class.java))).buildAsync() }
+    /** Releases the bound MediaController so PlayService can stop cleanly (essential when closing Android TV). */
+    fun unlink() { controller?.let { runCatching { androidx.media3.session.MediaController.releaseFuture(it) } }; controller = null }
+    /** Stops playback, releases audio focus, unbinds the session controller, and shuts down PlayService when closing Android TV. */
+    fun stopTvPlayback() {
+        if (!BuildConfig.TV) return
+        bbm.player.pause()
+        unlink()
+        runCatching { stopService(Intent(this, PlayService::class.java)) }
+        bbm.scope.launch(Dispatchers.IO) { bbm.library.save() }
+    }
 }
 
 class MainActivity : ComponentActivity() {
     private val app get() = (application as BbmApplication).bbm; private val droid get() = (application as BbmApplication).droid
     private var textDone: ((String) -> Unit)? = null; private var saving: Pair<String, (Boolean) -> Unit>? = null; private var heard: ((String) -> Unit)? = null; private var allowed: CompletableDeferred<Boolean>? = null
-    private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> val f = textDone; if (u != null && f != null) runCatching { contentResolver.openInputStream(u)!!.use { it.readBytes().decodeToString() } }.onSuccess(f) }
-    private val save = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u -> val s = saving; if (s != null && u != null) s.second(runCatching { contentResolver.openOutputStream(u, "wt")!!.use { it.write(s.first.toByteArray()) } }.isSuccess) }
-    private val voice = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { heard?.invoke(it) } }
-    private val permit = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> allowed?.complete(r.values.any { it }) }
-    private val tree = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u -> if (u != null) { runCatching { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }.onFailure { runCatching { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }; folder?.invoke(u.toString()) } }
+    /** Prevents TV stop-on-background from firing while a temporary system picker or voice dialog is open. */
+    private var awaitingPicker = false
+    private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> awaitingPicker = false; val f = textDone; if (u != null && f != null) runCatching { contentResolver.openInputStream(u)!!.use { it.readBytes().decodeToString() } }.onSuccess(f) }
+    private val save = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u -> awaitingPicker = false; val s = saving; if (s != null && u != null) s.second(runCatching { contentResolver.openOutputStream(u, "wt")!!.use { it.write(s.first.toByteArray()) } }.isSuccess) }
+    private val voice = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> awaitingPicker = false; r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { heard?.invoke(it) } }
+    private val permit = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> awaitingPicker = false; allowed?.complete(r.values.any { it }) }
+    private val tree = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u -> awaitingPicker = false; if (u != null) { runCatching { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }.onFailure { runCatching { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }; folder?.invoke(u.toString()) } }
     private var folder: ((String) -> Unit)? = null
-    fun folder(f: (String) -> Unit) { folder = f; runCatching { tree.launch(null) }.onFailure { app.say("No file picker on this device") } }
+    fun folder(f: (String) -> Unit) { folder = f; awaitingPicker = true; runCatching { tree.launch(null) }.onFailure { awaitingPicker = false; app.say("No file picker on this device") } }
     /** The small floating window: Android draws the frame and its buttons, the app the picture. */
     private var small by androidx.compose.runtime.mutableStateOf(false)
-    private fun shape(): android.app.PictureInPictureParams { val on = app.player.state.value.playing
-        fun act(a: String, icon: Int, name: String) = android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this, icon), name, name, android.app.PendingIntent.getBroadcast(this, 40 + a.hashCode() % 7, Intent(this, Widget::class.java).setAction(a), android.app.PendingIntent.FLAG_IMMUTABLE))
-        return android.app.PictureInPictureParams.Builder().setAspectRatio(when (app.library.data.value.settings.floatShape) { 1 -> android.util.Rational(16, 9); 2 -> android.util.Rational(3, 4); else -> android.util.Rational(1, 1) }).setSourceRectHint(app.coverAt?.takeIf { app.nav.open && app.library.data.value.settings.floatShape == 0 && app.nav.side != "lyrics" && app.nav.side != "queue" }?.let { android.graphics.Rect(it[0], it[1], it[2], it[3]) }).setActions(listOf(act("prev", R.drawable.ic_prev, "Previous"), act("play", if (on) R.drawable.ic_pause else R.drawable.ic_play, if (on) "Pause" else "Play"), act("next", R.drawable.ic_next, "Next")))
-            .apply { if (Build.VERSION.SDK_INT >= 31) { setAutoEnterEnabled(on && app.library.data.value.settings.autoFloat); setSeamlessResizeEnabled(true) } }.build() }
+    private fun shape(): android.app.PictureInPictureParams {
+        val on = app.player.state.value.playing
+        val cur = app.player.queue.value.current
+        val liked = cur != null && app.library.data.value.liked.any { it.id == cur.id }
+        fun act(a: String, code: Int, icon: Int, name: String) = android.app.RemoteAction(
+            android.graphics.drawable.Icon.createWithResource(this, icon), name, name,
+            android.app.PendingIntent.getBroadcast(this, code, Intent(this, Widget::class.java).setAction(a), android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+        )
+        val actions = buildList {
+            add(act("prev", 41, R.drawable.ic_prev, "Previous"))
+            add(act("play", 42, if (on) R.drawable.ic_pause else R.drawable.ic_play, if (on) "Pause" else "Play"))
+            add(act("next", 43, R.drawable.ic_next, "Next"))
+            if (cur != null && !cur.live) add(act("like", 44, if (liked) R.drawable.car_heart else R.drawable.ic_heart_outline, if (liked) "Remove from liked songs" else "Like"))
+        }
+        return android.app.PictureInPictureParams.Builder()
+            .setAspectRatio(when (app.library.data.value.settings.floatShape) { 1 -> android.util.Rational(16, 9); 2 -> android.util.Rational(3, 4); else -> android.util.Rational(1, 1) })
+            .setSourceRectHint(app.coverAt?.takeIf { app.nav.open && app.library.data.value.settings.floatShape == 0 && app.nav.side != "lyrics" && app.nav.side != "queue" }?.let { android.graphics.Rect(it[0], it[1], it[2], it[3]) })
+            .setActions(actions)
+            .apply {
+                if (Build.VERSION.SDK_INT >= 31) { setAutoEnterEnabled(on && app.library.data.value.settings.autoFloat); setSeamlessResizeEnabled(true) }
+                if (Build.VERSION.SDK_INT >= 33 && cur != null) { setTitle(cur.title); setSubtitle(cur.artist) }
+            }.build()
+    }
     fun float() { runCatching { enterPictureInPictureMode(shape()) }.onSuccess { if (!it) app.say("Allow picture in picture for 1-wave in Android's settings") }.onFailure { app.say("This device has no floating windows") } }
     override fun onPictureInPictureModeChanged(on: Boolean, c: android.content.res.Configuration) { super.onPictureInPictureModeChanged(on, c)
         // Drawn large again, the song itself is there and not the page behind it. Closed with the cross, the activity has stopped already and stays where it was.
@@ -100,7 +131,8 @@ class MainActivity : ComponentActivity() {
         }
         if (b == null) read(intent)
         swift(); if (BuildConfig.TV && !app.light) watch()
-        if (droid.floats) app.scope.launch { kotlinx.coroutines.flow.combine(app.player.state.map { it.playing }.distinctUntilChanged(), app.library.data.map { it.settings.autoFloat to it.settings.floatShape }.distinctUntilChanged(), androidx.compose.runtime.snapshotFlow { app.nav.open to app.nav.side }) { a, f, o -> Triple(a, f, o) }.takeWhile { !isDestroyed }.collect { runCatching { setPictureInPictureParams(shape()) } } }
+        if (BuildConfig.TV) app.scope.launch { kotlinx.coroutines.flow.combine(app.player.state.map { it.playing }.distinctUntilChanged(), androidx.compose.runtime.snapshotFlow { app.nav.open }) { p, o -> p && o }.distinctUntilChanged().takeWhile { !isDestroyed }.collect { keep -> if (keep) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
+        if (droid.floats) app.scope.launch { kotlinx.coroutines.flow.combine(app.player.state.map { it.playing }.distinctUntilChanged(), app.player.queue.map { it.current?.id }.distinctUntilChanged(), app.library.data.map { d -> Triple(d.settings.autoFloat, d.settings.floatShape, app.player.queue.value.current?.id?.let { id -> d.liked.any { it.id == id } } ?: false) }.distinctUntilChanged(), androidx.compose.runtime.snapshotFlow { app.nav.open to app.nav.side }) { a, q, f, o -> listOf(a, q, f, o) }.takeWhile { !isDestroyed }.collect { runCatching { setPictureInPictureParams(shape()) } } }
         if (!BuildConfig.TV) app.scope.launch { runCatching { androidx.window.layout.WindowInfoTracker.getOrCreate(this@MainActivity).windowLayoutInfo(this@MainActivity).takeWhile { !isDestroyed }.collect { i -> val f = i.displayFeatures.filterIsInstance<androidx.window.layout.FoldingFeature>().firstOrNull { it.state == androidx.window.layout.FoldingFeature.State.HALF_OPENED || it.isSeparating }
             app.fold = f?.let { val level = it.orientation == androidx.window.layout.FoldingFeature.Orientation.HORIZONTAL; if (level) Fold(true, it.bounds.top, it.bounds.bottom) else Fold(false, it.bounds.left, it.bounds.right) } } } }
         if (Build.VERSION.SDK_INT >= 33 && !BuildConfig.TV) lifecycle.addObserver(androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) app.scope.launch { app.player.state.first { it.playing }; if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !asked) { asked = true; runCatching { notes.launch(Manifest.permission.POST_NOTIFICATIONS) } } } })
@@ -114,12 +146,13 @@ class MainActivity : ComponentActivity() {
         when (i.getStringExtra("go")) { "search" -> { app.nav.open = false; app.nav.spot = true }; "station" -> app.scope.launch { myStation(app) }; "liked" -> app.nav.go(Page.Mine2("liked")) }; i.removeExtra("go")
         val t = if (i.action == Intent.ACTION_VIEW) i.dataString else if (i.action == Intent.ACTION_SEND) i.getStringExtra(Intent.EXTRA_TEXT) else null; if (t != null && !app.link(t)) app.say("This link can't be opened here")
         if (i.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) { val q = i.getStringExtra(SearchManagerQuery).orEmpty(); app.scope.launch { runCatching { if (q.isBlank()) myStation(app) else YtMusic.search(q, SearchKind.Songs).entries.filterIsInstance<Song>().firstOrNull()?.let { app.player.playRadio(it.track, "Search: $q") } } } } }
-    override fun onStop() { super.onStop(); app.scope.launch(Dispatchers.IO) { app.library.save() } }
-    override fun onDestroy() { if (droid.activity === this) droid.activity = null; super.onDestroy() }
-    fun open(f: (String) -> Unit) { textDone = f; runCatching { pick.launch(arrayOf("*/*")) }.onFailure { app.say("No file picker on this device") } }
-    fun write(name: String, text: String, f: (Boolean) -> Unit) { saving = text to f; runCatching { save.launch(name) }.onFailure { app.say("No file picker on this device") } }
-    fun hear(f: (String) -> Unit) { heard = f; runCatching { voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH).putExtra(RecognizerIntent.EXTRA_PROMPT, "A song, an artist or a line you remember")) }.onFailure { app.say("This device has no speech recognition") } }
-    suspend fun allow(vararg p: String): Boolean { if (p.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return true; val d = CompletableDeferred<Boolean>(); allowed = d; permit.launch(arrayOf(*p)); return d.await() }
+    override fun onResume() { super.onResume(); awaitingPicker = false }
+    override fun onStop() { super.onStop(); if (BuildConfig.TV && !isChangingConfigurations && !awaitingPicker) (application as BbmApplication).stopTvPlayback() else app.scope.launch(Dispatchers.IO) { app.library.save() } }
+    override fun onDestroy() { if (BuildConfig.TV && !isChangingConfigurations) (application as BbmApplication).stopTvPlayback(); if (droid.activity === this) droid.activity = null; super.onDestroy() }
+    fun open(f: (String) -> Unit) { textDone = f; awaitingPicker = true; runCatching { pick.launch(arrayOf("*/*")) }.onFailure { awaitingPicker = false; app.say("No file picker on this device") } }
+    fun write(name: String, text: String, f: (Boolean) -> Unit) { saving = text to f; awaitingPicker = true; runCatching { save.launch(name) }.onFailure { awaitingPicker = false; app.say("No file picker on this device") } }
+    fun hear(f: (String) -> Unit) { heard = f; awaitingPicker = true; runCatching { voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH).putExtra(RecognizerIntent.EXTRA_PROMPT, "A song, an artist or a line you remember")) }.onFailure { awaitingPicker = false; app.say("This device has no speech recognition") } }
+    suspend fun allow(vararg p: String): Boolean { if (p.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return true; val d = CompletableDeferred<Boolean>(); allowed = d; awaitingPicker = true; permit.launch(arrayOf(*p)); return d.await() }
     private companion object { const val SearchManagerQuery = "query" }
 }
 @androidx.compose.runtime.Composable private fun StateFlow<LibraryData>.collectAsStateIn(): LibraryData { val s = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(value) }; androidx.compose.runtime.LaunchedEffect(this) { collect { s.value = it } }; return s.value }

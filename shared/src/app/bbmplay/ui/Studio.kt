@@ -42,10 +42,29 @@ import kotlin.math.*
 import app.bbmplay.audio.*
 import kotlinx.coroutines.*
 
-/** A pane of clear glass: light falls on its upper edge and it is a touch brighter there. */
-fun Modifier.pane(shape: Shape, lit: Float = 0f): Modifier = composed { val p = paint; val a = if (p.pure) 0.125f else if (p.dark) 0.085f else 0.62f; val w = if (p.dark) Color.White else lerp(Color.White, p.glow, 0.02f)
-    clip(shape).background(Brush.verticalGradient(listOf(w.copy(a * 1.35f), w.copy(a * 0.8f)))).then(if (lit > 0f) Modifier.background(Brush.linearGradient(listOf(p.glow.copy(0.42f * lit), p.second.copy(0.20f * lit)))) else Modifier)
-        .border(1.dp, Brush.verticalGradient(if (p.dark) listOf(lerp(Color.White, p.glow, lit * 0.5f).copy((if (p.pure) 0.36f else 0.26f) + 0.4f * lit), Color.White.copy((if (p.pure) 0.14f else 0.07f) + 0.2f * lit)) else listOf(lerp(Color.White, p.glow, lit).copy(0.95f), lerp(Color(0xFF14161A), p.glow, lit).copy(0.08f + 0.4f * lit))), shape) }
+/** Optical iOS/macOS frosted-glass card surface: luminous top sheen, soft ambient tint, and crisp dual-edge specular rim along the exact outline. */
+fun Modifier.pane(shape: Shape, lit: Float = 0f): Modifier = composed { val p = paint; val a = if (p.pure) 0.13f else if (p.dark) 0.09f else 0.72f; val w = if (p.dark) lerp(Color.White, p.glow, 0.04f) else lerp(Color.White, p.glow, 0.02f)
+    clip(shape).drawWithCache {
+        val o = shape.createOutline(size, layoutDirection, this)
+        val base = Brush.verticalGradient(listOf(w.copy((a * 1.32f).coerceAtMost(0.94f)), w.copy((a * 0.76f).coerceAtMost(0.82f))))
+        val sheen = Brush.verticalGradient(0f to Color.White.copy(if (p.dark) 0.11f else 0.65f), 0.30f to Color.White.copy(if (p.dark) 0.02f else 0.12f), 1f to Color.Transparent)
+        val tint = if (lit > 0f) Brush.linearGradient(listOf(p.glow.copy(0.38f * lit), p.second.copy(0.18f * lit))) else null
+        val rim = Brush.linearGradient(
+            0f to lerp(Color.White, p.glow, lit * 0.45f).copy((if (p.pure) 0.40f else if (p.dark) 0.30f else 0.96f) + 0.36f * lit),
+            0.42f to Color.White.copy(if (p.dark) 0.09f + 0.16f * lit else 0.45f),
+            1f to (if (p.dark) lerp(Color.White, p.glow, lit * 0.3f).copy((if (p.pure) 0.18f else 0.12f) + 0.22f * lit) else lerp(Color(0xFF14161A), p.glow, lit).copy(0.08f + 0.34f * lit))
+        )
+        val sep = if (p.dark) Color.Black.copy(0.20f) else Color(0xFF14161A).copy(0.06f)
+        val s1 = Stroke(1.dp.toPx()); val s2 = Stroke(0.65.dp.toPx())
+        onDrawWithContent {
+            drawOutline(o, base)
+            if (tint != null) drawOutline(o, tint)
+            drawOutline(o, sheen)
+            drawContent()
+            drawOutline(o, rim, style = s1)
+            drawOutline(o, sep, style = s2)
+        }
+    } }
 
 /** The sound studio. The music runs through the curve at the top; its points are taken by hand, and every change is heard at once. */
 @Composable
@@ -173,7 +192,8 @@ private fun Scope(s: SoundSettings, height: Dp, edit: Boolean, band: (Int, Float
     val p = paint; val app = LocalApp.current; val still = LocalStill.current; val tv = LocalForm.current == Form.Tv; val play by app.player.state.collectAsState(); val r = remember(s) { (if (s.on) s else SoundSettings()).response(160) }
     // The curve glides from one sound to the next instead of jumping.
     val shown = remember { r.copyOf() }; val bars = remember { FloatArray(64) }; val soft = remember { FloatArray(64) { if (still) 0.75f - it * 0.006f + 0.14f * sin(it * 0.9f) else 0f } }; val tick = remember { mutableIntStateOf(0) }; val aim by rememberUpdatedState(r)
-    var hold by remember { mutableIntStateOf(-1) }; var focus by remember { mutableIntStateOf(-1) }; val now by rememberUpdatedState(s); val set by rememberUpdatedState(band); val put by rememberUpdatedState(fine); val end by rememberUpdatedState(done)
+    var hold by remember { mutableIntStateOf(-1) }; var focus by remember { mutableIntStateOf(-1) }; var tvAdjust by remember { mutableStateOf(false) }; val now by rememberUpdatedState(s); val set by rememberUpdatedState(band); val put by rememberUpdatedState(fine); val end by rememberUpdatedState(done)
+    OnBack(tv && tvAdjust) { tvAdjust = false }
     if (still) SideEffect { r.copyInto(shown) } else { DisposableEffect(Unit) { Meter.watchers.incrementAndGet(); onDispose { Meter.watchers.decrementAndGet() } }
         LaunchedEffect(play.playing, r) { var last = withFrameMillis { it }; while (true) { if (tv) delay(30); var move = play.playing; withFrameMillis { t -> val dt = (t - last).coerceIn(1, 60) / 1000f; last = t; if (play.playing) Meter.bars(bars) else bars.fill(0f)
             for (i in soft.indices) { val e = bars[i] - soft[i]; soft[i] += e * (1 - exp(-dt * if (e > 0) 22f else 7f)); if (soft[i] > 0.004f) move = true }
@@ -200,10 +220,13 @@ private fun Scope(s: SoundSettings, height: Dp, edit: Boolean, band: (Int, Float
                 if (edit) { s.sliders.forEachIndexed { i, g -> val c = Offset(size.width * log10(SoundSettings.HZ[i] / 20f) / 3f, mid - g * db); val big = hold == i || focus == i; if (big) { drawCircle(p.glow.copy(0.30f), 19.dp.toPx(), c); drawLine(p.text.copy(0.35f), Offset(c.x, 0f), Offset(c.x, size.height)) }; val q = (if (big) 8.5f else 6f).dp.toPx(); drawCircle(Color.Black.copy(0.22f), q + 1.dp.toPx(), c + Offset(0f, 1.5.dp.toPx())); drawCircle(Color.White, q, c); drawCircle(p.warm, q * 0.5f, c) }
                     s.parametric.forEachIndexed { i, b -> if (b.type.ordinal < 3) { val c = Offset(size.width * log10(b.hz / 20f) / 3f, mid - b.gain * db); drawCircle(Color.White, (if (hold == i + 10) 11 else 9).dp.toPx(), c, style = Stroke(2.5.dp.toPx())); drawCircle(p.accent, 3.dp.toPx(), c) } } }
             }
-            // The remote and the keyboard go from point to point; up and down lift and lower.
-            if (edit) SoundSettings.HZ.forEachIndexed { i, h -> val g = s.sliders[i]; val w = wide * 0.1003f; Box(Modifier.padding(start = (wide * (log10(h / 20f) / 3f) - w / 2).coerceIn(0.dp, wide - w)).width(w).fillMaxHeight().onFocusChanged { if (it.isFocused) focus = i else if (focus == i) focus = -1 }.onPreviewKeyEvent { e -> val v = when (e.key) { Key.PageUp, Key.Equals, Key.ChannelUp -> 1f; Key.PageDown, Key.Minus, Key.ChannelDown -> -1f; Key.DirectionUp -> if (now.sliders[i] < 12f) 1f else 0f; Key.DirectionDown -> if (now.sliders[i] > -12f) -1f else 0f; else -> 0f }; if (v != 0f) { if (e.type == KeyEventType.KeyDown) { set(i, (now.sliders[i] + v).coerceIn(-12f, 12f)); end() }; true } else false }.focusable()
+            // On TV, press OK to enter adjust mode (so Up/Down never traps navigation); PageUp/Down & ChannelUp/Down adjust directly.
+            if (edit) SoundSettings.HZ.forEachIndexed { i, h -> val g = s.sliders[i]; val w = wide * 0.1003f; Box(Modifier.padding(start = (wide * (log10(h / 20f) / 3f) - w / 2).coerceIn(0.dp, wide - w)).width(w).fillMaxHeight().onFocusChanged { if (it.isFocused) focus = i else if (focus == i) { focus = -1; tvAdjust = false } }.onPreviewKeyEvent { e ->
+                if (tv && (e.key == Key.DirectionCenter || e.key == Key.Enter)) { if (e.type == KeyEventType.KeyDown) tvAdjust = !tvAdjust; return@onPreviewKeyEvent true }
+                val v = when (e.key) { Key.PageUp, Key.Equals, Key.ChannelUp -> 1f; Key.PageDown, Key.Minus, Key.ChannelDown -> -1f; Key.DirectionUp -> if ((!tv || tvAdjust) && now.sliders[i] < 12f) 1f else 0f; Key.DirectionDown -> if ((!tv || tvAdjust) && now.sliders[i] > -12f) -1f else 0f; else -> 0f }
+                if (v != 0f) { if (e.type == KeyEventType.KeyDown) { set(i, (now.sliders[i] + v).coerceIn(-12f, 12f)); end() }; true } else false }.focusable()
                 .semantics { contentDescription = "${tone(h)} hertz"; progressBarRangeInfo = ProgressBarRangeInfo(g, -12f..12f); setProgress { set(i, it); end(); true } }) }
-            val at = if (hold >= 0) hold else focus; if (at >= 0) { val b = s.parametric.getOrNull(at - 10); val hz = b?.hz ?: SoundSettings.HZ[at.coerceAtMost(9)]; val g = b?.gain ?: s.sliders[at.coerceAtMost(9)]; Box(Modifier.align(Alignment.TopCenter).padding(9.dp).clip(CircleShape).background(Color.Black.copy(0.62f)).padding(horizontal = 13.dp, vertical = 6.dp)) { T("${tone(hz)} Hz   %+.1f dB".format(g), Type.item.copy(fontSize = 13.sp, fontFeatureSettings = "tnum"), color = Color.White) } }
+            val at = if (hold >= 0) hold else focus; if (at >= 0) { val b = s.parametric.getOrNull(at - 10); val hz = b?.hz ?: SoundSettings.HZ[at.coerceAtMost(9)]; val g = b?.gain ?: s.sliders[at.coerceAtMost(9)]; Box(Modifier.align(Alignment.TopCenter).padding(9.dp).clip(CircleShape).background(Color.Black.copy(0.72f)).border(1.dp, Color.White.copy(if (tvAdjust) 0.8f else 0.25f), CircleShape).padding(horizontal = 13.dp, vertical = 6.dp)) { T("${tone(hz)} Hz   %+.1f dB".format(g) + if (tv) (if (tvAdjust) "  •  ▲▼ adjust  •  OK done" else "  •  OK to adjust") else "", Type.item.copy(fontSize = 13.sp, fontFeatureSettings = "tnum"), color = Color.White) } }
         }
         Layout({ SoundSettings.HZ.forEach { T(tone(it), Type.tag.copy(letterSpacing = 0.sp), color = p.faint) } }, Modifier.fillMaxWidth().padding(top = 6.dp).clearAndSetSemantics { }) { l, c -> val x = l.map { it.measure(Constraints()) }; layout(c.maxWidth, x.maxOf { it.height }) { x.forEachIndexed { i, q -> q.place((c.maxWidth * log10(SoundSettings.HZ[i] / 20f) / 3f - q.width / 2f).roundToInt().coerceIn(0, c.maxWidth - q.width), 0) } } }
     }
@@ -212,7 +235,7 @@ private fun Scope(s: SoundSettings, height: Dp, edit: Boolean, band: (Int, Float
 /** The ready-made curves, each with its own drawing: what one does is seen before it is heard. */
 @Composable private fun Curves(s: SoundSettings, side: Dp, pick: (List<Float>) -> Unit) { val p = paint; val l = Presets.equaliser.entries.toList(); val at = l.indexOfFirst { it.value == s.sliders }; val st = rememberLazyListState(); val sh = RoundedCornerShape(22.dp)
     LaunchedEffect(at) { if (at >= 0 && st.layoutInfo.visibleItemsInfo.let { v -> v.isNotEmpty() && v.none { it.index == at && it.offset >= 0 && it.offset + it.size <= st.layoutInfo.viewportEndOffset } }) st.animateScrollToItem(at) }
-    LazyRow(Modifier.padding(vertical = 10.dp).focusGroup().grab(st, true), st, PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(9.dp)) { items(l.size) { i -> val on = i == at; val lit = animateFloatAsState(if (on) 1f else 0f, tween(220), label = "curve"); val v = l[i].value
+    LazyRow(Modifier.padding(vertical = 10.dp).focusRestorer().focusGroup().grab(st, true), st, PaddingValues(horizontal = side, vertical = if (LocalForm.current == Form.Tv) 4.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) { items(l.size) { i -> val on = i == at; val lit = animateFloatAsState(if (on) 1f else 0f, tween(220), label = "curve"); val v = l[i].value
         Column(Modifier.width(104.dp).tap(sh, role = Role.RadioButton, label = l[i].key) { pick(v) }.semantics { selected = on }.pane(sh, lit.value).padding(horizontal = 12.dp, vertical = 10.dp)) {
             Canvas(Modifier.fillMaxWidth().height(34.dp)) { val mid = size.height / 2; val k = mid / 7f
                 fun x(n: Int) = size.width * n / (v.size - 1)

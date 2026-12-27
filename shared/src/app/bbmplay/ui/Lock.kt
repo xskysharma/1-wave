@@ -71,7 +71,7 @@ import java.time.format.*
 
 /** Title, line and keys on one pane of clear glass. */
 @Composable private fun Deck(t: Track, modifier: Modifier) { val app = LocalApp.current; val sh = RoundedCornerShape(34.dp)
-    Column(modifier.widthIn(max = 520.dp).fillMaxWidth().clip(sh).background(Brush.verticalGradient(listOf(Color.White.copy(0.20f), Color.White.copy(0.10f)))).background(Color.Black.copy(0.34f)).border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(0.55f), Color.White.copy(0.08f), Color.White.copy(0.22f))), sh).padding(horizontal = 20.dp, vertical = 16.dp)) {
+    Column(modifier.widthIn(max = 520.dp).fillMaxWidth().shadow(26.dp, sh, ambientColor = Color.Black.copy(0.4f), spotColor = Color.Black.copy(0.55f)).clip(sh).background(Brush.verticalGradient(listOf(Color.White.copy(0.22f), Color.White.copy(0.08f)))).background(Color.Black.copy(0.36f)).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(0.62f), Color.White.copy(0.12f), Color.White.copy(0.30f))), sh).padding(horizontal = 20.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(t.title, Type.head.copy(fontSize = 21.sp), Modifier.basicMarquee(iterations = if (LocalStill.current) 0 else 2)); Spacer(Modifier.height(2.dp)); T(t.artist, Type.item, color = Color.White.copy(0.86f)) }; Spacer(Modifier.width(10.dp)); if (!t.live) Heart(t, 46.dp) }
         Spacer(Modifier.height(8.dp)); WaveBar(tall = 38.dp); Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) { RoundB(Icons.Rounded.SkipPrevious, "Previous", 60.dp, 36.dp) { app.player.previous() }; PlayPause(72.dp); RoundB(Icons.Rounded.SkipNext, "Next", 60.dp, 36.dp) { app.player.next() } } } }

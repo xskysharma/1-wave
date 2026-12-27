@@ -98,6 +98,9 @@ class WalkTest {
         // The queue inside the player: Back leaves it and the hands work at once.
         rule.runOnUiThread { app.nav.show() }; pass(1500); assertTrue(on() in listOf("Pause", "Play")); key(KeyEvent.KEYCODE_DPAD_DOWN); var n2 = 0; while (on() != "Up next" && n2++ < 6) key(KeyEvent.KEYCODE_DPAD_RIGHT); assertEquals("Up next", on()); key(KeyEvent.KEYCODE_DPAD_CENTER); pass(1500); assertEquals("queue", app.nav.side); println("queue: ${on()}"); assertTrue("on the song that plays: ${on()}", on().contains("Song")); snap("tv-queue"); key(KeyEvent.KEYCODE_DPAD_DOWN, 2); key(KeyEvent.KEYCODE_DPAD_UP); assertTrue(on().contains("Song"))
         back(); assertTrue(app.nav.open); assertEquals("cover", app.nav.side); val hand = on(); assertTrue("something in hand", hand.isNotEmpty()); key(KeyEvent.KEYCODE_DPAD_UP); println("up: ${on()}"); assertNotEquals("the remote works again", hand, on()); key(KeyEvent.KEYCODE_DPAD_CENTER); assertTrue(app.nav.open); back(); assertFalse(app.nav.open); assertTrue(on().isNotEmpty())
+        // Closing Android TV cleanly stops playback instead of leaving music running in the background.
+        rule.runOnUiThread { app.player.play(songs, 0) }; pass(600); assertTrue(app.player.state.value.playing)
+        rule.runOnUiThread { (rule.activity.application as BbmApplication).stopTvPlayback() }; pass(400); assertFalse("TV playback stops when app closes", app.player.state.value.playing)
     }
     /** The search of a television: its own keys, the way up to what is found and back to the very same key. */
     private fun board(on: () -> String) { println("  search: ${on()}"); assertEquals("q", on()); snap("tv-spot"); key(KeyEvent.KEYCODE_DPAD_CENTER); key(KeyEvent.KEYCODE_DPAD_RIGHT, 2); assertEquals("e", on()); key(KeyEvent.KEYCODE_DPAD_CENTER); pass(900); rule.onNode(androidx.compose.ui.test.hasContentDescription("Asked: qe")).assertExists()

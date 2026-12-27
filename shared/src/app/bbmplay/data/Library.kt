@@ -52,22 +52,30 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     private val _history = MutableStateFlow<List<Play>>(emptyList()); val history: StateFlow<List<Play>> = _history
     private val levels = java.util.concurrent.ConcurrentHashMap<String, Double>()
     private val dirty = Channel<Unit>(Channel.CONFLATED)
+    /** Saved queue snapshot: updated silently so 10-second playback autosaves never recompose the UI tree. */
+    private data class SavedQueue(val tracks: List<Track>, val index: Int, val from: String, val position: Long, val repeat: Repeat)
+    @Volatile private var savedQueue: SavedQueue? = null
 
     init {
         dir.mkdirs()
         _data = MutableStateFlow(read(file) ?: read(File(dir, "library.old")) ?: LibraryData())
+        _data.value.let { d -> if (d.queue.isNotEmpty()) savedQueue = SavedQueue(d.queue, d.queueIndex, d.queueFrom, d.queuePosition, d.repeat) }
         scope.launch(Dispatchers.IO) {
             _history.value = runCatching { plays.useLines { l -> l.mapNotNull { runCatching { json.decodeFromString<Play>(it) }.getOrNull() }.toList() } }.getOrDefault(emptyList()).takeLast(60_000)
             runCatching { levels.putAll(json.decodeFromString<Map<String, Double>>(loud.readText())) }
         }
-        scope.launch(Dispatchers.IO) { for (x in dirty) { delay(400); save() } }
+        scope.launch(Dispatchers.IO) { for (x in dirty) { delay(1200); save() } }
     }
     private fun read(f: File) = runCatching { json.decodeFromString<LibraryData>(f.readText()) }.getOrNull()
     /** Written beside the old file and then swapped: a power cut never leaves half a library. */
     @Synchronized fun save() { runCatching {
-        val tmp = File(dir, "library.new"); tmp.writeText(json.encodeToString(_data.value))
-        if (file.exists()) { val old = File(dir, "library.old"); old.delete(); file.renameTo(old) }
-        tmp.renameTo(file); loud.writeText(json.encodeToString(levels.toMap()))
+        val q = savedQueue
+        val snap = _data.value.let { d -> if (q == null) d else d.copy(queue = q.tracks, queueIndex = q.index, queueFrom = q.from, queuePosition = q.position, repeat = q.repeat) }
+        val tmp = File(dir, "library.new"); tmp.writeText(json.encodeToString(snap))
+        if (file.exists()) { val old = File(dir, "library.old"); runCatching { java.nio.file.Files.move(file.toPath(), old.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }.onFailure { old.delete(); file.renameTo(old) } }
+        runCatching { java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }.onFailure { file.delete(); tmp.renameTo(file) }
+        val ltmp = File(dir, "loudness.new"); ltmp.writeText(json.encodeToString(levels.toMap()))
+        runCatching { java.nio.file.Files.move(ltmp.toPath(), loud.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }.onFailure { loud.delete(); ltmp.renameTo(loud) }
     } }
     private inline fun change(f: (LibraryData) -> LibraryData) { _data.update(f); dirty.trySend(Unit) }
 
@@ -92,7 +100,11 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     fun keepSound(name: String, s: SoundSettings) = change { d -> d.copy(sounds = d.sounds.filter { it.name != name } + OwnSound(name, s)) }
     fun dropSound(name: String) = change { d -> d.copy(sounds = d.sounds.filter { it.name != name }) }
     fun keepCurve(c: EqCurve) = change { d -> d.copy(curves = listOf(c) + d.curves.filter { it.name != c.name }) }
-    fun keepQueue(q: QueueState, ms: Long) = change { d -> val from = (q.index - 40).coerceAtLeast(0); d.copy(queue = q.tracks.drop(from).take(240), queueIndex = (q.index - from).coerceAtLeast(0), queueFrom = q.from, queuePosition = ms, repeat = q.repeat) }
+    fun keepQueue(q: QueueState, ms: Long) {
+        val from = (q.index - 40).coerceAtLeast(0)
+        savedQueue = SavedQueue(q.tracks.drop(from).take(240), (q.index - from).coerceAtLeast(0), q.from, ms, q.repeat)
+        dirty.trySend(Unit)
+    }
 
     fun played(t: Track) = change { d -> d.copy(recent = (listOf(t) + d.recent.filter { it.id != t.id }).take(200)) }
     fun listened(t: Track, seconds: Int) {
