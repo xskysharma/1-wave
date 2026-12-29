@@ -101,6 +101,8 @@ JDK 21 and, for Android, the Android SDK.
 ./gradlew -Pdesktop :desktop:run
 ```
 
+For the repository-managed Android build option and its verification steps, see [F-Droid candidate build](docs/fdroid.md). This is not yet an official F-Droid listing.
+
 Licence: [GPL-3.0](LICENSE). The licences of the building blocks are in [licences/LICENCES.txt](licences/LICENCES.txt).
 
 Made by **Aakash Sharma** · [@xskysharma on X](https://x.com/xskysharma)

@@ -8,6 +8,9 @@ plugins {
 
 val keys = Properties().apply { rootProject.file("keystore/keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
 val version = providers.gradleProperty("app.version").get()
+// The repository-managed variant keeps both existing application IDs, but
+// cannot install executable updates outside its package repository.
+val fdroid = providers.gradleProperty("fdroid").map { it.toBooleanStrict() }.getOrElse(false)
 
 /** The Android that tests run on, fetched like every other part. */
 val robolectricAndroidAll = configurations.create("robolectricAndroidAll") { isTransitive = false }
@@ -23,6 +26,7 @@ android {
         targetSdk = 36
         versionCode = providers.gradleProperty("app.code").get().toInt()
         versionName = version
+        buildConfigField("boolean", "FDROID", fdroid.toString())
         ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a,armeabi-v7a").split(',') }
     }
     // Phones and tablets, and Android TV: two packages from one source.
@@ -49,8 +53,14 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (keys.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
+            if (!fdroid && keys.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
         }
+    }
+    if (fdroid) {
+        // Both phone and TV build types get the permission/component removal overlay.
+        sourceSets["debug"].manifest.srcFile("src/fdroid/AndroidManifest.xml")
+        sourceSets["release"].manifest.srcFile("src/fdroid/AndroidManifest.xml")
+        ndkVersion = "28.2.13676358"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

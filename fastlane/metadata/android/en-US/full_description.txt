@@ -1,0 +1,12 @@
+1-wave is an independent, open-source music player for Android. Listen to your own music collection, internet radio, and supported online sources. Keep your library on your device without creating a 1-wave account.
+
+Features include:
+• Search and organise music, albums, artists and playlists.
+• Play local music and connect to your own Navidrome or Subsonic server.
+• Equalisers, headphone corrections, gapless playback and crossfading.
+• Synchronized lyrics where available, queues, sleep timer and playback history.
+• Device widgets, background audio and support for compatible USB audio devices.
+
+Available music, audio quality, lyrics, and access to external services depend on the source and network. External music and metadata services receive requests when used, may have their own privacy practices and terms, and can change independently of 1-wave. Use downloads only where you have the necessary rights.
+
+The F-Droid build contains a bundled reader and does not download or install executable updates itself. App updates are handled by your F-Droid client.

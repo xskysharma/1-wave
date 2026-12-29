@@ -1,0 +1,37 @@
+name: F-Droid candidate checks (unsigned only)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['android/**', 'shared/**', 'gradle/**', 'gradle.properties', 'packaging/**', 'fastlane/**', '.github/workflows/fdroid-check.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install pinned Android tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" "ndk;28.2.13676358"
+      - name: Build the audio tool from pinned source
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/FFmpeg/FFmpeg.git "$RUNNER_TEMP/wave-ffmpeg"
+          git -C "$RUNNER_TEMP/wave-ffmpeg" checkout --detach 76c070aa057b590b75343e848f8b98b03c496572
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" bash packaging/fdroid-native.sh "$RUNNER_TEMP/wave-ffmpeg"
+      - name: Test store-managed policy on phone and TV
+        run: bash gradlew --no-daemon --max-workers=2 -Pfdroid=true :android:testPhoneDebugUnitTest --tests app.bbmplay.StoreManagedUpdateTest :android:testTvDebugUnitTest --tests app.bbmplay.StoreManagedUpdateTest
+      - name: Build both unsigned F-Droid candidates and inspect manifests
+        run: |
+          bash gradlew --no-daemon --max-workers=2 -Pfdroid=true :android:assemblePhoneRelease :android:assembleTvRelease
+          bash packaging/fdroid-check-reader.sh
+          bash packaging/fdroid-check-apk.sh android/build/outputs/apk/phone/release/*-unsigned.apk app.bbmplay.player
+          bash packaging/fdroid-check-apk.sh android/build/outputs/apk/tv/release/*-unsigned.apk app.bbmplay.tv
+      - name: Regular GitHub build policy smoke test
+        run: bash gradlew --no-daemon --max-workers=2 :android:testPhoneDebugUnitTest --tests app.bbmplay.StoreManagedUpdateTest :android:testTvDebugUnitTest --tests app.bbmplay.StoreManagedUpdateTest

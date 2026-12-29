@@ -238,7 +238,9 @@ fun SettingsView() { val app = LocalApp.current; val d by app.library.data.colle
             }
             if (part == "App") {
                 item { val u = app.updates; Column(Modifier.widthIn(max = 720.dp + side() * 2).fillMaxWidth()) { if (u.found != null) UpdateRow(Modifier.padding(horizontal = side(), vertical = 8.dp))
-                    Group("New versions", "Every file is checked before it is installed, and your library stays") { if (u.found == null) Go("Check now", u.note ?: "You have ${app.platform.version}", Icons.Rounded.SystemUpdateAlt) { sc.launch { u.look(false) } }
+                    if (!app.platform.selfUpdates) Group("New versions", Updates.STORE_MANAGED) {
+                        T("Version ${app.platform.version}", Type.body, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                    } else Group("New versions", "Every file is checked before it is installed, and your library stays") { if (u.found == null) Go("Check now", u.note ?: "You have ${app.platform.version}", Icons.Rounded.SystemUpdateAlt) { sc.launch { u.look(false) } }
                         Toggle("Check for updates automatically", if (form == Form.Desk) "At the start and every few hours" else "At the start and twice a day, also when the app is closed", s.updates) { set { it.copy(updates = !it.updates) } }
                         Toggle("Download in the background", if (form == Form.Phone) "On Wi-Fi. You only have to touch Install" else "You only have to choose Install", s.updateLoad) { set { it.copy(updateLoad = !it.updateLoad) } } } } }
             }
