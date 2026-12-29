@@ -90,12 +90,21 @@ class PlayService : MediaLibraryService() {
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { begin(); val r = super.onStartCommand(i, f, id); return if (BuildConfig.TV) START_NOT_STICKY else r }
     /** Taken out first, the session's notification goes with it and can't come back. */
     fun end() { buttons?.cancel(); if (carHosts.isNotEmpty()) { carHosts.clear(); (application as BbmApplication).car.controller(false) }; session?.let { session = null; if (isSessionAdded(it)) removeSession(it); it.player.release(); it.release() } }
-    override fun onTaskRemoved(i: Intent?) { val a = application as BbmApplication; if (BuildConfig.TV) a.curtain.fall() else if (!app.player.state.value.playing) a.hush(); app.library.save() }
-    override fun onDestroy() { end(); (application as BbmApplication).let { if (it.service === this) it.service = null }; super.onDestroy() }
+    override fun onTaskRemoved(i: Intent?) { val a = application as BbmApplication; if (BuildConfig.TV) a.curtain.fall() else if (!app.player.state.value.playing) a.hush(); runCatching { app.library.save() }.onFailure { it.printStackTrace() } }
+    override fun onDestroy() { end(); runCatching { app.engine.release() }; (application as BbmApplication).let { if (it.service === this) it.service = null }; super.onDestroy() }
 
     /** What a car's screen can browse, and what a voice can ask for. */
     private val carHosts = mutableSetOf<MediaSession.ControllerInfo>()
     private inner class Tree : MediaLibrarySession.Callback {
+        /** Only the system and the app itself may drive the session: the
+         * service is exported, so any installed app could otherwise
+         * connect a MediaController and play, like, or search. Trusted
+         * here means Media3's own trust (system UI, media notification,
+         * watch/car hosts it vouches for), the Auto companion and
+         * Automotive controllers, or this app's own package (the app's
+         * own controller, which keeps the notification in step). */
+        private fun trusted(s: MediaSession, c: MediaSession.ControllerInfo) =
+            c.isTrusted || c.packageName == packageName || s.isAutoCompanionController(c) || s.isAutomotiveController(c) || s.isMediaNotificationController(c)
         override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
             if (!BuildConfig.TV && session.isAutoCompanionController(controller) && carHosts.add(controller)) {
                 (application as BbmApplication).car.controller(true)
@@ -127,15 +136,22 @@ class PlayService : MediaLibraryService() {
             else -> songs(id).take(300).let { l -> (if (l.size > 3 && id != "radio") listOf(act("mix\n$id", "Shuffle all", R.drawable.car_shuffle, "${l.size} songs")) else emptyList()) + l.map { song(it, id) } } } }
         private fun <T> later(f: suspend () -> T): ListenableFuture<T> { val s = SettableFuture.create<T>(); app.scope.launch { try { s.set(f()) } catch (e: Exception) { s.setException(e) } }; return s }
         private suspend fun songs(id: String): List<Track> { val d = app.library.data.value; return when { id == "liked" -> d.liked; id == "recent" -> d.recent; id == "downloads" -> d.downloads.values.sortedByDescending { it.at }.map { it.track }; id == "own" -> app.own ?: runCatching { app.platform.ownMusic(d.settings.musicFolders) }.getOrDefault(emptyList()); id == "radio" -> d.stations.ifEmpty { Radio.near(app.platform.country) }; id.startsWith("pl:") -> d.playlists.firstOrNull { it.id == id.drop(3) }?.tracks.orEmpty(); id.startsWith("card:") -> d.saved.firstOrNull { it.id == id.drop(5) }?.let { if (it.kind == Kind.Artist) YtMusic.artist(it.id).top else openCard(app, it).tracks }.orEmpty(); id.startsWith("find:") -> YtMusic.search(id.drop(5), SearchKind.Songs).entries.filterIsInstance<Song>().map { it.track }; else -> emptyList() } }
-        override fun onConnect(s: MediaSession, c: MediaSession.ControllerInfo) = MediaSession.ConnectionResult.AcceptedResultBuilder(s).setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(LIKE).add(STATION).add(MIX).add(AGAIN).add(SOUND).build()).build()
-        override fun onCustomCommand(s: MediaSession, c: MediaSession.ControllerInfo, cmd: SessionCommand, a: Bundle): ListenableFuture<SessionResult> { when (cmd.customAction) { LIKE.customAction -> app.player.queue.value.current?.let { app.library.like(it) }; STATION.customAction -> app.player.queue.value.current?.let { app.player.playRadio(it, "Station: ${it.title}") }; MIX.customAction -> app.player.toggleShuffle(); AGAIN.customAction -> app.player.cycleRepeat()
+        override fun onConnect(s: MediaSession, c: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            if (!trusted(s, c)) return MediaSession.ConnectionResult.reject()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(s).setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(LIKE).add(STATION).add(MIX).add(AGAIN).add(SOUND).build()).build()
+        }
+        override fun onCustomCommand(s: MediaSession, c: MediaSession.ControllerInfo, cmd: SessionCommand, a: Bundle): ListenableFuture<SessionResult> { if (!trusted(s, c)) return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED)); when (cmd.customAction) { LIKE.customAction -> app.player.queue.value.current?.let { app.library.like(it) }; STATION.customAction -> app.player.queue.value.current?.let { app.player.playRadio(it, "Station: ${it.title}") }; MIX.customAction -> app.player.toggleShuffle(); AGAIN.customAction -> app.player.cycleRepeat()
             SOUND.customAction -> { val l = app.sounds(); val n = l[(l.indexOf(app.soundNow()) + 1) % l.size]; app.library.sound { app.sound(n, it) }; (s as? MediaLibrarySession)?.notifyChildrenChanged("sound", l.size, null) } }; return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS)) }
         override fun onGetLibraryRoot(s: MediaLibrarySession, c: MediaSession.ControllerInfo, p: LibraryParams?) = Futures.immediateFuture(LibraryResult.ofItem(folder("root", "1-wave", folders = 1, songs = 1), LibraryParams.Builder().setExtras(Bundle().apply { putBoolean("android.media.browse.SEARCH_SUPPORTED", true); putAll(look(null, 1, 1)) }).build()))
         override fun onGetItem(s: MediaLibrarySession, c: MediaSession.ControllerInfo, id: String) = Futures.immediateFuture(LibraryResult.ofItem(folder(id, "1-wave"), null))
-        override fun onGetChildren(s: MediaLibrarySession, c: MediaSession.ControllerInfo, id: String, page: Int, size: Int, p: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = later { val l = list(id)
+        override fun onGetChildren(s: MediaLibrarySession, c: MediaSession.ControllerInfo, id: String, page: Int, size: Int, p: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = later {
+            // An untrusted caller may browse the library on the device, but
+            // must not make the app run a YouTube search or open a card.
+            if (!trusted(s, c) && (id.startsWith("find:") || id.startsWith("card:"))) return@later LibraryResult.ofItemList(ImmutableList.of(), p)
+            val l = list(id)
             LibraryResult.ofItemList(l.pageAt(page, size), p) }
-        override fun onSearch(s: MediaLibrarySession, c: MediaSession.ControllerInfo, q: String, p: LibraryParams?) = later { s.notifySearchResultChanged(c, q, songs("find:$q").size, p); LibraryResult.ofVoid() }
-        override fun onGetSearchResult(s: MediaLibrarySession, c: MediaSession.ControllerInfo, q: String, page: Int, size: Int, p: LibraryParams?) = later { LibraryResult.ofItemList(songs("find:$q").pageAt(page, size).map { SessionPlayer.item(app, it, "find:$q\n") }, p) }
+        override fun onSearch(s: MediaLibrarySession, c: MediaSession.ControllerInfo, q: String, p: LibraryParams?) = later { if (!trusted(s, c)) return@later LibraryResult.ofVoid(); s.notifySearchResultChanged(c, q, songs("find:$q").size, p); LibraryResult.ofVoid() }
+        override fun onGetSearchResult(s: MediaLibrarySession, c: MediaSession.ControllerInfo, q: String, page: Int, size: Int, p: LibraryParams?) = later { if (!trusted(s, c)) return@later LibraryResult.ofItemList(ImmutableList.of(), p); LibraryResult.ofItemList(songs("find:$q").pageAt(page, size).map { SessionPlayer.item(app, it, "find:$q\n") }, p) }
         // The app's own player takes the songs; the session only mirrors it.
         override fun onAddMediaItems(s: MediaSession, c: MediaSession.ControllerInfo, l: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(l)
         override fun onSetMediaItems(s: MediaSession, c: MediaSession.ControllerInfo, l: MutableList<MediaItem>, i: Int, ms: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(l, i, ms))
@@ -143,7 +159,7 @@ class PlayService : MediaLibraryService() {
             when (from) { "sound" -> { app.library.sound { app.sound(id, it) }; session?.notifyChildrenChanged("sound", app.sounds().size, null); return@runCatching }
                 "do" -> { if (id == "resume" || id == "station") app.continueListening() else songs(id).let { if (it.isNotEmpty()) app.player.play(it, 0, if (id == "liked") "Liked songs" else "Downloads", shuffle = true) }; return@runCatching }; "mix" -> { songs(id).let { if (it.isNotEmpty()) app.player.play(it, 0, "1-wave", shuffle = true) }; return@runCatching } }
             val t = if (from == id) app.player.queue.value.tracks else songs(from); val index = t.indexOfFirst { it.id == id }; if (index >= 0) app.player.play(t, index, "1-wave") } } } }
-        override fun onPlaybackResumption(s: MediaSession, c: MediaSession.ControllerInfo): ListenableFuture<MediaSession.MediaItemsWithStartPosition> { val q = app.player.queue.value; val t = q.current ?: return Futures.immediateFailedFuture(UnsupportedOperationException()); app.player.resume(); return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(listOf(SessionPlayer.item(app, t)), 0, app.player.positionMs)) }
+        override fun onPlaybackResumption(s: MediaSession, c: MediaSession.ControllerInfo): ListenableFuture<MediaSession.MediaItemsWithStartPosition> { if (!trusted(s, c)) return Futures.immediateFailedFuture(UnsupportedOperationException()); val q = app.player.queue.value; val t = q.current ?: return Futures.immediateFailedFuture(UnsupportedOperationException()); app.player.resume(); return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(listOf(SessionPlayer.item(app, t)), 0, app.player.positionMs)) }
     }
     companion object { val LIKE = SessionCommand("app.bbmplay.LIKE", Bundle.EMPTY); val STATION = SessionCommand("app.bbmplay.STATION", Bundle.EMPTY); val MIX = SessionCommand("app.bbmplay.MIX", Bundle.EMPTY); val AGAIN = SessionCommand("app.bbmplay.AGAIN", Bundle.EMPTY); val SOUND = SessionCommand("app.bbmplay.SOUND", Bundle.EMPTY) }
 }
@@ -158,5 +174,5 @@ class Widget : AppWidgetProvider() {
             v.setTextViewText(R.id.w_title, t?.title ?: "1-wave"); v.setTextViewText(R.id.w_artist, t?.artist ?: "Press play"); v.setImageViewResource(R.id.w_play, if (app.player.state.value.playing) R.drawable.ic_pause else R.drawable.ic_play); v.setOnClickPendingIntent(R.id.w_play, act("play")); v.setOnClickPendingIntent(R.id.w_next, act("next")); v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(c, 1, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             val pic = last?.takeIf { it.first == t?.art }?.second ?: t?.art?.let { a -> (SingletonImageLoader.get(c).execute(ImageRequest.Builder(c).data(resolveArt(app, a, 200)).size(160).allowHardware(false).build()) as? SuccessResult)?.image?.toBitmap() }.also { last = t?.art to it }; if (pic != null) v.setImageViewBitmap(R.id.w_art, pic) else v.setImageViewResource(R.id.w_art, R.drawable.ic_badge); m.updateAppWidget(ids, v) } }
 }
-/** Play on a headset wakes the app only when there is a song: a service called to the front that stays silent takes the app down. */
+/** Play on a headset wakes the app only when there is a song: a service called to the front that stays silent takes the app down. The receiver must stay exported — only then does the system deliver headset buttons to it — but it only forwards to the session, and resuming playback from outside is now limited to trusted controllers (see Tree.trusted). */
 @OptIn(UnstableApi::class) class HeadsetKey : MediaButtonReceiver() { override fun shouldStartForegroundService(c: Context, i: Intent) = (c.applicationContext as BbmApplication).bbm.player.queue.value.current != null }

@@ -44,6 +44,9 @@ class BbmApplication : Application() {
         // The service comes to life with the first song, and the widget follows along.
         bbm.scope.launch { bbm.player.state.map { it.playing }.distinctUntilChanged().filter { it }.collect { if (curtain.down) launch(Dispatchers.Main) { if (curtain.down) bbm.player.close() } else { runCatching { startService(Intent(this@BbmApplication, PlayService::class.java)) }; link() } } }
         app.bbmplay.ui.pictures(bbm.platform, null); car.start(bbm); runCatching { Lookout.plan(this) }; curtain.start(); if (!BuildConfig.TV) runCatching { LockActivity.watch(this) }; if (!BuildConfig.TV) bbm.scope.launch(Dispatchers.IO) { runCatching { shortcuts() } }
+        // Warm up the yt-dlp/FFmpeg reader now, off the main thread, so the
+        // first local-file decode does not block waiting for YoutubeDL.init.
+        bbm.scope.launch(Dispatchers.IO) { runCatching { droid.prepareReader() } }
         bbm.scope.launch { combine(bbm.player.queue, bbm.player.state) { q, s -> q.current?.id to s.playing }.distinctUntilChanged().collect { runCatching { Widget.draw(this@BbmApplication, bbm) } } }
     }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) app.bbmplay.ui.forgetPages(12) else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) app.bbmplay.ui.forgetPages(20) }
@@ -94,7 +97,12 @@ class MainActivity : ComponentActivity() {
         }
     }
     private val voice = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { heard?.invoke(it) } }
-    private val permit = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> allowed?.complete(r.values.any { it }) }
+    // One permission request at a time: the callback completes the one
+    // deferred that is waiting. All callers today ask for a single
+    // permission, so all() and any() agree there; all() is the right
+    // answer when several are asked for at once.
+    private val permitLock = Mutex()
+    private val permit = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> allowed?.complete(r.values.all { it }) }
     private val tree = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u -> if (u != null) { runCatching { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }.onFailure { runCatching { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }; folder?.invoke(u.toString()) } }
     private var folder: ((String) -> Unit)? = null
     fun folder(f: (String) -> Unit) { folder = f; runCatching { tree.launch(null) }.onFailure { app.say("No file picker on this device") } }
@@ -171,12 +179,12 @@ class MainActivity : ComponentActivity() {
         if (i.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) { val q = i.getStringExtra(SearchManagerQuery).orEmpty(); app.scope.launch { runCatching { if (q.isBlank()) app.continueListening() else YtMusic.search(q, SearchKind.Songs).entries.filterIsInstance<Song>().firstOrNull()?.let { app.player.playRadio(it.track, "Search: $q") } } } } }
     override fun onStart() { super.onStart(); (application as BbmApplication).curtain.open() }
     override fun onUserInteraction() { super.onUserInteraction(); (application as BbmApplication).curtain.rise() }
-    override fun onStop() { super.onStop(); if (!isChangingConfigurations) (application as BbmApplication).curtain.let { if (isFinishing) it.fall() else it.gone() }; app.scope.launch(Dispatchers.IO) { app.library.save() } }
+    override fun onStop() { super.onStop(); if (!isChangingConfigurations) (application as BbmApplication).curtain.let { if (isFinishing) it.fall() else it.gone() }; app.scope.launch(Dispatchers.IO) { runCatching { app.library.save() }.onFailure { it.printStackTrace() } } }
     override fun onDestroy() { if (droid.activity === this) droid.activity = null; super.onDestroy() }
     fun open(f: (String) -> Unit) { textDone = f; runCatching { pick.launch(arrayOf("*/*")) }.onFailure { app.say("No file picker on this device") } }
     fun write(name: String, text: String, f: (Boolean) -> Unit) { saving = text to f; runCatching { val type = when (name.substringAfterLast(".")) { "csv" -> "text/csv"; "txt" -> "text/plain"; else -> "application/json" }; save.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE,name)) }.onFailure { app.say("No file picker on this device") } }
     fun hear(f: (String) -> Unit) { heard = f; runCatching { voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH).putExtra(RecognizerIntent.EXTRA_PROMPT, "A song, an artist or a line you remember")) }.onFailure { app.say("This device has no speech recognition") } }
-    suspend fun allow(vararg p: String): Boolean { if (p.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return true; val d = CompletableDeferred<Boolean>(); allowed = d; permit.launch(arrayOf(*p)); return d.await() }
+    suspend fun allow(vararg p: String): Boolean = permitLock.withLock { if (p.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return true; val d = CompletableDeferred<Boolean>(); allowed = d; permit.launch(arrayOf(*p)); try { d.await() } finally { if (allowed === d) allowed = null } }
     private companion object { const val SearchManagerQuery = "query" }
 }
 @androidx.compose.runtime.Composable private fun StateFlow<LibraryData>.collectAsStateIn(): LibraryData { val s = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(value) }; androidx.compose.runtime.LaunchedEffect(this) { collect { s.value = it } }; return s.value }
@@ -226,7 +234,12 @@ class Droid(private val c: Context) : Platform, CarOptions {
     override fun soft(b: coil3.request.ImageRequest.Builder) = b.allowHardware(false)
 
     // ---- own files: what Android lists, and every folder the user adds
-    private val tool: Tool = { a, _ -> runBlocking { ready() }; start(a) }
+    // Decodes run on ExoPlayer's loader thread or Dispatchers.IO — never on
+    // the main thread, where runBlocking below would freeze the app. The
+    // check fails loudly if a future caller ever breaks that rule. YoutubeDL
+    // is warmed up at startup (BbmApplication), so the first decode rarely
+    // has to wait for it at all.
+    private val tool: Tool = { a, _ -> check(android.os.Looper.getMainLooper().thread != Thread.currentThread()) { "Decoding must not run on the main thread" }; runBlocking { ready() }; start(a) }
     /** Files reach FFmpeg through a door inside the phone: most of them have no path that it could open. */
     private fun way(u: String): String = if (!u.startsWith("content:")) Uri.parse(u).let { if (it.scheme == "file") it.path!! else u } else Door.address(Door.Room(names[u] ?: "x") { ParcelFileDescriptor.AutoCloseInputStream(c.contentResolver.openFileDescriptor(Uri.parse(u), "r") ?: throw java.io.IOException("The file has gone")).channel })
     private val names = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -258,6 +271,9 @@ class Droid(private val c: Context) : Platform, CarOptions {
     // ---- yt-dlp and a small FFmpeg of our own (packaging/sound.sh) travel with the app
     private val once = Mutex(); private var ready = false
     private suspend fun ready() = once.withLock { if (!ready) { withContext(Dispatchers.IO) { YoutubeDL.init(c) }; ready = true } }
+    /** Warm up the yt-dlp/FFmpeg reader off the main thread at startup, so
+     * the first decode does not have to wait for it (see BbmApplication). */
+    suspend fun prepareReader() { ready() }
     override suspend fun second(id: String): List<Stream> { ready(); val p = c.getSharedPreferences("reader", 0)
         if (System.currentTimeMillis() - p.getLong("at", 0) > 3 * 86_400_000L) withTimeoutOrNull(40_000) { withContext(Dispatchers.IO) { runCatching { YoutubeDL.updateYoutubeDL(c, YoutubeDL.UpdateChannel.STABLE) }.onSuccess { p.edit().putLong("at", System.currentTimeMillis()).apply() } } }
         val run = java.util.UUID.randomUUID().toString()

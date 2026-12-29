@@ -71,7 +71,10 @@ val LocalMenu = staticCompositionLocalOf<(Menu?) -> Unit> { {} }
             val liked = d.liked.any { it.id == t.id }; Act(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Remove from liked songs" else "Like", if (liked) (if (p.dark) Color(0xFFFF4D6D) else Color(0xFFC81A40)) else p.text) { go { app.like(t) } }
             if (!m.playing) Act(Icons.AutoMirrored.Rounded.PlaylistPlay, "Play next") { go { app.player.playNext(listOf(t)); app.say("Plays next") } }
         Act(Icons.AutoMirrored.Rounded.QueueMusic, "Add to Queued songs") { go {
-            if (m.playing) app.library.editQueued { it + t } else app.player.add(listOf(t))
+            // Player.add() both appends to the visible queue and remembers
+            // the song in the saved queue; editing the saved list alone
+            // left the song out of what is playing now.
+            app.player.add(listOf(t))
             app.say("Added to Queued songs")
         } }
             if (t.live) Act(Icons.Rounded.Radio, if (d.stations.any { it.id == t.id }) "Remove from your stations" else "Keep this station") { go { app.library.station(t) } } else Act(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to a playlist") { open(Menu.Add(listOf(t))) }

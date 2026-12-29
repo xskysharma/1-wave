@@ -3,7 +3,7 @@
 skiko = "0.156.1"
 agp = "9.5.3"
 kotlin = "2.4.21"
-ksp = "2.3.16"
+ksp = "2.4.21-1.0.0"
 composeBom = "2026.12.00"
 activity = "1.13.1"
 core = "1.20.0"

@@ -22,5 +22,5 @@ class Curtain(private val a: BbmApplication) {
     fun rise() { main.removeCallbacks(late); seen = true; down = false }
     /** Out of sight, and nobody said why: a screen saver announces itself within the moment. */
     fun gone() { seen = false; if (BuildConfig.TV && !dream) ask(1000) }
-    fun fall() { if (!BuildConfig.TV || down) return; down = true; main.removeCallbacks(late); runCatching { a.hush() }; a.bbm.player.close(); a.bbm.scope.launch(Dispatchers.IO) { a.bbm.library.save() } }
+    fun fall() { if (!BuildConfig.TV || down) return; down = true; main.removeCallbacks(late); runCatching { a.hush() }; a.bbm.player.close(); a.bbm.scope.launch(Dispatchers.IO) { runCatching { a.bbm.library.save() }.onFailure { it.printStackTrace() } } }
 }

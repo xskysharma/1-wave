@@ -30,7 +30,11 @@ object Concerts {
         fun of(vararg f: String) = files.filter { it["format"].str in f }
         val best = of("24bit Flac").ifEmpty { of("Flac") }.ifEmpty { of("VBR MP3", "MP3") }
         val album = Ref(m["title"].str ?: card.title, card.id)
-        val tracks = best.sortedBy { it["name"].str }.mapIndexed { i, f ->
+        // Concert files are named "01 - Song", "02 - Song", …: a plain
+        // string sort puts "10" before "2". Sort by the leading track
+        // number first, falling back to the name for files without one.
+        fun leadingNumber(name: String) = Regex("^(\\d+)").find(name.substringAfterLast('/'))?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE
+        val tracks = best.sortedWith(compareBy({ leadingNumber(it["name"].str.orEmpty()) }, { it["name"].str.orEmpty() })).mapIndexed { i, f ->
             val name = f["name"].str.orEmpty(); val len = f["length"].str
             val q = when (f["format"].str) { "24bit Flac" -> "FLAC 24-bit"; "Flac" -> "FLAC 16-bit"; else -> "MP3" }
             Track("$HOST/download/${card.id}/${name.split('/').joinToString("/") { Net.enc(it) }}", f["title"].str ?: "Track ${i + 1}", listOf(Ref(who)), album, card.art,

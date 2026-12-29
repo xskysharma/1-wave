@@ -27,6 +27,11 @@ class Streams(private val library: Library, private val cache: SongCache, privat
     }
     private val found = object : LinkedHashMap<String, Pair<Long, List<Stream>>>(32, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Long, List<Stream>>>?) = size > 60 }
     @Volatile private var ready = false
+    /** The language/region NewPipe was last initialised with: the user can
+     * change either in Settings after the first song, and NewPipe keeps the
+     * first locale it was given unless it is set up again. */
+    @Volatile private var readyLanguage: String? = null
+    @Volatile private var readyRegion: String? = null
 
     /** Looks at the disk, so never on the screen's thread. */
     suspend fun of(t: Track, again: Boolean = false): Stream = withContext(Dispatchers.IO) { find(t, again) }
@@ -58,7 +63,7 @@ class Streams(private val library: Library, private val cache: SongCache, privat
         return l
     }
     private suspend fun newPipe(id: String): List<Stream> = withContext(Dispatchers.IO) {
-        if (!ready) { NewPipe.init(Bridge, org.schabi.newpipe.extractor.localization.Localization(YtMusic.language), org.schabi.newpipe.extractor.localization.ContentCountry(YtMusic.region)); ready = true }
+        if (!ready || readyLanguage != YtMusic.language || readyRegion != YtMusic.region) { NewPipe.init(Bridge, org.schabi.newpipe.extractor.localization.Localization(YtMusic.language), org.schabi.newpipe.extractor.localization.ContentCountry(YtMusic.region)); ready = true; readyLanguage = YtMusic.language; readyRegion = YtMusic.region }
         val info = runInterruptible { StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id") }
         val best = info.audioStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.audioTrackType != org.schabi.newpipe.extractor.stream.AudioTrackType.DUBBED }
         best.map { a -> Stream(a.content, if (a.codec.orEmpty().contains("opus")) "Opus" else "AAC", (a.bitrate.takeIf { it > 0 }?.div(1000)) ?: a.averageBitrate.coerceAtLeast(0)) }
@@ -90,4 +95,5 @@ class Streams(private val library: Library, private val cache: SongCache, privat
 
 /** What yt-dlp says about a song's sound. */
 fun parseReader(out: String): List<Stream> { val d = runCatching { json.parseToJsonElement(out.lineSequence().last { it.startsWith("{") }) }.getOrNull() ?: return emptyList()
-    return d["formats"].list.filter { it["vcodec"].str == "none" && it["acodec"].str !in listOf(null, "none") && it["protocol"].str in listOf("https", "http") }.map { f -> Stream(f["url"].str!!, if (f["acodec"].str!!.contains("opus")) "Opus" else "AAC", f["abr"].str?.toDoubleOrNull()?.toInt() ?: 0, headers = (f["http_headers"] as? kotlinx.serialization.json.JsonObject)?.mapNotNull { (k, v) -> v.str?.let { k to it } }?.toMap().orEmpty()) } }
+    return d["formats"].list.filter { it["vcodec"].str == "none" && it["acodec"].str !in listOf(null, "none") && it["protocol"].str in listOf("https", "http") }.mapNotNull { f -> val url = f["url"].str ?: return@mapNotNull null
+        Stream(url, if (f["acodec"].str?.contains("opus") == true) "Opus" else "AAC", f["abr"].str?.toDoubleOrNull()?.toInt() ?: 0, headers = (f["http_headers"] as? kotlinx.serialization.json.JsonObject)?.mapNotNull { (k, v) -> v.str?.let { k to it } }?.toMap().orEmpty()) } }

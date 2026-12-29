@@ -31,7 +31,9 @@ object LyricsFinder {
 
     suspend fun find(t: Track): Lyrics? {
         if (t.live) return null
-        val key = t.id + t.artist // keep existing downloads available after upgrading
+        // The separator keeps "ab"+"c" and "a"+"bc" apart; lyrics cached
+        // under the old joined key are simply fetched once more.
+        val key = t.id + "\n" + t.artist
         return forSong(key) {
             if (t.source == Source.File) {
                 withContext(Dispatchers.IO) { beside(t) }?.let { return@forSong it }
@@ -106,7 +108,7 @@ object LyricsFinder {
 
     private fun place(key: String) = Net.cacheDir?.let { java.io.File(java.io.File(it, "lyrics"), java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).take(12).joinToString("") { b -> "%02x".format(b) } + ".json") }
     private suspend fun stored(key: String): Lyrics? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { place(key)?.takeIf { it.length() > 0 }?.let { f -> json.decodeFromString<Lyrics>(f.readText()).also { f.setLastModified(System.currentTimeMillis()) } } }.getOrNull() }
-    private suspend fun store(key: String, l: Lyrics) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { val f = place(key) ?: return@runCatching; f.parentFile!!.mkdirs(); val w = java.io.File(f.path + ".new"); w.writeText(json.encodeToString(l)); w.renameTo(f); val all = f.parentFile!!.listFiles().orEmpty(); if (all.size > 3000) all.sortedBy { it.lastModified() }.take(500).forEach { it.delete() } } } }
+    private suspend fun store(key: String, l: Lyrics) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { val f = place(key) ?: return@runCatching; f.parentFile!!.mkdirs(); val w = java.io.File(f.path + ".new"); w.writeText(json.encodeToString(l)); if (!w.renameTo(f)) { w.copyTo(f, true); w.delete() }; val all = f.parentFile!!.listFiles().orEmpty(); if (all.size > 3000) all.sortedBy { it.lastModified() }.take(500).forEach { it.delete() } } } }
     /** An .lrc file next to the user's own song comes first. */
     private fun beside(t: Track): Lyrics? {
         val file = java.io.File(t.id)

@@ -151,7 +151,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
     fun previous() { if (positionMs > 4000 && _queue.value.current?.live != true || _queue.value.index <= 0) { seek(0); resume() } else jump(_queue.value.index - 1) }
     fun jump(i: Int, byHand: Boolean = true) { if (i !in _queue.value.tracks.indices) return; leave(); _queue.update { it.copy(index = i) }; retried = null; start(0) }
     fun volume(v: Float) { engine.volume(v); library.settings { it.copy(volume = v) } }
-    fun stop() { generation++; leave(); pause(); coming = null; engine.load(null, 0, false); _queue.value = QueueState(repeat = _queue.value.repeat); _state.value = PlayState(); rest = false; remember() }
+    fun stop() { sleep(null); generation++; leave(); pause(); coming = null; engine.load(null, 0, false); _queue.value = QueueState(repeat = _queue.value.repeat); _state.value = PlayState(); rest = false; remember() }
 
     /** The app was closed on a television: the sound and its decoder go, the song and its place stay. Nothing on its way may still begin to play. */
     fun close() { val t = _queue.value.current ?: return pause(); val at = if (t.live) 0L else positionMs; sleep(null); growing?.cancel(); preparing?.cancel(); preparing = null; prepared = null; pause(); finish()

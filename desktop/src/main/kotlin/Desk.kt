@@ -84,8 +84,13 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
             val to = place(place).apply { mkdirs() }; if (!to.isDirectory || !to.canWrite()) throw java.io.IOException("The folder ${to.path} can't be written to"); var out = File(to, "${Tagger.name(t)}.${Tagger.extension(codec)}"); var n = 2; while (out.exists()) out = File(to, "${Tagger.name(t)} (${n++}).${Tagger.extension(codec)}")
             val cover = t.art?.takeIf { it.startsWith("http") }?.let { runCatching { YtMusic.ways(it, 1200).firstNotNullOfOrNull { w -> Net.media.newCall(Net.request(w)).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null } } }.getOrNull() }?.takeIf { it.size > 3 && it[0] == 0xFF.toByte() && it[1] == 0xD8.toByte() }
             fun run(a: List<String>) = ProcessBuilder(listOf(ffmpeg, "-nostdin") + a).redirectErrorStream(true).start().let { p -> p.inputStream.readBytes(); p.waitFor() == 0 }
-            if (!Tagger.write(song, out, t, codec, cover, lyrics, File(cache, "tags-${System.nanoTime()}"), ::run) && !Tagger.write(song, out, t, codec, null, null, File(cache, "tags-${System.nanoTime()}"), ::run)) throw java.io.IOException("The file couldn't be written")
-            cache.listFiles { f -> f.name.startsWith("tags-") }?.forEach { it.deleteRecursively() }; out.path
+            // Only the two work folders this call made are removed: wiping
+            // every tags-* folder could delete another download's live one.
+            val work1 = File(cache, "tags-${System.nanoTime()}"); val work2 = File(cache, "tags-${System.nanoTime()}")
+            try {
+                if (!Tagger.write(song, out, t, codec, cover, lyrics, work1, ::run) && !Tagger.write(song, out, t, codec, null, null, work2, ::run)) throw java.io.IOException("The file couldn't be written")
+            } finally { work1.deleteRecursively(); work2.deleteRecursively() }
+            out.path
         }
     }
     override fun remove(file: String) { val f = File(file); if (f.isAbsolute && f.isFile && f.extension.lowercase() in Formats.all) f.delete() }
@@ -105,7 +110,14 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
             fun get(u: String) = Net.media.newCall(Net.request(u)).execute().use { r -> if (!r.isSuccessful) throw HttpError(r.code, u); r.body.bytes() }
             val want = String(get(at + "SHA2-256SUMS")).lines().first { it.endsWith("  $name") }.substringBefore(' '); val b = get(at + name)
             if (java.security.MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) } != want) throw java.io.IOException("damaged")
-            f.parentFile.mkdirs(); val n = File(f.path + ".new"); n.writeBytes(b); n.setExecutable(true); f.delete(); n.renameTo(f); f
+            f.parentFile.mkdirs(); val n = File(f.path + ".new"); n.writeBytes(b); n.setExecutable(true)
+            // The old binary goes only once the new one is in place: on
+            // Windows a rename cannot replace a file that exists, so the
+            // old one is moved aside first and restored if the swap fails.
+            val old = File(f.path + ".old"); runCatching { old.delete() }
+            if (f.exists() && !f.renameTo(old)) { n.delete(); throw java.io.IOException("The old reader couldn't be moved aside") }
+            if (!n.renameTo(f)) { n.delete(); runCatching { old.renameTo(f) }; throw java.io.IOException("The new reader couldn't be put in place") }
+            runCatching { old.delete() }; f
         }.getOrElse { f.takeIf { it.exists() } }
     }
 

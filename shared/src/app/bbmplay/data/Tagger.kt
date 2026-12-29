@@ -5,7 +5,10 @@ import java.io.File
 /** Writes names, cover and lyrics into a finished song, with FFmpeg and without touching the sound. */
 object Tagger {
     fun extension(codec: String) = when { codec.contains("opus", true) -> "opus"; codec.contains("aac", true) || codec.contains("mp4", true) || codec.contains("alac", true) -> "m4a"; codec.contains("flac", true) -> "flac"; codec.contains("mp3", true) -> "mp3"; else -> "mka" }
-    fun name(t: Track): String = listOf(t.artist, t.title).filter { it.isNotBlank() }.joinToString(" - ").replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim(' ', '.').take(120).ifEmpty { "Song" }
+    fun name(t: Track): String = listOf(t.artist, t.title).filter { it.isNotBlank() }.joinToString(" - ").replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim(' ', '.').takeCodePoints(120).ifEmpty { "Song" }
+    /** Truncates on code-point boundaries: take(120) could split a
+     * surrogate pair and leave a lone half-character in the file name. */
+    private fun String.takeCodePoints(n: Int): String { var i = 0; var count = 0; while (i < length && count < n) { i += Character.charCount(codePointAt(i)); count++ }; return substring(0, i) }
     private fun esc(s: String) = s.replace("\\", "\\\\").replace("=", "\\=").replace(";", "\\;").replace("#", "\\#").replace("\n", "\\\n")
 
     /** [run] starts FFmpeg with these words and says whether it went well. */

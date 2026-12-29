@@ -15,6 +15,12 @@ import kotlin.math.*
 /** Hands a song that is still arriving to FFmpeg, at an address only this computer can reach. */
 class LocalServer(private val cache: SongCache) {
     private val songs = ConcurrentHashMap<String, SongCache.Entry>()
+    /** Entries owned by a live Voice (now / after / fading): between range
+     * requests their reader count is briefly 0, so "held" alone cannot
+     * protect them — only an explicit pin can. */
+    private val pinned = ConcurrentHashMap.newKeySet<SongCache.Entry>()
+    fun pin(e: SongCache.Entry) { pinned += e }
+    fun unpin(e: SongCache.Entry) { pinned -= e }
     private val http = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 8).apply {
         executor = Executors.newCachedThreadPool { Thread(it, "song").apply { isDaemon = true } }
         createContext("/") { x ->
@@ -26,17 +32,25 @@ class LocalServer(private val cache: SongCache) {
                     val size = e.size(); val m = Regex("bytes=(\\d+)-(\\d*)").find(x.requestHeaders.getFirst("Range").orEmpty())
                     val from = m?.groupValues?.get(1)?.toLong() ?: 0; val to = (m?.groupValues?.get(2)?.toLongOrNull() ?: (size - 1)).coerceAtMost(size - 1)
                     x.responseHeaders["Accept-Ranges"] = "bytes"
-                    if (from >= size) { x.sendResponseHeaders(416, -1); return@createContext }
+                    // A reversed range (from past to) would make the length
+                    // negative and throw inside sendResponseHeaders.
+                    if (from >= size || to < from) { x.sendResponseHeaders(416, -1); return@createContext }
                     if (m != null) x.responseHeaders["Content-Range"] = "bytes $from-$to/$size"
                     x.sendResponseHeaders(if (m != null) 206 else 200, to - from + 1)
                     val b = ByteArray(64 * 1024); var at = from
                     /* Closed by hand only when all has gone out: after a break the exchange itself cuts the line, or FFmpeg would wait for the rest for ever. */ val o = x.responseBody; run { while (at <= to) { val n = e.read(at, b, 0, min(b.size.toLong(), to - at + 1).toInt()); if (n < 0) break; o.write(b, 0, n); at += n }; if (at > to) o.close() }
                 } finally { e.drop() }
-            } catch (_: IOException) {} finally { x.close() }
+            } catch (_: IOException) {} catch (_: RuntimeException) {} finally { x.close() }
         }
         start()
     }
-    fun address(key: String, s: Stream): Pair<String, SongCache.Entry> { val e = cache.get(key, s.url, s.headers); val id = Integer.toHexString(key.hashCode()) + java.lang.Long.toHexString(System.nanoTime()); if (songs.size > 24) songs.clear(); songs[id] = e; return "http://127.0.0.1:${http.address.port}/$id" to e }
+    fun address(key: String, s: Stream): Pair<String, SongCache.Entry> { val e = cache.get(key, s.url, s.headers); val id = Integer.toHexString(key.hashCode()) + java.lang.Long.toHexString(System.nanoTime())
+        // Evict only idle entries, oldest-used first, and never an entry
+        // owned by a live Voice (see pin/unpin) nor the most recently used
+        // one. Clearing the whole map here used to 404 the song playing.
+        if (songs.size > 24) { val victims = songs.entries.sortedBy { it.value.touched }.dropLast(1).filter { !it.value.held && it.value !in pinned }
+            for ((old, _) in victims) { songs.remove(old); if (songs.size <= 24) break } }
+        songs[id] = e; return "http://127.0.0.1:${http.address.port}/$id" to e }
 }
 
 /** Decodes with FFmpeg and mixes on its own: gapless to the sample, and real crossfades. */
@@ -83,7 +97,7 @@ class FfmpegEngine(private val ffmpeg: String, private val cache: SongCache, pri
         private fun decode() {
             try {
                 val url = p.stream.url
-                val input = if (p.stream.local || p.stream.hls || p.track.live) url else server.address(key(p.track), p.stream).let { entry = it.second; it.first }
+                val input = if (p.stream.local || p.stream.hls || p.track.live) url else server.address(key(p.track), p.stream).let { entry = it.second; if (stop) server.unpin(it.second) else server.pin(it.second); it.first }
                 val a = mutableListOf(ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "info")
                 if (startMs > 0) a += listOf("-ss", "%d.%03d".format(java.util.Locale.ROOT, startMs / 1000, startMs % 1000))
                 if (p.track.live) a += listOf("-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5", "-user_agent", Net.APP)
@@ -132,7 +146,7 @@ class FfmpegEngine(private val ffmpeg: String, private val cache: SongCache, pri
             }
             return done
         }
-        fun close() { stop = true; ready = true; proc?.destroyForcibly(); worker.interrupt(); pipe.clear()
+        fun close() { stop = true; ready = true; entry?.let { server.unpin(it) }; proc?.destroyForcibly(); worker.interrupt(); pipe.clear()
             if (!measured && dsp.loudness.seconds > 45) { measured = true; dsp.loudness.value()?.let { listener?.measured(p.track, it) } } }
     }
     /** All songs at the same loudness; never louder than the limiter can carry with grace. */

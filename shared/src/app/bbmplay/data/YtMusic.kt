@@ -14,18 +14,24 @@ object YtMusic {
     /** Ties the parts of one page together. It lives until the app closes and is stored nowhere. */
     @Volatile private var visit: String? = null
     private const val HOST = "https://music.youtube.com"
+    /** The YouTube Music web client version this build speaks. YouTube
+     * periodically rejects old client versions; when that happens every
+     * InnerTube call fails at once, so bump this with a new release — there
+     * is no endpoint that hands out a current version. */
+    private const val CLIENT_VERSION = "1.20261215.01.00"
 
-    private suspend fun ask(endpoint: String, query: String = "", market: String? = null, body: JsonObjectBuilder.() -> Unit): JsonElement = Net.json(
+    private suspend fun ask(endpoint: String, query: String = "", market: String? = null, body: JsonObjectBuilder.() -> Unit): JsonElement = try { Net.json(
         "$HOST/youtubei/v1/$endpoint?prettyPrint=false$query",
         mapOf("User-Agent" to Net.BROWSER, "Origin" to HOST, "Referer" to "$HOST/"),
         buildJsonObject {
             putJsonObject("context") { putJsonObject("client") {
-                put("clientName", "WEB_REMIX"); put("clientVersion", "1.20261215.01.00"); put("hl", language); put("gl", market ?: region)
+                put("clientName", "WEB_REMIX"); put("clientVersion", CLIENT_VERSION); put("hl", language); put("gl", market ?: region)
                 if (market == null) visit?.let { put("visitorData", it) }
             } }
             body()
         }.toString(), tries = if (market == null) 5 else 1,
     ).also { r -> if (market == null && visit == null) visit = r.at("responseContext", "visitorData").str }
+    } catch (e: HttpError) { if (e.code in listOf(401, 403)) throw java.io.IOException("YouTube no longer accepts this version of 1-wave (client $CLIENT_VERSION). Check for an update.") else throw e }
     private suspend fun browse(id: String, params: String? = null) = ask("browse") { put("browseId", id); params?.let { put("params", it) } }
     private suspend fun more(endpoint: String, token: String) = ask(endpoint, "&ctoken=${Net.enc(token)}&continuation=${Net.enc(token)}") { put("continuation", token) }
 

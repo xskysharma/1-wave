@@ -34,10 +34,32 @@ class Decoded(private val tool: Tool, private val input: () -> File?, private va
             return Facts(rate(if ("dsd_" in line) hz * 8 else hz), if (fine) 24 else 16, ms) }
     }
     private fun from() = if (address == "fd:") listOf("-i", "fd:") else listOf("-i", address)
+    /** Reads a probe process's output with a timeout: a stuck FFmpeg must never
+     * block the caller for ever, and no probe process may be left behind. */
+    private fun readProbe(p: Process, timeoutMs: Long = 30_000L): String {
+        val out = StringBuilder(); val err = StringBuilder()
+        val readers = listOf(p.inputStream to out, p.errorStream to err).map { (s, b) ->
+            Thread({ runCatching { s.bufferedReader().use { r -> var l: String?; while (r.readLine().also { l = it } != null) b.append(l).append('\n') } } }, "ffmpeg-probe").apply { isDaemon = true; start() }
+        }
+        try {
+            if (!p.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) { p.destroyForcibly(); p.waitFor(5_000L, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        } finally { readers.forEach { it.join(5_000L) } }
+        return out.toString() + err.toString()
+    }
+    /** Counts a probe's decoded bytes with a timeout; the process is killed if it stalls. */
+    private fun countProbe(p: Process, timeoutMs: Long = 60_000L): Long {
+        drain(p); var n = 0L; val done = java.util.concurrent.atomic.AtomicBoolean(false)
+        val reader = Thread({ val b = ByteArray(65536); p.inputStream.use { while (true) { val k = it.read(b); if (k < 0) break; n += k } }; done.set(true) }, "ffmpeg-count").apply { isDaemon = true; start() }
+        reader.join(timeoutMs)
+        if (!done.get()) { p.destroyForcibly(); reader.join(5_000L); throw IOException("Timed out reading this file") }
+        p.waitFor(5_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        return n
+    }
     val facts: Facts by lazy {
-        val p = tool(listOf("-hide_banner", "-nostdin") + from(), input()); val f = facts(p.inputStream.bufferedReader().use { it.readText() } + p.errorStream.bufferedReader().use { it.readText() }) ?: throw IOException("No sound in this file")
+        val p = tool(listOf("-hide_banner", "-nostdin") + from(), input())
+        val f = try { facts(readProbe(p)) } finally { p.destroyForcibly(); p.waitFor(5_000L, java.util.concurrent.TimeUnit.MILLISECONDS) } ?: throw IOException("No sound in this file")
         // Some old kinds don't say how long they are. Then it is counted once.
-        if (f.ms > 0) f else { val q = tool(listOf("-hide_banner", "-nostdin") + from() + listOf("-map", "0:a:0", "-f", "s16le", "-ac", "1", "-ar", "8000", "-"), input()); drain(q); var n = 0L; val b = ByteArray(65536); q.inputStream.use { while (true) { val k = it.read(b); if (k < 0) break; n += k } }; Facts(f.rate, f.bits, n / 16) }
+        if (f.ms > 0) f else { val q = tool(listOf("-hide_banner", "-nostdin") + from() + listOf("-map", "0:a:0", "-f", "s16le", "-ac", "1", "-ar", "8000", "-"), input()); try { Facts(f.rate, f.bits, countProbe(q) / 16) } finally { q.destroyForcibly(); q.waitFor(5_000L, java.util.concurrent.TimeUnit.MILLISECONDS) } }
     }
     private val frame get() = facts.bits / 8 * 2
     /** A little more than the file says, because it rounds: nothing of the end is lost, and the sound simply stops where it stops. */

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.*
 import org.freedesktop.dbus.annotations.DBusInterfaceName
 import org.freedesktop.dbus.annotations.DBusMemberName
 import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder
+import org.freedesktop.dbus.exceptions.DBusExecutionException
 import org.freedesktop.dbus.interfaces.DBusInterface
 import org.freedesktop.dbus.interfaces.Properties
 import org.freedesktop.dbus.types.Variant
@@ -47,10 +48,14 @@ object MediaKeys {
             mapOf("PlaybackStatus" to Variant(if (t == null) "Stopped" else if (s.playing) "Playing" else "Paused"), "LoopStatus" to Variant(when (q.repeat) { Repeat.Off -> "None"; Repeat.All -> "Playlist"; Repeat.One -> "Track" }), "Shuffle" to Variant(q.shuffled), "Rate" to Variant(1.0), "MinimumRate" to Variant(1.0), "MaximumRate" to Variant(1.0), "Volume" to Variant(app.library.data.value.settings.volume.toDouble()), "Position" to Variant(app.player.positionMs * 1000),
                 "CanGoNext" to Variant(true), "CanGoPrevious" to Variant(true), "CanPlay" to Variant(t != null), "CanPause" to Variant(true), "CanSeek" to Variant(true), "CanControl" to Variant(true),
                 "Metadata" to Variant(if (t == null) emptyMap() else buildMap<String, Variant<*>> { put("mpris:trackid", Variant(org.freedesktop.dbus.DBusPath("/app/onewave/track/${q.index}"))); put("xesam:title", Variant(t.title)); put("xesam:artist", Variant(t.artists.map { it.name }, "as")); t.album?.let { put("xesam:album", Variant(it.name)) }; put("mpris:length", Variant(app.player.durationMs * 1000)); cover?.takeIf { it.first == t.id }?.let { put("mpris:artUrl", Variant(it.second)) }; words?.takeIf { it.first == t.id }?.let { put("xesam:asText", Variant(it.second)) } }, "a{sv}")) }
-            else mapOf("CanQuit" to Variant(true), "CanRaise" to Variant(true), "HasTrackList" to Variant(false), "Identity" to Variant("1-wave"), "DesktopEntry" to Variant("1-wave"), "SupportedUriSchemes" to Variant(listOf("https"), "as"), "SupportedMimeTypes" to Variant(emptyList<String>(), "as"))
-        @Suppress("UNCHECKED_CAST") override fun <A : Any?> Get(i: String, n: String): A = values(i)[n]!! as A
+            else if (i == "org.mpris.MediaPlayer2") mapOf("CanQuit" to Variant(true), "CanRaise" to Variant(true), "HasTrackList" to Variant(false), "Identity" to Variant("1-wave"), "DesktopEntry" to Variant("1-wave"), "SupportedUriSchemes" to Variant(listOf("https"), "as"), "SupportedMimeTypes" to Variant(emptyList<String>(), "as"))
+            else throw DBusExecutionException("Unknown interface: $i")
+        // An unknown property used to throw a NullPointerException out of
+        // the D-Bus handler; dbus-java turns a DBusExecutionException into
+        // a proper D-Bus error reply instead.
+        @Suppress("UNCHECKED_CAST") override fun <A : Any?> Get(i: String, n: String): A = values(i)[n]?.let { it as A } ?: throw DBusExecutionException("Unknown property: $n")
         override fun <A : Any?> Set(i: String, n: String, v: A) { val x = (v as? Variant<*>)?.value ?: v; when (n) { "Volume" -> on(app) { app.player.volume((x as Double).toFloat().coerceIn(0f, 1f)) }; "Shuffle" -> on(app) { if (x != app.player.queue.value.shuffled) app.player.toggleShuffle() }; "LoopStatus" -> on(app) { val w = when (x) { "Playlist" -> Repeat.All; "Track" -> Repeat.One; else -> Repeat.Off }; repeat(3) { if (app.player.queue.value.repeat != w) app.player.cycleRepeat() } } } }
-        override fun GetAll(i: String) = values(i)
+        override fun GetAll(i: String) = if (i == "org.mpris.MediaPlayer2" || i.endsWith(".Player")) values(i) else throw DBusExecutionException("Unknown interface: $i")
     }
     private fun linux(app: Bbm) {
         val c = DBusConnectionBuilder.forSessionBus().build(); val m = Mpris(app); c.exportObject("/org/mpris/MediaPlayer2", m); c.requestBusName("org.mpris.MediaPlayer2.onewave")

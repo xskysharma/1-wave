@@ -28,7 +28,11 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
         if (over <= 0) return
         synchronized(open) {
             val active = open.values.associateBy { name(it.key) }
-            for (f in files.dropLast(3)) {
+            // Every file is a candidate, oldest first — the newest three
+            // used to be exempt, so a cache that was only just over the
+            // limit could never free anything. The song being heard is
+            // still protected: its entry is held while it plays.
+            for (f in files) {
                 if (over <= 0) break
                 val entry = active[f.name]
                 if (entry != null) {
@@ -142,7 +146,7 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
             }
         }
         /** Waits until the song's size is known. */
-        fun size(): Long { synchronized(lock) { val until = System.currentTimeMillis() + 25_000; while (length < 0 && error == null && !closed) { val w = until - System.currentTimeMillis(); if (w <= 0) throw IOException("No answer"); lock.wait(w) }; if (length < 0) error?.let { throw it }; return length } }
+        fun size(): Long { synchronized(lock) { val until = System.currentTimeMillis() + 25_000; while (length < 0 && error == null && !closed) { val w = until - System.currentTimeMillis(); if (w <= 0) throw IOException("No answer"); lock.wait(w) }; if (length < 0) error?.let { throw it }; if (closed) throw IOException("Closed"); return length } }
         /** Reads up to [n] bytes at [at], waiting for them; -1 at the end. */
         fun read(at: Long, b: ByteArray, off: Int, n: Int): Int {
             if (size() <= at) return -1

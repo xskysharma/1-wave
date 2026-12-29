@@ -103,9 +103,12 @@ private fun HomeFeed(regionKey: String) {
     var seenRise by rememberSaveable { mutableIntStateOf(app.nav.rise) }
     LaunchedEffect(app.nav.rise) { if (seenRise != app.nav.rise) { seenRise = app.nav.rise; st.scrollToItem(0); reloadHome() } }
 
-    var mood by remember(app.nav.rise) { mutableStateOf<Mood?>(null) }
+    var mood by remember(app.nav.rise, market) { mutableStateOf<Mood?>(null) }
     val selected = mood; val podcasts = selected?.title?.startsWith("Podcast", ignoreCase = true) == true
     val home = load("home:$market:${selected?.params}") { YtMusic.home(selected?.params) }; val chips = remember(market) { mutableStateListOf<Mood>() }
+    // A refresh can bring a different set of chips: a mood that is no
+    // longer offered must not stay selected and filter by stale params.
+    LaunchedEffect(chips.toList()) { if (mood != null && chips.isNotEmpty() && chips.none { it.params == mood?.params }) mood = null }
     val later = remember(home.state, home.state.value) { mutableStateListOf<Shelf>() }; var next by remember(home.state, home.state.value) { mutableStateOf((home.state.value as? Load.Done)?.v?.next) }; var busy by remember(home.state) { mutableStateOf(false) }
     (home.state.value as? Load.Done)?.v?.chips?.let { c -> LaunchedEffect(c) { if (chips.isEmpty()) chips += c } }
     val lately = look(45, hist.size); val repeat = remember(lately) { lately.songs.filter { it.plays > 1 && it.id?.length == 11 }.take(12).map { x -> Track(x.id!!, x.name, listOf(Ref(x.sub)), art = x.art) } }
@@ -636,24 +639,29 @@ private fun exportMenu(app: Bbm, name: String, songs: List<Track>): Menu.Quick {
     ))
 }
 
+/** Import state that must survive a rotation: the job runs in the app's
+ * scope (not the composable's) and its results live here, so turning the
+ * phone neither cancels the import nor throws its progress away. */
+private class ImportHolder { var job: Job? = null; var tracks by mutableStateOf<List<Track>>(emptyList()); var missed by mutableStateOf<List<Import.Wanted>>(emptyList()); var note by mutableStateOf(""); var name by mutableStateOf(""); var done by mutableFloatStateOf(-1f) }
+private val importHolder = ImportHolder()
+
 @Composable
 fun ImportView(link: String) {
     val app = LocalApp.current
     val p = paint
-    var text by remember { mutableStateOf(link) }
-    val sc = rememberCoroutineScope()
-    var note by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var done by remember { mutableFloatStateOf(-1f) }
-    var missed by remember { mutableStateOf<List<Import.Wanted>>(emptyList()) }
-    var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
-    var job by remember { mutableStateOf<Job?>(null) }
+    var text by rememberSaveable { mutableStateOf(link) }
+    val holder = importHolder
+    var missed by holder::missed
+    var tracks by holder::tracks
+    var note by holder::note
+    var name by holder::name
+    var done by holder::done
     fun reset() { tracks = emptyList(); missed = emptyList(); note = "" }
     fun go(raw: String) {
-        if (job != null) return
+        if (holder.job != null) return
         reset()
         if (raw.isBlank()) { note = "Paste a playlist link or select a file"; return }
-        job = sc.launch(start = CoroutineStart.LAZY) {
+        holder.job = app.scope.launch(start = CoroutineStart.LAZY) {
             note = "Reading playlist…"
             try {
                 val (doc, found) = withContext(Dispatchers.IO) {
@@ -703,9 +711,9 @@ fun ImportView(link: String) {
                     (if (missed.isEmpty()) "" else " · " + missed.size + " unmatched") + "\n" + extra
             } catch (e: CancellationException) { reset(); note = "Import cancelled"; throw e }
             catch (e: Exception) { note = plain(e) }
-            finally { done = -1f; job = null }
+            finally { done = -1f; holder.job = null }
         }
-        job?.start()
+        holder.job?.start()
     }
     LaunchedEffect(link) { if (link.isNotEmpty()) go(link) }
     Rows(contentPadding = pads()) {
@@ -717,11 +725,11 @@ fun ImportView(link: String) {
                     Field(text, "Playlist link or song list", Modifier.fillMaxWidth(), Icons.Rounded.Link, lines = 4) { reset(); text = it }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill("Preview", Icons.Rounded.Link, true) { go(text) }
-                        Pill("Open file", Icons.Rounded.FileOpen) { app.platform.pickText { sc.launch { text = ""; go(it) } } }
+                        Pill("Open file", Icons.Rounded.FileOpen) { app.platform.pickText { app.scope.launch { text = ""; go(it) } } }
                     }
                 } else {
                     if (done >= 0f) Filling(done, "Matching songs", Modifier.fillMaxWidth())
-                    Pill("Cancel", Icons.Rounded.Close) { job?.cancel() }
+                    Pill("Cancel", Icons.Rounded.Close) { holder.job?.cancel() }
                 }
                 if (note.isNotBlank()) T(note.trim(), Type.item, lines = 8)
                 if (tracks.isNotEmpty()) {

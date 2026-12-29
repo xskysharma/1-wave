@@ -76,21 +76,29 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
 
     init {
         dir.mkdirs()
-        _data = MutableStateFlow(read(file) ?: read(File(dir, "library.old")) ?: LibraryData()); spot = _data.value.queuePosition
+        // library.new is the last save that was fully written but not yet
+        // swapped in: a valid recovery copy when library.json is missing or
+        // corrupt. library.old is the previous good save.
+        _data = MutableStateFlow(read(file) ?: read(File(dir, "library.new")) ?: read(File(dir, "library.old")) ?: LibraryData()); spot = _data.value.queuePosition
         Net.configureDns(_data.value.settings)
         scope.launch(Dispatchers.IO) {
             _history.value = runCatching { plays.useLines { l -> l.mapNotNull { runCatching { json.decodeFromString<Play>(it) }.getOrNull() }.toList() } }.getOrDefault(emptyList()).takeLast(60_000)
             runCatching { levels.putAll(json.decodeFromString<Map<String, Double>>(loud.readText())) }
         }
-        scope.launch(Dispatchers.IO) { for (x in dirty) { delay(400); save() } }
+        scope.launch(Dispatchers.IO) { for (x in dirty) { delay(400); runCatching { save() }.onFailure { it.printStackTrace() } } }
     }
     private fun read(f: File) = runCatching { json.decodeFromString<LibraryData>(f.readText()) }.getOrNull()
-    /** Written beside the old file and then swapped: a power cut never leaves half a library. */
-    @Synchronized fun save() { runCatching {
+    /** Written beside the old file and then swapped: a power cut never leaves half a library.
+     * A failed rename is an error, not a silent no-op: it is thrown so the
+     * app's CoroutineExceptionHandler reports it instead of the library
+     * quietly never being saved. The previous good copy stays in library.old
+     * (and the just-written copy in library.new) for the next start. */
+    @Synchronized fun save() {
         val tmp = File(dir, "library.new"); tmp.writeText(json.encodeToString(_data.value.copy(queuePosition = spot)))
-        if (file.exists()) { val old = File(dir, "library.old"); old.delete(); file.renameTo(old) }
-        tmp.renameTo(file); loud.writeText(json.encodeToString(levels.toMap()))
-    } }
+        if (file.exists()) { val old = File(dir, "library.old"); old.delete(); if (!file.renameTo(old)) throw java.io.IOException("Could not back up the library") }
+        if (!tmp.renameTo(file)) throw java.io.IOException("Could not save the library")
+        loud.writeText(json.encodeToString(levels.toMap()))
+    }
     private inline fun change(f: (LibraryData) -> LibraryData) { _data.update(f); dirty.trySend(Unit) }
 
     /** What was found out about one of the user's own files; nothing found is remembered as well. */

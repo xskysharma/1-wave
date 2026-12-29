@@ -1,3 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Many radio stations and home servers have no https. -->
+<!-- Cleartext is allowed for every host, as before: Android's
+     network-security-config cannot express the addresses this app must
+     reach in the clear. A <domain-config> matches one host name (or one
+     exact IP literal) at a time — it cannot express the private ranges
+     10/8, 172.16/12 and 192.168/16, the loopback ::1, or the local
+     suffixes (.arpa, .invalid, .test, …) that Net.AppDns treats as local,
+     and a home music server is usually reached at a bare LAN IP such as
+     192.168.1.5. Radio stations and user-configured Subsonic servers are
+     also commonly plain HTTP with no certificate to use. Locking the base
+     config down therefore broke the most common home-server setup. The
+     trade-off is accepted deliberately: a Subsonic password token travels
+     over a server the user configured themselves, with a fresh random salt
+     per request (see Server.url), and traffic to public services is HTTPS
+     by the URLs the app itself uses. Do not re-lock this without a way to
+     allow the user's own server address. -->
 <network-security-config><base-config cleartextTrafficPermitted="true"><trust-anchors><certificates src="system" /></trust-anchors></base-config></network-security-config>
