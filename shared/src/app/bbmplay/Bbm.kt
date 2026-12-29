@@ -61,6 +61,8 @@ interface Platform {
     suspend fun second(id: String): List<Stream> = emptyList()
     fun secret(key: String): String?
     fun secret(key: String, value: String?)
+    /** Store-managed packages must not check, download or install executable updates. */
+    val selfUpdates: Boolean get() = true
     /** Installs or opens a new version that has been fetched and checked. */
     fun install(file: File) {}
     /** Whether the app is in sight, and what to do when a new version is ready while it is not. */
@@ -127,7 +129,7 @@ class Bbm(val platform: Platform) {
     init {
         library.data.value.settings.let { YtMusic.region = it.region ?: platform.country; YtMusic.language = it.language ?: platform.language }
         scope.launch { delay(3000); downloads.resume() }
-        scope.launch { delay(650); while (true) { if (library.data.value.settings.updates) updates.look(quiet = true); delay(6 * 3_600_000L) } }
+        if (platform.selfUpdates) scope.launch { delay(650); while (true) { if (library.data.value.settings.updates) updates.look(quiet = true); delay(6 * 3_600_000L) } }
     }
     init { scope.launch { player.queue.map { it.current }.distinctUntilChangedBy { it?.id }.collectLatest { t -> if (t == null || t.source != Source.File || !library.data.value.settings.findCovers || t.id in library.data.value.details) return@collectLatest; delay(1500)
         val art = withContext(Dispatchers.IO) { platform.hasArt(t) }; if (art && t.artists.isNotEmpty()) return@collectLatest
@@ -363,6 +365,7 @@ class Updates(private val app: Bbm) {
     data class Release(val version: String, val notes: String, val file: String, val url: String, val size: Long, val sha: String)
     var found by mutableStateOf<Release?>(null); var progress by mutableStateOf<Float?>(null); var shown by mutableStateOf(false); /** The floating card is up. */ var card by mutableStateOf(false); var installing by mutableStateOf(false); var note by mutableStateOf<String?>(null)
     suspend fun look(quiet: Boolean) {
+        if (!app.platform.selfUpdates) { if (!quiet) note = STORE_MANAGED; return }
         // The file that is being installed must not be put away by a look in between.
         if (installing) return
         if (job?.isActive == true) { if (!quiet) shown = true; return }
@@ -379,19 +382,19 @@ class Updates(private val app: Bbm) {
     private val dir get() = File(app.platform.cache, "update"); private var offered = ""; private var hand = false
     private fun sum(f: File): String { val md = java.security.MessageDigest.getInstance("SHA-256"); f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val k = i.read(b); if (k < 0) break; md.update(b, 0, k) } }; return md.digest().joinToString("") { "%02x".format(it) } }
     /** Says once that there is something new, and once that it is ready; what was put aside stays aside until the next start. */
-    private fun offer() { val r = found ?: return; val k = "${r.sha}${ready != null}"; if (offered == k) return; offered = k; card = true; if (ready != null && !app.platform.front) app.platform.updateReady(r.version) }
+    private fun offer() { if (!app.platform.selfUpdates) return; val r = found ?: return; val k = "${r.sha}${ready != null}"; if (offered == k) return; offered = k; card = true; if (ready != null && !app.platform.front) app.platform.updateReady(r.version) }
     /** Waits for the download that runs, if one does. */
     suspend fun join() { job?.join() }
     /** The system has said how the installation went; null when the user turned it down. */
-    fun over(text: String?) { installing = false; note = text; if (ready != null) card = true }
+    fun over(text: String?) { if (!app.platform.selfUpdates) return; installing = false; note = text; if (ready != null) card = true }
     /** How much has come, how fast, and the finished file. */
     var got by mutableStateOf(0L); var speed by mutableStateOf(0L); var ready by mutableStateOf<File?>(null); private var job: Job? = null
     val left: Int? get() = found?.let { if (speed > 0) ((it.size - got).coerceAtLeast(0) / speed).toInt() else null }
     /** Holds the download; what is here stays, and the next start goes on from there. */
     fun stop() { job?.cancel(); job = null; progress = null; speed = 0; note = null; if (app.downloads.jobs.isEmpty()) app.platform.loading(null) }
-    fun install() { val f = ready ?: return; if (!f.exists()) { ready = null; fetch(); return }; installing = true; note = null; app.platform.install(f); app.scope.launch { delay(60_000); installing = false } }
+    fun install() { if (!app.platform.selfUpdates) return; val f = ready ?: return; if (!f.exists()) { ready = null; fetch(); return }; installing = true; note = null; app.platform.install(f); app.scope.launch { delay(60_000); installing = false } }
     /** Runs on when the window is closed, and after a break in the network. What the user started by hand is installed at once; what came by itself waits to be asked. */
-    fun fetch(byHand: Boolean = true) { if (byHand) hand = true
+    fun fetch(byHand: Boolean = true) { if (!app.platform.selfUpdates) return; if (byHand) hand = true
         val r = found ?: return; if (job?.isActive == true || installing || ready != null) return; hand = byHand; progress = (got.toFloat() / r.size.coerceAtLeast(1)).coerceIn(0f, 1f); note = null
         if ((hand || app.platform.form != Form.Desk) && app.downloads.jobs.isEmpty()) app.platform.loading(Loading(1, "1-wave ${r.version}", progress ?: 0f, 0L, false, update = true))
         job = app.scope.launch {
@@ -415,6 +418,7 @@ class Updates(private val app: Bbm) {
     }
     private fun plain(e: Exception) = if (e is java.net.UnknownHostException) "no connection" else e.message ?: "try again"
     companion object { const val REPO = "xskysharma/1-wave"
+        const val STORE_MANAGED = "Updates are managed by F-Droid. Open your F-Droid client to check for new versions."
         fun newer(a: String, b: String): Boolean { fun p(v: String) = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
             val x = p(a); val y = p(b); for (i in 0 until maxOf(x.size, y.size)) { val d = (x.getOrNull(i) ?: 0) - (y.getOrNull(i) ?: 0); if (d != 0) return d > 0 }; return false } }
 }

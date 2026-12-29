@@ -155,7 +155,9 @@ fun Modifier.engraved(shape: Shape): Modifier = composed { val p = paint; backgr
     } }
 
 /** News from the maker: which version, what is new in it, and how far it has come. */
-@Composable private fun ColumnScope.UpdateView(close: () -> Unit) { val app = LocalApp.current; val u = app.updates; val r = u.found; val p = paint; val density = LocalDensity.current.density; val tv = LocalForm.current == Form.Tv; val sh = RoundedCornerShape(26.dp); val low = LocalLow.current
+@Composable private fun ColumnScope.UpdateView(close: () -> Unit) { val app = LocalApp.current
+    if (!app.platform.selfUpdates) { Column(Modifier.padding(24.dp)) { T(Updates.STORE_MANAGED, Type.body, lines = 8); Pill("Close") { close() } }; return }
+    val u = app.updates; val r = u.found; val p = paint; val density = LocalDensity.current.density; val tv = LocalForm.current == Form.Tv; val sh = RoundedCornerShape(26.dp); val low = LocalLow.current
     // The remote stands on the next step at once; Up reads what is new, Back leaves.
     val first = remember { FocusRequester() }; if (tv) LaunchedEffect(u.progress != null, u.ready != null, u.installing) { delay(420); repeat(8) { if (runCatching { first.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; delay(80) } }
     val read = rememberScrollState(); val sc = rememberCoroutineScope()

@@ -1,0 +1,1 @@
+Repository-managed build: app updates are handled by F-Droid and the embedded media reader no longer updates itself. Existing local library, playback and supported source features are preserved.
