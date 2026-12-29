@@ -10,12 +10,26 @@ import kotlinx.serialization.json.*
 /** YouTube Music's catalogue, read without an account. */
 object YtMusic {
     @Volatile var language = "en"
-    @Volatile var region = "US"; set(v) { if (v != field) visit = null; field = v }
+    // YouTube Music rejects unsupported gl values with HTTP 400 (e.g. MZ, where
+    // the service has not launched). Map unsupported countries to a nearby
+    // supported market so the catalogue loads with or without a VPN.
+    private val supported = setOf("IN","US","GB","CA","AU","AE","PK","BD","NP","DE","FR","ES","IT","NL","SE","BR","MX","JP","KR","ID","TR","ZA","NG","EG","SA","SG","PH","PL","PT")
+    private val fallback = mapOf("MZ" to "ZA", "ZW" to "ZA", "ZM" to "ZA", "BW" to "ZA", "NA" to "ZA", "AO" to "PT", "CV" to "PT", "ST" to "PT", "GW" to "PT", "GQ" to "ES", "ET" to "ZA", "TZ" to "ZA", "UG" to "ZA", "RW" to "ZA", "SO" to "ZA", "ER" to "ZA", "DJ" to "ZA", "MG" to "ZA", "MW" to "ZA", "LS" to "ZA", "SZ" to "ZA", "KM" to "ZA", "SC" to "ZA")
+    fun marketOf(code: String): String { val c = code.uppercase(); return if (c in supported) c else fallback[c] ?: "US" }
+    @Volatile var region = "US"; set(v) { val m = marketOf(v); if (m != field) visit = null; field = m }
     /** Ties the parts of one page together. It lives until the app closes and is stored nowhere. */
     @Volatile private var visit: String? = null
     private const val HOST = "https://music.youtube.com"
 
-    private suspend fun ask(endpoint: String, query: String = "", market: String? = null, body: JsonObjectBuilder.() -> Unit): JsonElement = Net.json(
+    private suspend fun ask(endpoint: String, query: String = "", market: String? = null, body: JsonObjectBuilder.() -> Unit): JsonElement = try {
+        askOnce(endpoint, query, market, body)
+    } catch (e: HttpError) {
+        // Unsupported market or stale visitor token: retry once as US, fresh.
+        if (e.code != 400) throw e
+        visit = null
+        askOnce(endpoint, query, "US", body)
+    }
+    private suspend fun askOnce(endpoint: String, query: String = "", market: String? = null, body: JsonObjectBuilder.() -> Unit): JsonElement = Net.json(
         "$HOST/youtubei/v1/$endpoint?prettyPrint=false$query",
         mapOf("User-Agent" to Net.BROWSER, "Origin" to HOST, "Referer" to "$HOST/"),
         buildJsonObject {
@@ -230,6 +244,21 @@ object YtMusic {
     }
 
     suspend fun search(text: String, kind: SearchKind): Results {
+        val first = searchOnce(text, kind)
+        if (kind == SearchKind.All || first.entries.isNotEmpty() || first.top != null) return first
+        // Filtered search can come back empty from some networks/markets while
+        // the plain search works: fall back and keep only the asked kind.
+        val plain = searchOnce(text, SearchKind.All)
+        val keep: (Entry) -> Boolean = when (kind) {
+            SearchKind.Songs, SearchKind.Videos -> { e -> e is Song }
+            SearchKind.Albums -> { e -> e is Tile && e.card.kind == Kind.Album }
+            SearchKind.Artists -> { e -> e is Tile && e.card.kind == Kind.Artist }
+            SearchKind.Playlists -> { e -> e is Tile && e.card.kind == Kind.Playlist }
+            SearchKind.All -> { _ -> true }
+        }
+        return Results(plain.top?.takeIf(keep), plain.entries.filter(keep), null)
+    }
+    private suspend fun searchOnce(text: String, kind: SearchKind): Results {
         val d = ask("search") { put("query", text); kind.params?.let { put("params", it) } }
         val box = d.first("sectionListRenderer")
         val card = box.first("musicCardShelfRenderer")

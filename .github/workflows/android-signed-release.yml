@@ -1,0 +1,49 @@
+name: Android signed release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"'
+      - name: Build native audio tools
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          for arch in arm64 arm; do
+            abi=arm64-v8a
+            if [ "$arch" = arm ]; then abi=armeabi-v7a; fi
+            bash packaging/sound.sh android-$arch android/src/main/jniLibs/$abi/libffmpeg.so "$RUNNER_TEMP/native"
+          done
+      - name: Build unsigned packages
+        run: bash gradlew --no-daemon --max-workers=2 :android:assemblePhoneRelease :android:assembleTvRelease
+      - name: Sign packages
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -keystore release.jks -alias release -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Zacarias Thequimo, O=TechMz, C=MZ"
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          mkdir signed
+          for device in phone tv; do
+            apk=(android/build/outputs/apk/$device/release/*-unsigned.apk)
+            "$BT/zipalign" -f 4 "$apk" "signed/$device-aligned.apk"
+            "$BT/apksigner" sign --ks release.jks --ks-pass pass:android --key-pass pass:android --out "signed/1-wave-$device-signed.apk" "signed/$device-aligned.apk"
+            "$BT/apksigner" verify "signed/1-wave-$device-signed.apk"
+            rm "signed/$device-aligned.apk"
+          done
+          ls -la signed
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v2.0.15-mzfix.3"
+          gh release create "$TAG" signed/*.apk --title "1-wave $TAG (signed, Mozambique market fix)" --notes "Signed Android builds from branch fix-unsupported-market. Fixes catalogue HTTP 400 in unsupported YouTube Music markets (e.g. Mozambique, gl=MZ). Phone and TV APKs, signed with a dedicated key generated in CI."

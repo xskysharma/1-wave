@@ -24,7 +24,7 @@ import kotlinx.coroutines.*
 fun Nav.artist(a: Ref) = go(Page.ArtistPage(a.id.orEmpty(), a.name))
 
 /** The people of a song: bold, standing out of the page, and each a way to all their music. As plates where there is room, as raised letters in lists. */
-@Composable fun Names(t: Track, style: TextStyle = Type.small, modifier: Modifier = Modifier, plate: Boolean = false, color: Color = Color.Unspecified, after: String = "", most: Int = 3) { val app = LocalApp.current; val menu = LocalMenu.current; val p = paint; val tv = LocalForm.current == Form.Tv; val who = t.artists.filter { it.name.isNotBlank() }.take(most); val c = if (color != Color.Unspecified) color else p.name
+@Composable fun Names(t: Track, style: TextStyle = Type.small, modifier: Modifier = Modifier, plate: Boolean = false, color: Color = Color.Unspecified, after: String = "", most: Int = 3, linked: Boolean = true) { val app = LocalApp.current; val menu = LocalMenu.current; val p = paint; val tv = LocalForm.current == Form.Tv; val who = t.artists.filter { it.name.isNotBlank() }.take(most); val c = if (color != Color.Unspecified) color else p.name
     if (t.live || (who.isEmpty() && !(plate && !t.album?.id.isNullOrBlank()))) { T(listOf(t.artist, after).filter { it.isNotEmpty() }.joinToString(" • "), style, modifier, p.soft); return }
     if (plate) Row(modifier, Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
         who.forEach { a -> Plate(a.name, style, Modifier.weight(1f, false)) { app.nav.artist(a) } }
@@ -39,7 +39,7 @@ fun Nav.artist(a: Ref) = go(Page.ArtistPage(a.id.orEmpty(), a.name))
     // Read from the left: a name that has room stands whole, and only the last one is cut.
     else Row(modifier, verticalAlignment = Alignment.CenterVertically) { who.forEachIndexed { i, a -> if (i > 0) T(", ", style, color = p.faint)
             // In a list on a television the remote walks from song to song; the artist is in the song's menu there.
-            Raised(a.name, style, c, Modifier.then(if (tv) Modifier else Modifier.tap(RoundedCornerShape(8.dp), sink = 0.93f, hold = a.id?.let { id -> { menu(Menu.ForCard(Card(Kind.Artist, id, a.name, "Artist", t.art))) } }, label = "All music by ${a.name}") { app.nav.artist(a) })) }
+            Raised(a.name, style, c, Modifier.then(if (tv || !linked) Modifier else Modifier.tap(RoundedCornerShape(8.dp), sink = 0.93f, hold = a.id?.let { id -> { menu(Menu.ForCard(Card(Kind.Artist, id, a.name, "Artist", t.art))) } }, label = "All music by ${a.name}") { app.nav.artist(a) })) }
         if (after.isNotEmpty()) T(" • $after", style, color = p.soft) } }
 
 /** Letters with light on their upper edge and a shadow below. */

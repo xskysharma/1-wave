@@ -52,6 +52,7 @@ class Streams(private val library: Library, private val cache: SongCache, privat
         if (!again) synchronized(found) { found[id] }?.let { (at, l) -> if (System.currentTimeMillis() - at < 3 * 3600_000L) return l }
         var first: Exception? = null
         val l = try { newPipe(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { first = e; emptyList() }
+            .ifEmpty { try { innertube(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() } }
             .ifEmpty { try { second?.invoke(id).orEmpty() } catch (e: CancellationException) { throw e } catch (e: Exception) { throw java.io.IOException(plain(first ?: e)) } }
         if (l.isEmpty()) throw java.io.IOException(plain(first))
         synchronized(found) { found[id] = System.currentTimeMillis() to l }
@@ -63,6 +64,35 @@ class Streams(private val library: Library, private val cache: SongCache, privat
         val best = info.audioStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.audioTrackType != org.schabi.newpipe.extractor.stream.AudioTrackType.DUBBED }
         best.map { a -> Stream(a.content, if (a.codec.orEmpty().contains("opus")) "Opus" else "AAC", (a.bitrate.takeIf { it > 0 }?.div(1000)) ?: a.averageBitrate.coerceAtLeast(0)) }
             .ifEmpty { info.hlsUrl?.takeIf { it.isNotEmpty() }?.let { listOf(Stream(it, "AAC", hls = true)) }.orEmpty() }
+    }
+
+    /** Player clients that answer without a bot check on networks YouTube flags. */
+    private suspend fun innertube(id: String): List<Stream> = withContext(Dispatchers.IO) {
+        val clients = listOf(
+            Triple("ANDROID_VR", "1.65.10", """"deviceMake":"Oculus","deviceModel":"Quest 3","androidSdkVersion":32,"osName":"Android","osVersion":"12L",""""),
+            Triple("IOS", "20.10.4", """"deviceMake":"Apple","deviceModel":"iPhone16,2","osName":"iOS","osVersion":"18.3.2.22D82",""""),
+            Triple("ANDROID", "20.10.38", """"androidSdkVersion":35,"osName":"Android","osVersion":"15",""""),
+        )
+        for ((name, version, extra) in clients) {
+            val body = """{"context":{"client":{"clientName":"$name","clientVersion":"$version","hl":"en","gl":"${YtMusic.region}",$extra"userAgent":"Mozilla/5.0"}},"videoId":"$id","playbackContext":{"contentPlaybackContext":{"html5Preference":"HTML5_PREF_WANTS"}}}"""
+            val req = okhttp3.Request.Builder().url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+                .post(body.toRequestBody())
+                .header("User-Agent", "Mozilla/5.0").build()
+            val out = runCatching {
+                Net.client.newCall(req).execute().use { r ->
+                    if (!r.isSuccessful) return@use emptyList()
+                    val d = json.parseToJsonElement(r.body.string())
+                    if (d.at("playabilityStatus", "status").str != "OK") return@use emptyList()
+                    d.at("streamingData", "adaptiveFormats").list.mapNotNull { f ->
+                        val mime = f["mimeType"].str.orEmpty(); val url = f["url"].str
+                        if (!mime.startsWith("audio") || url.isNullOrEmpty()) null
+                        else Stream(url, if ("opus" in mime) "Opus" else "AAC", ((f["bitrate"].long ?: f["averageBitrate"].long ?: 0) / 1000).toInt())
+                    }
+                }
+            }.getOrDefault(emptyList())
+            if (out.isNotEmpty()) return@withContext out
+        }
+        emptyList()
     }
     companion object {
         const val KEPT = "Kept on this device"
