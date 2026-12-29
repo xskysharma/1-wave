@@ -150,7 +150,7 @@ fun Modifier.engraved(shape: Shape): Modifier = composed { val p = paint; backgr
             if (app.platform.floats) add { m -> Tile(Icons.Rounded.PictureInPictureAlt, "Small player", "Above other apps", false, m) { close(); app.platform.float() } }
         }
         l.chunked(2).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { r.forEach { it(Modifier.weight(1f)) }; } }
-        if (form == Form.Desk) Fat(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", d.settings.volume, 0f..1f, "${(d.settings.volume * 100).roundToInt()} %") { app.player.volume(it) }
+        Fat(Icons.AutoMirrored.Rounded.VolumeUp, "App volume", d.settings.volume, 0f..1f, "${(d.settings.volume * 100).roundToInt()} %") { app.player.volume(it) }
         val sp = d.sound.speed; Fat(Icons.Rounded.Speed, "Speed", sp, 0.5f..2f, "%.2f×".format(sp)) { v -> val x = (v * 20).roundToInt() / 20f; if (x != app.library.data.value.sound.speed) app.library.sound { it.copy(speed = x) } }
     } }
 
