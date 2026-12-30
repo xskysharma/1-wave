@@ -48,7 +48,9 @@ internal fun QuietRow(t: Track, modifier: Modifier = Modifier, number: Int? = nu
         .background(if (picked == true) p.text.copy(.12f) else if (now && !soft) p.text.copy(.07f) else Color.Transparent).padding(start = if (soft) 9.dp else 10.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (number != null) T("$number", Type.small, Modifier.widthIn(min = 26.dp).padding(end = 10.dp), if (now) p.accent else p.soft, align = TextAlign.End)
         Box { Art(t.art, Modifier.size(50.dp), RoundedCornerShape(11.dp), 200); if (now) Box(Modifier.matchParentSize().clip(RoundedCornerShape(11.dp)).background(Color.Black.copy(.5f)), contentAlignment = Alignment.Center) { Dancing() } }
-        Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
+        if (wideRow()) { Row(Modifier.weight(1.25f).padding(start = 13.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) { T(t.title, Type.item.copy(fontSize = 16.sp, lineHeight = 21.sp), Modifier.weight(1f, false), if (now) p.accent else p.text); if (here) { Spacer(Modifier.width(8.dp)); Ic(Icons.Rounded.DownloadForOffline, 14.dp, p.accent) } }
+            Box(Modifier.weight(1f).padding(end = 20.dp)) { Names(t, Type.small) }; AlbumCell(t, Modifier.weight(1f).padding(end = 12.dp)); if (t.seconds > 0) T(time(t.seconds * 1000L), Type.small, Modifier.padding(horizontal = 10.dp), p.faint) }
+        else Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
             T(t.title, Type.item.copy(fontSize = 16.sp, lineHeight = 21.sp), color = if (now) p.accent else p.text)
             Row(verticalAlignment = Alignment.CenterVertically) { if (here) { Ic(Icons.Rounded.DownloadForOffline, 14.dp, p.accent); Spacer(Modifier.width(5.dp)) }
                 T(t.artist.ifBlank { t.album?.name.orEmpty() }, Type.small, color = p.soft) } }
@@ -181,7 +183,7 @@ internal class MoveTo(val title: String, val count: Int, val size: Int, val next
             Box(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(18.dp)).background(p.text.copy(.08f)).border(1.dp, p.edge, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
                 val style = LocalTextStyle.current.merge(Type.title).copy(color = p.text, textAlign = TextAlign.Center)
                 if (n.isEmpty()) T("Place", Type.item, color = p.faint)
-                if (tv) T(n, Type.title) else BasicTextField(n, { x -> n = x.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth().semantics { contentDescription = "New place in the list" }, singleLine = true, textStyle = style, cursorBrush = SolidColor(p.accent), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { at?.let(::ok) }) }
+                if (tv) T(n, Type.title) else BasicTextField(n, { x -> n = x.filter(Char::isDigit).take(6) }, Modifier.writes().fillMaxWidth().semantics { contentDescription = "New place in the list" }, singleLine = true, textStyle = style, cursorBrush = SolidColor(p.accent), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { at?.let(::ok) }) }
             Pill("+", big = true, modifier = Modifier.width(56.dp)) { step(1) } }
         Spacer(Modifier.height(16.dp)); Pill(if (at == null) "Move" else "Move to $at", filled = true, big = true, modifier = Modifier.fillMaxWidth().alpha(if (at == null) .4f else 1f)) { at?.let(::ok) }
     } }
@@ -238,7 +240,7 @@ internal fun findQueued(songs: List<Track>, q: String): List<Int> { val s = q.tr
                     hold = { if (tv) menu(more(i)) else { picking = true; if (i !in chosen) chosen += i } },
                     end = if (tv) null else ({ Row(verticalAlignment = Alignment.CenterVertically) { RoundB(Icons.Rounded.MoreHoriz, "Options for ${t.title}", 44.dp, 23.dp, p.soft) { menu(more(i)) }; if (drags) Box(Modifier.size(44.dp).semantics { contentDescription = "Drag to move" }, contentAlignment = Alignment.Center) { Ic(Icons.Rounded.DragHandle, 22.dp, p.soft) } } })) {
                     if (picking) { if (!chosen.remove(i)) chosen += i } else app.player.playQueued(i) } }
-            if (songs.isEmpty()) item { Sorry("Hold a song anywhere and choose Add to Queued songs", Icons.AutoMirrored.Rounded.QueueMusic, null) } else if (shown.isEmpty()) item { Sorry("No matching songs", Icons.Rounded.SearchOff, null) }
+            if (songs.isEmpty()) item { Sorry((if (LocalForm.current == Form.Desk) "Right-click" else "Hold") + " a song anywhere and choose Add to Queued songs", Icons.AutoMirrored.Rounded.QueueMusic, null) } else if (shown.isEmpty()) item { Sorry("No matching songs", Icons.Rounded.SearchOff, null) }
         }
         if (held in songs.indices) QuietRow(songs[held], Modifier.offset { IntOffset(0, (y - grab).roundToInt()) }.padding(horizontal = 6.dp), number = goal + 1, plays = false, end = { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Ic(Icons.Rounded.DragHandle, 22.dp, p.text) } }) { }
         if (picking) PicksBar(chosen.size, chosen.isNotEmpty() && chosen.size == shown.size, listOf(
