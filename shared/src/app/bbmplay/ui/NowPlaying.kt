@@ -366,9 +366,9 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
         if (LocalForm.current != Form.Tv) { Spacer(Modifier.width(4.dp))
                 // A press by mistake can be taken back for a while.
                 var gone by remember { mutableStateOf<List<Track>>(emptyList()) }; LaunchedEffect(gone) { if (gone.isNotEmpty()) { delay(9000); gone = emptyList() } }
-                if (gone.isNotEmpty()) RoundB(Icons.AutoMirrored.Rounded.Undo, "Bring the songs back", 40.dp) { app.player.bring(gone); gone = emptyList() } else if (q.upNext.isNotEmpty()) RoundB(Icons.Rounded.DeleteSweep, "Clear up next", 40.dp) { gone = app.player.clearUpNext(); app.say("Up next is empty. The arrow brings it back") }
+                Stands { if (gone.isNotEmpty()) RoundB(Icons.AutoMirrored.Rounded.Undo, "Bring the songs back", 40.dp) { app.player.bring(gone); gone = emptyList() } else if (q.upNext.isNotEmpty()) RoundB(Icons.Rounded.DeleteSweep, "Clear up next", 40.dp) { gone = app.player.clearUpNext(); app.say("Up next is empty. The arrow brings it back") }
                 RoundB(Icons.AutoMirrored.Rounded.PlaylistAdd, "Save as playlist", 40.dp) { val name = if (q.from.isBlank() || q.from.equals("Search", true)) (q.current?.title ?: "Saved") + " mix" else q.from
-                    saveQueue(app, name, q.tracks, menu) } } }
+                    saveQueue(app, name, q.tracks, menu) } } } }
         Rows(Modifier.fillMaxSize().focusGroup(), st, PaddingValues(top = if (LocalForm.current == Form.Tv) 8.dp else 0.dp, bottom = 40.dp)) { items(q.tracks.size, key = { "$it-${q.tracks[it].id}" }) { i -> val t = q.tracks[i]; val lift = held == i
             val gap by animateFloatAsState(when {
                 held < 0 || LocalStill.current -> 0f

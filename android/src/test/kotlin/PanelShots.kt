@@ -66,6 +66,19 @@ class PanelShots {
         app.library.settings { it.copy(look = Look.Black, accent = null) }; ui { app.nav.open = false; app.nav.go(Page.Home) }; repeat(6) { pass(900); Thread.sleep(150) }; snap("raised-again-home")
         ui { app.nav.open = false }; pass(900); app.nav.go(Page.Mine2("liked")); pass(900); val before = app.player.queue.value.current?.id; rule.onNodeWithContentDescription("Play Stunt Vibe").performClick(); pass(700); assertNotEquals(before, app.player.queue.value.current?.id); assertEquals(song(3).id, app.player.queue.value.current?.id) }
 
+    /** Every other page in the raised look: nothing may look left over. */
+    @Test fun raisedPages() { ready(); val l = (1..9).map { song(it, "Song of rain $it").copy(art = sleeve(it)) }; val market = "${app.platform.country}:${app.platform.language}"
+        val cards = (1..9).map { Tile(Card(Kind.Album, "album$it", "Album $it", "Ammy Virk", sleeve(it))) }; val feed = Feed(listOf(Shelf("New albums", cards), Shelf("Songs", l.map { Song(it) })))
+        hold("explore:$market", feed); hold("charts:$market", feed); hold("moods:$market", Feed(emptyList(), moods = listOf("Moods" to (1..6).map { Mood("Mood $it", 0xFF3366FF, "b$it", null) })))
+        hold("artist:UCx", Artist(Card(Kind.Artist, "UCx", "Ammy Virk", "Artist", sleeve(3)), "2 million", "About the singer", l.take(5), null, listOf(Shelf("Albums", cards))))
+        hold("radio:" + Radio.popularIn((app.library.data.value.settings.region ?: app.platform.country).uppercase()), Radio.Found((1..12).map { Station(Track("https://radio.example/$it", "Station $it", listOf(Ref("Mumbai")), source = Source.Radio), 100L - it, "Mumbai", "Hindi") }))
+        ui { l.forEach { app.library.like(it) }; app.library.create("Evening drive", l); app.library.create("Gym", l.take(4)); app.library.editQueued { l.take(4) }; app.player.play(l, 3, "Road trip") }; pass(1200); val own = app.library.data.value.playlists.first().id
+        for (look in listOf(Look.Black, Look.Light)) { app.library.settings { it.copy(look = look) }
+            fun page(name: String, p: Page, part: String = "") { ui { app.nav.open = false; app.nav.go(Page.Home) }; pass(300); ui { app.nav.part = part; app.nav.go(p) }; pass(1600); snap("page-$look-$name") }
+            page("explore", Page.Explore); page("library", Page.Mine); page("radio", Page.RadioPage); page("queued", Page.Mine2("queued")); page("playlist", Page.OwnList(own)); page("artist", Page.ArtistPage("UCx", "Ammy Virk")); page("settings", Page.SettingsPage); page("sound", Page.SettingsPage, "Sound"); page("music", Page.SettingsPage, "Music"); page("studio", Page.Studio); page("downloads", Page.Mine2("downloads")); page("about", Page.About)
+            ui { app.nav.go(Page.Mine2("liked")) }; pass(900); rule.onNodeWithContentDescription("More for Song of rain 2").performClick(); pass(1200); snap("page-$look-menu"); ui { app.nav.back() }; pass(600)
+            ui { app.nav.open = true; app.nav.side = "queue" }; pass(1200); snap("page-$look-upnext"); ui { app.nav.side = "cover" }; pass(500); rule.onNodeWithContentDescription("Volume and controls").performClick(); pass(1200); snap("page-$look-controls"); ui { app.nav.back(); app.nav.open = false }; pass(600) } }
+
     @Test fun tapsOnTheCover() { ready()
         ui { app.player.play(listOf(song(1), song(2)), 0); app.nav.open = true }; pass(1000)
         val cover = rule.onNodeWithContentDescription("Show lyrics"); val shown = { s: String -> rule.onAllNodesWithText(s, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }

@@ -30,7 +30,7 @@ internal fun Bbm.normalSpeed() { library.sound { it.copy(speed = 1f) }; platform
 /** A slider as tall as a finger is wide. The sign and the words in it change colour where the filling has reached them. */
 @Composable
 internal fun FatSlide(value: Float, label: String, words: String, icon: ImageVector, modifier: Modifier = Modifier, step: Float = 0.01f, onChange: (Float) -> Unit) {
-    val p = paint; val sh = RoundedCornerShape(20.dp); val now by rememberUpdatedState(value); val change by rememberUpdatedState(onChange); var focus by remember { mutableStateOf(false) }
+    val p = paint; val glow = if (softKeys()) rememberGlow(true) else null; val sh = RoundedCornerShape(if (glow != null) 26.dp else 20.dp); val now by rememberUpdatedState(value); val change by rememberUpdatedState(onChange); var focus by remember { mutableStateOf(false) }
     // A remote uses the keys beside it: here left and right would hold it fast, with no way back to the list.
     val tv = LocalForm.current == Form.Tv
     val content = @Composable { c: Color -> Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Ic(icon, 22.dp, c); Spacer(Modifier.weight(1f)); T(words, Type.item, color = c) } }
@@ -41,15 +41,15 @@ internal fun FatSlide(value: Float, label: String, words: String, icon: ImageVec
         .pointerInput(Unit) { detectHorizontalDragGestures { c, _ -> c.consume(); change((c.position.x / size.width).coerceIn(0f, 1f)) } }
         .clip(sh).background(p.text.copy(0.10f))) {
         content(p.text)
-        Box(Modifier.fillMaxSize().drawWithContent { clipRect(right = size.width * value.coerceIn(0f, 1f)) { drawRect(p.accent); this@drawWithContent.drawContent() } }) { content(p.onAccent) }
+        Box(Modifier.fillMaxSize().drawWithContent { clipRect(right = size.width * value.coerceIn(0f, 1f)) { if (glow != null) drawRect(Brush.linearGradient(listOf(glow.from, glow.to))) else drawRect(p.accent); this@drawWithContent.drawContent() } }) { content(glow?.ink ?: p.onAccent) }
     }
 }
 
 /** Equal places side by side for the values one takes most often. */
 @Composable
-private fun Presets(items: List<Pair<String, Boolean>>, pick: (Int) -> Unit) { val p = paint
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { items.forEachIndexed { i, (name, on) -> val c by animateColorAsState(if (on) p.text else p.text.copy(0.08f), tween(180), label = "preset"); val sh = RoundedCornerShape(14.dp)
-        Box(Modifier.weight(1f).height(40.dp).tap(sh, role = Role.RadioButton, label = name) { pick(i) }.semantics { selected = on }.clip(sh).background(c), contentAlignment = Alignment.Center) { T(name, Type.item.copy(fontSize = 13.5.sp), Modifier.padding(horizontal = 4.dp), if (on) p.ground else p.text) } } } }
+private fun Presets(items: List<Pair<String, Boolean>>, pick: (Int) -> Unit) { val p = paint; val glow = if (softKeys()) rememberGlow(true) else null
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items.forEachIndexed { i, (name, on) -> val c by animateColorAsState(if (on) p.text else p.text.copy(0.08f), tween(180), label = "preset"); val sh = if (glow != null) CircleShape else RoundedCornerShape(14.dp)
+        Box(Modifier.weight(1f).height(40.dp).tap(sh, role = Role.RadioButton, label = name) { pick(i) }.semantics { selected = on }.then(if (glow == null) Modifier.clip(sh).background(c) else if (on) Modifier.glowing(glow, true) else Modifier.raised()), contentAlignment = Alignment.Center) { T(name, Type.item.copy(fontSize = 13.5.sp), Modifier.padding(horizontal = 4.dp), if (on) glow?.ink ?: p.ground else p.text) } } } }
 
 /** Adjust the app's saved player gain without changing the system or Bluetooth volume. */
 @Composable
@@ -57,7 +57,8 @@ internal fun AppVolume(modifier: Modifier = Modifier) {
     val app = LocalApp.current; val data by app.library.data.collectAsState(); val p = paint
     val away = app.cast.on; val v = (app.cast.level ?: data.settings.volume).coerceIn(0f, 1f); val percent = (v * 100).roundToInt()
     fun set(n: Int) { val next = n.coerceIn(0, 100) / 100f; if (next != app.player.volume) app.player.volume(next) }
-    @Composable fun Key(symbol: String, label: String, by: Int) = Box(Modifier.size(48.dp).tap(CircleShape, label = label) { set((app.player.volume * 100).roundToInt() + by) }.semantics { contentDescription = label }.clip(CircleShape).background(p.text.copy(0.08f)), contentAlignment = Alignment.Center) { T(symbol, Type.title.copy(fontSize = 24.sp, lineHeight = 28.sp, letterSpacing = 0.sp), Modifier.clearAndSetSemantics { }) }
+    val soft = softKeys()
+    @Composable fun Key(symbol: String, label: String, by: Int) = Box(Modifier.size(48.dp).tap(CircleShape, label = label) { set((app.player.volume * 100).roundToInt() + by) }.semantics { contentDescription = label }.then(if (soft) Modifier.raised() else Modifier.clip(CircleShape).background(p.text.copy(0.08f))), contentAlignment = Alignment.Center) { T(symbol, Type.title.copy(fontSize = 24.sp, lineHeight = 28.sp, letterSpacing = 0.sp), Modifier.clearAndSetSemantics { }) }
     val by = if (LocalForm.current == Form.Tv) 5 else 1; val much = if (by == 5) "five" else "one"
     val device = when (LocalForm.current) { Form.Tv -> "TV"; Form.Desk -> "computer"; else -> "device" }
     Column(modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -80,7 +81,7 @@ private fun SpeedCard(modifier: Modifier) { val app = LocalApp.current; val data
     Column(modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
             T("Playback speed", Type.item, Modifier.weight(1f))
-            if (v != 1f) Row(Modifier.height(36.dp).tap(CircleShape, label = "Reset to normal speed") { app.normalSpeed() }.clip(CircleShape).background(p.text.copy(0.12f)).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Icons.Rounded.RestartAlt, 15.dp); Spacer(Modifier.width(6.dp)); T("Reset", Type.item.copy(fontSize = 13.5.sp)) }
+            if (v != 1f) Row(Modifier.height(36.dp).tap(CircleShape, label = "Reset to normal speed") { app.normalSpeed() }.then(if (softKeys()) Modifier.raised() else Modifier.clip(CircleShape).background(p.text.copy(0.12f))).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Icons.Rounded.RestartAlt, 15.dp); Spacer(Modifier.width(6.dp)); T("Reset", Type.item.copy(fontSize = 13.5.sp)) }
             Spacer(Modifier.width(12.dp)); T(if (v == 1f) "Normal" else speedText(v), Type.item, color = if (v == 1f) p.soft else p.accent)
         }
         if (live) T("Live radio always plays at normal speed.", Type.small, color = p.soft, lines = 2)
@@ -91,7 +92,7 @@ private fun SpeedCard(modifier: Modifier) { val app = LocalApp.current; val data
 
 /** What one reaches for while listening, on one pane. The volume lies lowest, next to the thumb; where the pane has to be rolled it comes first. */
 @Composable internal fun Controls(modifier: Modifier, close: () -> Unit) { val app = LocalApp.current; val open = LocalMenu.current; val d by app.library.data.collectAsState(); val s by app.player.state.collectAsState(); val q by app.player.queue.collectAsState(); val p = paint; val form = LocalForm.current; val t = q.current
-    @Composable fun Tile(i: ImageVector, name: String, now: String, on: Boolean, m: Modifier, f: () -> Unit) { val sh = RoundedCornerShape(22.dp); val c by animateColorAsState(if (on) p.text else p.text.copy(0.09f), tween(220), label = "tile"); val ic by animateColorAsState(if (on) p.ground else p.text, tween(220), label = "tile")
+    @Composable fun Tile(i: ImageVector, name: String, now: String, on: Boolean, m: Modifier, f: () -> Unit) { val sh = RoundedCornerShape(22.dp); val c by animateColorAsState(if (on) p.fill else p.text.copy(0.09f), tween(220), label = "tile"); val ic by animateColorAsState(if (on) p.onFill else p.text, tween(220), label = "tile")
         Column(m.fillMaxHeight().heightIn(min = 92.dp).raisedCard(sh).tap(sh, sink = 0.95f, label = name, onClick = f).semantics { stateDescription = now }.padding(11.dp)) {
             Box(Modifier.size(34.dp).clip(CircleShape).background(c), contentAlignment = Alignment.Center) { Ic(i, 20.dp, ic) }; Spacer(Modifier.weight(1f).heightIn(min = 8.dp)); T(name, Type.item.copy(fontSize = 13.5.sp, lineHeight = 17.sp), lines = 2); T(now, Type.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = p.soft, lines = 2) } }
     val left = s.sleepAt?.let { "${((it - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1)} min left" } ?: if (s.sleepAfterSong) "After this song" else "Off"
