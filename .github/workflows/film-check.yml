@@ -1,0 +1,38 @@
+name: Film on Android (temporary)
+on: { push: { branches: ['claude/project-thread-rlnfhp'], paths: ['.github/workflows/film-check.yml', 'android/src/androidTest/**'] } }
+permissions: { contents: read }
+concurrency: { group: film-check, cancel-in-progress: true }
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { image: ['android-30;google_apis;x86_64', 'android-36;google_apis;x86_64'] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - name: Build
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "emulator" "platform-tools" "system-images;${{ matrix.image }}" > /dev/null
+          bash gradlew -q -Pabi=x86_64 :android:assemblePhoneDebug :android:assemblePhoneDebugAndroidTest > log 2>&1 || { grep -vE '^w:' log | tail -30; exit 1; }
+      - name: Films
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null; mkdir m; cd m
+          V="color=c=black:s=320x180:r=30:d=60,geq=lum='16+5*floor(T)':cb=128:cr=128"
+          ffmpeg -v error -f lavfi -i "$V" -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 300k -g 150 ruler.webm
+          ffmpeg -v error -f lavfi -i "$V" -c:v libx264 -g 150 -pix_fmt yuv420p -movflags +faststart ruler.mp4
+          ffmpeg -v error -f lavfi -i "sine=frequency=330:duration=60" song.wav
+          ffmpeg -v error -f lavfi -i "mandelbrot=s=480x480:r=12:start_scale=0.6:end_scale=0.2:end_pts=24" -t 2 move.gif
+          # A server that knows pieces of files.
+          npx --yes http-server -p 8765 -c-1 . > ../http.txt 2>&1 & sleep 8; curl -sI -H 'Range: bytes=5-9' http://127.0.0.1:8765/ruler.webm | head -3
+      - name: Boot
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          export ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME; echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> $GITHUB_ENV; echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> $GITHUB_ENV
+          $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n t -k "system-images;${{ matrix.image }}" -d pixel_6 </dev/null
+          nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader -memory 3072 -cores 4 > emu.log 2>&1 &
+          A=$ANDROID_HOME/platform-tools/adb; $A start-server; for i in $(seq 120); do b=$(timeout 5 $A shell getprop sys.boot_completed 2>&1 | tr -d '\r'); [ "$b" = 1 ] && break; sleep 3; done; [ "$b" = 1 ] || { tail -30 emu.log; exit 1; }; sleep 20
+      - name: Try
+        run: |
+          A=$ANDROID_HOME/platform-tools/adb; $A reverse tcp:8765 tcp:8765; for f in $(find android/build/outputs/apk -name '*.apk'); do $A install -r -g $f; done; $A logcat -c
+          $A shell am instrument -w app.bbmplay.player.debug.test/androidx.test.runner.AndroidJUnitRunner | tee out.txt | cut -c1-600; $A logcat -d | grep -E 'FILM|FATAL|AndroidRuntime' | cut -c1-300 | tail -60; grep -q '^OK' out.txt

@@ -21,6 +21,7 @@ android {
         applicationId = "app.bbmplay.player"
         minSdk = 26
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = providers.gradleProperty("app.code").get().toInt()
         versionName = version
         ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a,armeabi-v7a").split(',') }
@@ -91,6 +92,9 @@ dependencies {
     implementation(libs.ytdlp.library)
     implementation(libs.haze)
     testImplementation(libs.junit)
+    androidTestImplementation(libs.junit)
+    androidTestImplementation("androidx.test:core:1.7.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
     testImplementation(libs.robolectric)
     testImplementation("androidx.test:core:1.7.0")
     testImplementation(platform(libs.compose.bom))
