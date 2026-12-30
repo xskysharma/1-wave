@@ -92,7 +92,7 @@ class PanelShots {
         val seen = HashSet<Int>()
         for (f in AppFont.entries) { app.library.settings { it.copy(appFont = f) }; ui { app.nav.go(Page.Mine2("liked")) }; pass(600); snap("font-${f.name}")
             val b = android.graphics.BitmapFactory.decodeFile(File(System.getProperty("java.io.tmpdir"), "bbm-android-font-${f.name}.png").path); val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height); assertTrue("${f.name} looks like another font", seen.add(px.contentHashCode())) }
-        ui { app.library.settings { it.copy(appFont = AppFont.Jakarta) }; app.nav.part = "Look"; app.nav.go(Page.SettingsPage) }; pass(900); rule.mainClock.autoAdvance = true; rule.onNodeWithText("Poppins").performScrollTo(); rule.mainClock.autoAdvance = false; pass(500); snap("fonts"); rule.onNodeWithText("Poppins").performClick(); pass(400); assertEquals(AppFont.Poppins, app.library.data.value.settings.appFont) }
+        ui { app.library.settings { it.copy(appFont = AppFont.Jakarta) }; app.nav.part = "Look"; app.nav.go(Page.SettingsPage) }; pass(900); rule.mainClock.autoAdvance = true; rule.onNodeWithText("JetBrains Mono").performScrollTo(); /* Clear of the bar at the foot. */ rule.mainClock.autoAdvance = false; pass(500); snap("fonts"); rule.onNodeWithText("Poppins").performClick(); pass(400); assertEquals(AppFont.Poppins, app.library.data.value.settings.appFont) }
 
     private fun sizes(n: String) { ready(); app.library.settings { it.copy(appFont = AppFont.Poppins) }; app.library.sound { it.copy(speed = 1.25f) }
         ui { app.player.play(listOf(song(1, "Qismat"), song(2)), 0, "A playlist with quite a long name for this place"); app.nav.open = true }; pass(1000); snap("now-$n")

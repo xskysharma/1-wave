@@ -55,7 +55,7 @@ fun glowFor(saved: Long?, p: Paint, words: Boolean = false): Glow { val ground =
 /** What a raised key is made of, on this page. */
 private class Clay(val top: Color, val bottom: Color, val shade: Color, val shine: Color, val rim: Brush)
 private fun clay(p: Paint) = if (p.dark) Clay(Color(0xFF3A3C44), Color(0xFF1D1E23), Color.Black.copy(0.62f), Color.White.copy(0.10f), Brush.verticalGradient(listOf(Color.White.copy(0.34f), Color.White.copy(0.10f), Color.White.copy(0.05f))))
-    else Clay(lerp(p.card, Color.White, 0.8f), lerp(p.card, p.text, 0.10f), lerp(p.soft, p.text, 0.3f).copy(0.34f), Color.White, Brush.verticalGradient(listOf(p.text.copy(0.10f), p.text.copy(0.26f))))
+    else Clay(lerp(p.card, Color.White, 0.8f), lerp(p.card, p.text, 0.10f), lerp(p.soft, p.text, 0.3f).copy(0.27f), Color.White, Brush.verticalGradient(listOf(p.text.copy(0.10f), p.text.copy(0.26f))))
 
 /** A soft edge without blur: thin rings laid over each other, each a little wider and all of them faint. */
 private fun DrawScope.halo(color: Color, wide: Float, move: Offset, inset: Float = 0f, round: Float = size.minDimension / 2) { val n = if (size.minDimension < 46.dp.toPx() || inset < 0f) 5 else 9; val a = 1f - (1f - color.alpha).pow(1.6f / n)

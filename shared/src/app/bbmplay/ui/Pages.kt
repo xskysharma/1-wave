@@ -377,7 +377,7 @@ private fun RecentCovers(recent: List<Track>) {
 @Composable
 private fun AlbumStage(album: Card) {
     val app = LocalApp.current; val tv = LocalForm.current == Form.Tv; val menu = LocalMenu.current; val shape = RoundedCornerShape(26.dp)
-    val dark = Color(0xFF0C0C10); var asked by remember(album.id) { mutableStateOf(false) }
+    val dark = Color(0xFF0C0C10); var asked by remember(album.id) { mutableStateOf(false) }; val glow = rememberGlow(true)
     // The picture lies at the right and melts into its own colour, on which the words stand. One picture and two runs of colour: light enough for any television.
     val tones = rememberTones(album.art) ?: Violet; val base = calm(androidx.compose.ui.graphics.lerp(tones.glow, dark, .26f), .11f); val far = calm(androidx.compose.ui.graphics.lerp(tones.second, dark, .46f), .07f); val high = if (tv) 192.dp else 288.dp
     Box(Modifier.padding(horizontal = side()).fillMaxWidth().height(high).tap(shape, sink = 0.99f, label = "Open " + album.title, hold = { menu(Menu.ForCard(album)) }) { app.open(album) }.clip(shape).drawBehind { drawRect(Brush.horizontalGradient(listOf(far, base), 0f, size.width - high.toPx() * 1.5f)) }) {
@@ -390,8 +390,8 @@ private fun AlbumStage(album: Card) {
                 if (album.subtitle.isNotBlank()) T(album.subtitle, Type.item.copy(fontWeight = FontWeight.Medium), Modifier.padding(top = 6.dp), Color.White.copy(.84f))
                 if (!tv) Row(Modifier.padding(top = 20.dp).height(44.dp).tap(CircleShape, label = "Play " + album.title) {
                     if (!asked) { asked = true; app.scope.launch { try { app.player.play(openCard(app, album).tracks, 0, album.title) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { app.say("That didn't load") } finally { asked = false } } }
-                }.semantics { contentDescription = "Play " + album.title }.clip(CircleShape).background(Color.White).padding(start = 16.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (asked) LoadMark(20.dp, dark) else Ic(Icons.Rounded.PlayArrow, 20.dp, dark); T("Play", Type.item.copy(fontSize = 15.sp), Modifier.padding(start = 9.dp), dark)
+                }.semantics { contentDescription = "Play " + album.title }.glowing(glow, true).padding(start = 16.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (asked) LoadMark(20.dp, glow.ink) else Ic(Icons.Rounded.PlayArrow, 20.dp, glow.ink); T("Play", Type.item.copy(fontSize = 15.sp), Modifier.padding(start = 9.dp), glow.ink)
                 }
             }
         }
