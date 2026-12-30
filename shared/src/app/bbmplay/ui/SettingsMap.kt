@@ -73,7 +73,7 @@ internal fun allSettings(app: Bbm, form: Form): List<Setting> = buildList {
     put(Subject.Look, "Frosted glass", "blur transparency panels sheets effects", !tv)
     put(Subject.Look, "Navigation glass", "blur bottom bar tabs mini player transparency effects", !tv)
     put(Subject.Look, "3D touch", "tilt depth motion effects")
-    put(Subject.Look, "Animated reactions", "like dislike face kiss smiley emoji effects")
+    put(Subject.Look, "Animated reactions", "like dislike face kiss smiley emoji effects search greeting ring wave")
 
     card(Subject.Player, "Player", "style cover record orbit vinyl artwork stage")
     put(Subject.Player, "Living background", "motion animation wave colours", !tv)
