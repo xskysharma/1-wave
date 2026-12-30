@@ -24,6 +24,7 @@ class WidgetTest {
     private val cover = Widget.cover("a", picture)
     private val song = Widget.Face("Tera Mera Viah", "Jass Manak", "Prada", playing = true, liked = true, mix = true, again = Repeat.One, at = 170_000, length = 197_000)
     private val long = song.copy(title = "A very long name of a song that no home screen has the room to show in full (Remastered)", artist = "One Artist, Another Artist, A Third One & The Whole Orchestra", liked = false, playing = false)
+    private val station = Widget.Face("Radio Mirchi", "India • Kannada • Jazz", live = true, playing = true, more = false)
     private val idle = Widget.Face("1-wave", "Tap to continue", song = false)
 
     private fun show(w: Int, h: Int, f: Widget.Face, k: Widget.Cover? = cover): View {
@@ -36,7 +37,7 @@ class WidgetTest {
     private val sizes = listOf(57 to 50, 80 to 90, 120 to 50, 170 to 80, 250 to 56, 360 to 90, 130 to 120, 170 to 190, 180 to 400, 250 to 110, 300 to 130, 356 to 160, 420 to 120, 230 to 130, 240 to 150, 250 to 180, 340 to 200, 356 to 244, 600 to 260, 356 to 340, 356 to 480, 700 to 500)
 
     private fun fits() { val wrong = ArrayList<String>(); fun assertTrue(what: String, ok: Boolean) { if (!ok) wrong += what }
-        for ((name, face) in listOf("song" to song, "long" to long, "idle" to idle, "live" to song.copy(live = true, length = 0))) for ((w, h) in sizes) {
+        for ((name, face) in listOf("song" to song, "long" to long, "idle" to idle, "live" to song.copy(live = true, length = 0), "station" to station, "long station" to station.copy(title = long.title, artist = long.artist, more = true))) for ((w, h) in sizes) {
             val v = show(w, h, face, if (face.song) cover else null)
             val at = Rect(); val room = Rect(0, 0, v.width, v.height)
             for (x in all(v).filter { shown(it) && it.id != View.NO_ID }) {
@@ -59,10 +60,24 @@ class WidgetTest {
         fun cover(w: Int, h: Int) = show(w, h, song).findViewById<View>(R.id.w_art).let { it.height / density }
         assertTrue("${cover(356, 244)}", cover(356, 244) >= 95); assertTrue(cover(356, 270) > cover(356, 244) + 15); assertTrue(cover(356, 480) > 200)
     }
-    @Test fun wordsCanBeReadOnAnyCover() {
-        fun light(p: Int) = Color.luminance(p)
-        for (k in listOf(Color.WHITE, Color.YELLOW, Color.CYAN, Color.BLACK)) { val g = Widget.glow(Bitmap.createBitmap(420, 420, Bitmap.Config.ARGB_8888).apply { eraseColor(k) }); for (i in 0 until g.width step 7) assertTrue("${Integer.toHexString(k)}", 1.05 / (light(g.getPixel(i, i)) + 0.05) >= 7) }
-        val g = cover.glow; for (x in 0 until g.width step 5) for (y in 0 until g.height step 5) assertTrue(1.05 / (light(g.getPixel(x, y)) + 0.05) >= 7)
+    /** The glass lets the wallpaper through, so it counts too. Small words are a little fainter than white. */
+    @Test fun wordsCanBeReadOnAnyCoverAndAnyWallpaper() {
+        fun over(top: Int, by: Float, under: Int) = Color.rgb((Color.red(top) * by + Color.red(under) * (1 - by)).toInt(), (Color.green(top) * by + Color.green(under) * (1 - by)).toInt(), (Color.blue(top) * by + Color.blue(under) * (1 - by)).toInt())
+        fun apart(a: Int, b: Int) = (Color.luminance(a) + 0.05) / (Color.luminance(b) + 0.05)
+        val covers = listOf(Color.WHITE, Color.YELLOW, Color.CYAN, Color.MAGENTA, Color.GREEN, Color.RED, Color.BLUE, Color.BLACK).map { k -> Bitmap.createBitmap(420, 420, Bitmap.Config.ARGB_8888).apply { eraseColor(k) } } + picture + Widget.station("s", "Radio Mirchi", null).picture
+        for (g in covers.map(Widget::glow)) for (x in 0 until g.width step 7) for (y in 0 until g.height step 7) for (wall in listOf(Color.WHITE, Color.GRAY, Color.BLACK)) {
+            val glass = over(g.getPixel(x, y), Widget.GLASS, wall); assertTrue("${apart(over(Color.WHITE, 0.85f, glass), glass)}", apart(over(Color.WHITE, 0.85f, glass), glass) >= 4.5)
+        }
+    }
+    @Test fun aStationHasAPictureStarAndNoTime() {
+        val tiny = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        for (mark in listOf(null, tiny, picture)) for (name in listOf("Radio Mirchi", "नमस्ते रेडियो", "📻", "")) assertEquals(420, Widget.station("s", name, mark).picture.width)
+        val v = show(356, 244, station, Widget.station("s", "Radio Mirchi", null)); fun on(id: Int) = v.findViewById<View>(id)?.let(::shown) == true
+        assertTrue(on(R.id.w_live) && on(R.id.w_dial) && on(R.id.w_like)); assertFalse(on(R.id.w_time) || on(R.id.w_next) || on(R.id.w_mix) || on(R.id.w_ahead)); assertEquals("ON AIR", v.findViewById<TextView>(R.id.w_live).text.toString())
+        assertEquals("Keep this station", v.findViewById<View>(R.id.w_like).contentDescription); assertEquals("Remove from your stations", show(356, 244, station.copy(liked = true)).findViewById<View>(R.id.w_like).contentDescription)
+        assertEquals("LIVE", show(356, 244, station.copy(playing = false)).findViewById<TextView>(R.id.w_live).text.toString()); assertTrue(show(356, 244, station.copy(more = true)).findViewById<View>(R.id.w_next).let(::shown))
+        assertEquals("Live • India • Kannada • Jazz", show(250, 56, station).findViewById<TextView>(R.id.w_artist).text.toString())
+        assertFalse(show(356, 244, song).let { it.findViewById<View>(R.id.w_live).let(::shown) || it.findViewById<View>(R.id.w_dial).let(::shown) })
     }
     @Test fun knowsItsSizes() {
         val o = Bundle(); assertEquals(1, Widget.sizes(o).size); assertEquals(1, Widget.sizes(null).size)

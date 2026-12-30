@@ -45,9 +45,11 @@ class Widget : AppWidgetProvider() {
         val title: String, val artist: String, val then: String? = null, val song: Boolean = true, val live: Boolean = false,
         val playing: Boolean = false, val waiting: Boolean = false, val liked: Boolean = false, val mix: Boolean = false, val again: Repeat = Repeat.Off,
         val at: Long = 0, val length: Long = 0,
+        /** There is another one to skip to. A station usually plays on its own. */
+        val more: Boolean = true,
     )
-    /** A cover, and the same cover as a dark soft light to lie behind the words. */
-    internal class Cover(val key: String, val picture: Bitmap, val glow: Bitmap) {
+    /** A cover, the same cover as a dark soft light to lie behind the words, and what fills the narrow sizes, where the words lie on the cover itself. */
+    internal class Cover(val key: String, val picture: Bitmap, val glow: Bitmap, val under: Bitmap = picture) {
         /** With round corners of its own, for Android 11 and older. */
         val round: Bitmap by lazy { Bitmap.createBitmap(picture.width, picture.height, Bitmap.Config.ARGB_8888).also { b ->
             val r = b.width * 0.14f; Canvas(b).drawRoundRect(RectF(0f, 0f, b.width.toFloat(), b.height.toFloat()), r, r, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }) } }
@@ -57,12 +59,12 @@ class Widget : AppWidgetProvider() {
         private val drawing = Mutex()
         private var cover: Cover? = null
         private var missing: Pair<String, Long>? = null
-        private const val LIT = 0xFFFF5676.toInt()
+        private const val LIT = 0xFFFF8297.toInt()
 
         /** Follows the player for as long as the app lives. */
         fun follow(c: Context, app: Bbm) = app.scope.launch {
-            combine(app.player.queue, app.player.state, app.library.data.map { it.liked }.distinctUntilChanged()) { q, s, liked ->
-                listOf(q.current, q.upNext.firstOrNull()?.id, q.shuffled, q.repeat, s.playing, s.waiting, s.error, liked.any { it.id == q.current?.id })
+            combine(app.player.queue, app.player.state, app.library.data.map { it.liked to it.stations }.distinctUntilChanged()) { q, s, (liked, stations) ->
+                listOf(q.current, q.upNext.firstOrNull()?.id, q.shuffled, q.repeat, s.playing, s.waiting, s.error, (if (q.current?.live == true) stations else liked).any { it.id == q.current?.id }, q.tracks.size > 1)
             }.distinctUntilChanged().collectLatest {
                 draw(c, app)
                 // The clock runs by itself in the launcher; only the line needs a push now and then.
@@ -79,7 +81,7 @@ class Widget : AppWidgetProvider() {
                 "next" -> p.next()
                 "prev" -> p.previous()
                 "back", "ahead" -> if (song?.live == false) jumpTarget(p.positionMs, p.durationMs, what == "ahead")?.let(p::seek)
-                "like" -> song?.takeIf { !it.live }?.let { app.like(it) }
+                "like" -> song?.let { if (it.live) app.library.station(it) else app.like(it) }
                 "mix" -> p.toggleShuffle()
                 "again" -> p.cycleRepeat()
             }
@@ -92,12 +94,12 @@ class Widget : AppWidgetProvider() {
 
         suspend fun draw(c: Context, app: Bbm) = drawing.withLock {
             val ids = ids(c); if (ids.isEmpty()) return@withLock
-            val art = app.player.queue.value.current?.art
+            val song = app.player.queue.value.current; val name = song?.takeIf { it.live }?.title; val art = song?.art ?: name?.let { "station:$it" }
             if (art == null) cover = null
             // The words change at once. The last cover stays for the moment the next one takes, instead of an empty square in between.
             // One that can't be had, without a network for instance, is asked for again after a minute and not at every stroke of the clock.
             if (art != null && cover?.key != art && (missing?.first != art || SystemClock.elapsedRealtime() - missing!!.second > 60_000)) {
-                show(c, app, ids); cover = withTimeoutOrNull(6000) { load(c, app, art) }
+                show(c, app, ids); cover = withTimeoutOrNull(6000) { song?.art?.let { load(c, app, it, name) } } ?: name?.let { station(art, it, null) }
                 missing = if (cover == null) art to SystemClock.elapsedRealtime() else null
             }
             show(c, app, ids)
@@ -110,15 +112,37 @@ class Widget : AppWidgetProvider() {
             val q = app.player.queue.value; val s = app.player.state.value; val d = app.library.data.value
             val t = q.current ?: return Face("1-wave", if (d.recent.isEmpty()) "Your music, one tap away" else "Tap to continue", song = false)
             val length = app.player.durationMs.takeIf { it > 0 } ?: (t.seconds * 1000L)
-            return Face(t.title, s.error ?: t.artist, q.upNext.firstOrNull()?.title, live = t.live, playing = s.playing, waiting = s.waiting, liked = d.liked.any { it.id == t.id },
+            return Face(t.title, s.error ?: t.artist, q.upNext.firstOrNull()?.title, live = t.live, playing = s.playing, waiting = s.waiting, liked = (if (t.live) d.stations else d.liked).any { it.id == t.id }, more = !t.live || q.tracks.size > 1,
                 mix = q.shuffled, again = q.repeat, at = app.player.positionMs.coerceIn(0, length.coerceAtLeast(0)), length = length)
         }
 
-        private suspend fun load(c: Context, app: Bbm, art: String): Cover? = try {
-            val b = (SingletonImageLoader.get(c).execute(ImageRequest.Builder(c).data(resolveArt(app, art, 480)).size(420).allowHardware(false).build()) as? SuccessResult)?.image?.toBitmap()
-            b?.let { withContext(Dispatchers.Default) { cover(art, it) } }
+        private suspend fun load(c: Context, app: Bbm, art: String, station: String?): Cover? = try {
+            val b = (SingletonImageLoader.get(c).execute(ImageRequest.Builder(c).data(resolveArt(app, art, 480)).size(420).precision(coil3.size.Precision.INEXACT).allowHardware(false).build()) as? SuccessResult)?.image?.toBitmap()
+            b?.let { withContext(Dispatchers.Default) { if (station != null) station(art, station, it) else cover(art, it) } }
         } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
+        /** A station's picture is often a tiny mark, or missing: a small one lies on a coloured tile, and without one the tile carries the first letters of the name. */
+        internal fun station(key: String, name: String, mark: Bitmap?): Cover {
+            if (mark != null && minOf(mark.width, mark.height) >= 200 && !mark.hasAlpha()) return cover(key, mark)
+            val n = 420f; val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+            // From green over blue to pink: brown and olive look like dirt through glass.
+            val hue = 165f + Math.floorMod(name.hashCode(), 180)
+            ink.shader = LinearGradient(0f, 0f, n, n, Color.HSVToColor(floatArrayOf(hue, 0.6f, 0.78f)), Color.HSVToColor(floatArrayOf((hue + 30) % 360, 0.75f, 0.42f)), Shader.TileMode.CLAMP)
+            val plain = Bitmap.createBitmap(n.toInt(), n.toInt(), Bitmap.Config.ARGB_8888).also { Canvas(it).drawPaint(ink) }; ink.shader = null
+            val tile = plain.copy(Bitmap.Config.ARGB_8888, true); val k = Canvas(tile)
+            if (mark != null) {
+                val side = n * 0.56f; val by = side / maxOf(mark.width, mark.height); val w = mark.width * by / 2; val h = mark.height * by / 2
+                // A white mark on nothing gets a dark plate.
+                val dot = IntArray(256).also { Bitmap.createScaledBitmap(mark, 16, 16, true).getPixels(it, 0, 16, 0, 0, 16, 16) }.filter { Color.alpha(it) > 128 }; val pale = dot.isNotEmpty() && dot.map { Color.luminance(it) }.average() > 0.7
+                ink.color = if (pale) 0xFF17181B.toInt() else Color.WHITE; k.drawRoundRect(n * 0.16f, n * 0.16f, n * 0.84f, n * 0.84f, n * 0.12f, n * 0.12f, ink); k.drawBitmap(mark, null, RectF(n / 2 - w, n / 2 - h, n / 2 + w, n / 2 + h), ink)
+            } else {
+                val words = name.split(' ', '-', '.', '_').filter { it.firstOrNull()?.isLetterOrDigit() == true }
+                fun first(s: String) = String(Character.toChars(s.codePointAt(0)))
+                val text = (if (words.size > 1) first(words[0]) + first(words[1]) else words.firstOrNull()?.let(::first) ?: "♪").uppercase()
+                ink.color = Color.WHITE; ink.textAlign = android.graphics.Paint.Align.CENTER; ink.typeface = Typeface.DEFAULT_BOLD; ink.textSize = n * 0.4f; k.drawText(text, n / 2, n / 2 - (ink.ascent() + ink.descent()) / 2, ink)
+            }
+            return Cover(key, shared(tile), shared(glow(plain)), shared(plain))
+        }
         internal fun cover(key: String, b: Bitmap): Cover {
             val side = minOf(b.width, b.height); val size = side.coerceAtMost(420)
             val square = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -128,7 +152,9 @@ class Widget : AppWidgetProvider() {
         /** Shared memory: the same picture goes to the launcher many times and is copied once. */
         private fun shared(b: Bitmap) = if (Build.VERSION.SDK_INT >= 31) runCatching { b.asShared() }.getOrDefault(b) else b
 
-        /** The cover without its shapes, dark enough everywhere for white words. */
+        /** How much of the wallpaper the glass keeps out. */
+        internal const val GLASS = 0.74f
+        /** The cover without its shapes, as dark glass: clear enough to see the wallpaper, dark enough for white words, over a white one too. */
         internal fun glow(b: Bitmap): Bitmap {
             val n = 24; val small = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(b, n * 4, n * 4, true), n, n, true)
             var px = IntArray(n * n).also { small.getPixels(it, 0, n, 0, 0, n, n) }
@@ -137,8 +163,22 @@ class Widget : AppWidgetProvider() {
                 for (k in -4..4) { val p = if (flat) from[y * n + (x + k).coerceIn(0, n - 1)] else from[(y + k).coerceIn(0, n - 1) * n + x]; r += Color.red(p); g += Color.green(p); l += Color.blue(p) }
                 Color.rgb(r / 9, g / 9, l / 9) } } }
             val hsv = FloatArray(3)
-            for (i in px.indices) { Color.colorToHSV(px[i], hsv); hsv[1] = (hsv[1] * 1.25f).coerceAtMost(0.8f); hsv[2] = 0.11f + hsv[2] * 0.23f; px[i] = Color.HSVToColor(hsv) }
+            for (i in px.indices) { Color.colorToHSV(px[i], hsv); hsv[1] = (hsv[1] * 1.25f).coerceAtMost(0.8f); hsv[2] = 0.09f + hsv[2] * 0.27f
+                while (Color.luminance(Color.HSVToColor(hsv)) > 0.024f) hsv[2] -= 0.01f
+                px[i] = Color.HSVToColor(hsv)
+            }
             return Bitmap.createScaledBitmap(Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888), n * 5, n * 5, true)
+        }
+
+        private val gleams = HashMap<Triple<Int, Int, Int>, Bitmap>()
+        /** Light along the rim that starts in a corner and fades out: upper left, and turned round for lower right. */
+        private fun gleam(c: Context, w: Float, h: Float): Bitmap {
+            val d = c.resources.displayMetrics.density; val reach = (minOf(96f, w / 2, h / 2) * d).toInt().coerceAtLeast(1); val round = minOf(c.resources.getDimension(R.dimen.widget_round), minOf(w, h) * d / 2)
+            return synchronized(gleams) { if (gleams.size > 24) gleams.clear(); gleams.getOrPut(Triple(reach, round.toInt(), d.toInt())) { shared(Bitmap.createBitmap(reach, reach, Bitmap.Config.ARGB_8888).also { b ->
+                b.density = c.resources.displayMetrics.densityDpi; val line = 1.2f * d
+                Canvas(b).drawRoundRect(line / 2, line / 2, reach * 3f, reach * 3f, round, round, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = line
+                    shader = LinearGradient(0f, 0f, reach / 2f, reach / 2f, 0xB3FFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP) })
+            }) } }
         }
 
         /** The sizes the launcher shows it in, in dp: upright, on its side, folded and unfolded. */
@@ -172,37 +212,51 @@ class Widget : AppWidgetProvider() {
             fun see(id: Int, on: Boolean) = v.setViewVisibility(id, if (on) View.VISIBLE else View.GONE)
             fun act(id: Int, what: String) = v.setOnClickPendingIntent(id, PendingIntent.getBroadcast(c, what.hashCode(), Intent(c, Widget::class.java).setAction(what).addFlags(Intent.FLAG_RECEIVER_FOREGROUND), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             v.setTextViewText(R.id.w_title, f.title); v.setTextViewText(R.id.w_artist, f.artist)
-            if (cover != null) v.setImageViewBitmap(R.id.w_art, if (Build.VERSION.SDK_INT >= 31 || kind == R.layout.widget_square || kind == R.layout.widget_dot) cover.picture else cover.round) else v.setImageViewResource(R.id.w_art, R.drawable.ic_badge)
+            if (cover != null) v.setImageViewBitmap(R.id.w_art, if (kind == R.layout.widget_square || kind == R.layout.widget_dot) cover.under else if (Build.VERSION.SDK_INT >= 31) cover.picture else cover.round) else v.setImageViewResource(R.id.w_art, R.drawable.ic_badge)
             // The app's own mark has its frame already, and is no picture to write on.
             if (kind == R.layout.widget_square || kind == R.layout.widget_dot) see(R.id.w_art, cover != null) else v.setInt(R.id.w_art, "setBackgroundResource", if (cover == null) 0 else R.drawable.widget_art)
             // Before Android 12 a picture can't be cut to the round corners, so there the ground takes one colour of the cover.
-            if (cover == null) v.setImageViewResource(R.id.w_glow, R.drawable.widget_back) else if (Build.VERSION.SDK_INT >= 31) v.setImageViewBitmap(R.id.w_glow, cover.glow) else { v.setImageViewResource(R.id.w_glow, R.drawable.widget_back); v.setInt(R.id.w_glow, "setColorFilter", cover.glow.getPixel(cover.glow.width / 2, cover.glow.height / 2)) }
-            v.setImageViewResource(R.id.w_play, if (f.playing) R.drawable.ic_pause else R.drawable.ic_play); v.setContentDescription(R.id.w_play, if (f.playing) "Pause" else "Play")
-            v.setImageViewResource(R.id.w_like, if (f.liked) R.drawable.widget_liked else R.drawable.ic_heart); v.setContentDescription(R.id.w_like, if (f.liked) "Remove from liked songs" else "Like")
-            v.setInt(R.id.w_mix, "setColorFilter", if (f.mix) LIT else Color.WHITE); v.setContentDescription(R.id.w_mix, if (f.mix) "Shuffle is on" else "Shuffle")
-            v.setImageViewResource(R.id.w_again, if (f.again == Repeat.One) R.drawable.widget_repeat_one else R.drawable.car_repeat); v.setInt(R.id.w_again, "setColorFilter", if (f.again == Repeat.Off) Color.WHITE else LIT)
+            if (cover == null) v.setImageViewResource(R.id.w_glow, R.drawable.widget_back) else if (Build.VERSION.SDK_INT >= 31) v.setImageViewBitmap(R.id.w_glow, cover.glow) else { v.setImageViewResource(R.id.w_glow, R.drawable.widget_back); v.setInt(R.id.w_glow, "setColorFilter", cover.glow.getPixel(cover.glow.width / 2, cover.glow.height / 2) or 0xFF000000.toInt()) }
+            v.setInt(R.id.w_glow, "setImageAlpha", if (cover != null && Build.VERSION.SDK_INT >= 31) (GLASS * 255).toInt() else 255)
+            // Low, the words lie near the top of the cover, where the shade is thin otherwise.
+            v.setImageViewResource(R.id.w_shade, if (h < 130 && kind == R.layout.widget_square) R.drawable.widget_shade_low else R.drawable.widget_shade)
+            see(R.id.w_shade, cover != null)
+            val gleam = gleam(c, w, h); v.setImageViewBitmap(R.id.w_gleam, gleam); v.setImageViewBitmap(R.id.w_gleam_end, gleam)
+            v.setImageViewResource(R.id.w_play, if (f.playing) R.drawable.widget_pause else R.drawable.widget_go); v.setContentDescription(R.id.w_play, if (f.playing) "Pause" else "Play")
+            if (f.live) { v.setImageViewResource(R.id.w_like, if (f.liked) R.drawable.widget_starred else R.drawable.widget_star); v.setContentDescription(R.id.w_like, if (f.liked) "Remove from your stations" else "Keep this station") }
+            else { v.setImageViewResource(R.id.w_like, if (f.liked) R.drawable.widget_liked else R.drawable.ic_heart); v.setContentDescription(R.id.w_like, if (f.liked) "Remove from liked songs" else "Like") }
+            v.setInt(R.id.w_mix, "setColorFilter", if (f.mix) LIT else Color.WHITE); v.setInt(R.id.w_mix, "setBackgroundResource", if (f.mix) R.drawable.widget_on else R.drawable.widget_press); v.setContentDescription(R.id.w_mix, if (f.mix) "Shuffle is on" else "Shuffle")
+            v.setImageViewResource(R.id.w_again, if (f.again == Repeat.One) R.drawable.widget_repeat_one else R.drawable.car_repeat); v.setInt(R.id.w_again, "setColorFilter", if (f.again == Repeat.Off) Color.WHITE else LIT); v.setInt(R.id.w_again, "setBackgroundResource", if (f.again == Repeat.Off) R.drawable.widget_press else R.drawable.widget_on)
             v.setContentDescription(R.id.w_again, when (f.again) { Repeat.Off -> "Repeat"; Repeat.All -> "Repeating all"; Repeat.One -> "Repeating one song" })
 
             // What fits.
             val timed = f.song && !f.live && f.length > 0; val bar = kind == R.layout.widget_bar; val card = kind == R.layout.widget_card
             val beside = w - h // room next to a square cover
-            see(R.id.w_like, f.song && !f.live && (if (bar) w >= 330 else !card || beside >= 170))
-            see(R.id.w_prev, f.song && if (bar) w >= 270 else w >= 140)
-            see(R.id.w_next, f.song && (!bar || w >= 140))
+            see(R.id.w_like, f.song && (if (bar) w >= if (f.more) 390 else 250 else !card || beside >= 170))
+            see(R.id.w_prev, f.song && f.more && if (bar) w >= 270 else w >= 140)
+            see(R.id.w_next, f.song && f.more && (!bar || w >= 140))
             see(R.id.w_back, timed && (!card || beside >= 220)); see(R.id.w_ahead, timed && (!card || beside >= 220))
             if (bar) { see(R.id.w_words, w >= 190); see(R.id.w_artist, h >= 28 + 20 * text); v.setInt(R.id.w_row, "setGravity", if (w >= 190) Gravity.CENTER_VERTICAL else Gravity.CENTER) }
             if (kind == R.layout.widget_square) see(R.id.w_artist, h >= 130)
             see(R.id.w_time, timed && (!card || h >= 79 + 40 * text)); see(R.id.w_times, !card || h >= 79 + 60 * text)
             see(R.id.w_mix, f.song && !f.live); see(R.id.w_again, f.song && !f.live)
             // The usual size: what is left for the cover and the words, once there is a row for shuffle and repeat or none.
-            val usual = kind == R.layout.widget; val room = h - 108 - 15 * text; val more = usual && f.song && !f.live && room >= 158; val head = if (more) room - 48 else room
+            val usual = kind == R.layout.widget; val room = if (timed) h - 108 - 15 * text else if (f.live) h - 126 else h - 86; val more = usual && f.song && !f.live && room >= 162; val head = if (more) room - 52 else room
+            // A station says that it is on the air, where there is a line to say it on; elsewhere the word goes before the place it comes from.
+            val air = f.live && when (kind) { R.layout.widget_card -> h >= 84 + 49 * text; R.layout.widget_square -> h >= 128 + 40 * text; R.layout.widget -> head >= 14 + 66 * text; R.layout.widget_tall -> true; else -> false }
+            see(R.id.w_live, air); v.setTextViewText(R.id.w_live, if (f.playing) "ON AIR" else "LIVE")
+            if (f.live && !air) v.setTextViewText(R.id.w_artist, if (f.artist.isBlank()) "Live" else "Live • ${f.artist}")
+            // A dial, where a song has its progress.
+            see(R.id.w_dial, f.live && (if (card) h >= 110 + 49 * text else true)); if (usual) v.setInt(R.id.w_artist, "setMaxLines", if (f.live && head >= 48 + 66 * text) 2 else 1)
             if (usual) see(R.id.w_more, more)
             // The cover is a square and never takes more than its share of the width.
             val side = if (usual) minOf(head, w * 0.42f) else if (bar) minOf(h - 10, w * 0.26f) else 0f
             if (side > 0) { if (Build.VERSION.SDK_INT >= 31) v.setViewLayoutHeight(R.id.w_art, side, android.util.TypedValue.COMPLEX_UNIT_DIP); v.setInt(R.id.w_art, "setMaxWidth", (side * c.resources.displayMetrics.density).toInt()) }
-            if (usual) v.setInt(R.id.w_title, "setMaxLines", if (head >= 72 * text) 2 else 1)
+            if (usual) v.setInt(R.id.w_title, "setMaxLines", if (head >= 72 * text + if (air) 24 + 12 * text else 0f) 2 else 1)
             val then = f.then?.takeIf { f.song && (!usual || more || head >= 94 * text) }
-            v.setTextViewText(R.id.w_then, if (f.live) "Live" else then?.let { "Next: $it" }.orEmpty()); if (usual) see(R.id.w_then, f.live || then != null)
+            val next = then?.takeIf { !f.live }?.let { "Next: $it" }.orEmpty()
+            if (kind == R.layout.widget_tall) see(R.id.w_more, f.song && !f.live)
+            v.setTextViewText(if (more) R.id.w_after else R.id.w_then, next); if (usual) see(R.id.w_then, !more && next.isNotEmpty())
 
             if (timed) {
                 v.setProgressBar(R.id.w_progress, 1000, (f.at * 1000 / f.length).toInt(), false); v.setTextViewText(R.id.w_total, android.text.format.DateUtils.formatElapsedTime(f.length / 1000))

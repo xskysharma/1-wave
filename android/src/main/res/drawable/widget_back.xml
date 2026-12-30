@@ -1,1 +1,2 @@
-<shape xmlns:android="http://schemas.android.com/apk/res/android"><corners android:radius="@dimen/widget_round" /><gradient android:angle="315" android:startColor="#FF3A2B55" android:endColor="#FF15121C" /></shape>
+<!-- Clear glass: the wallpaper shows through, and white words can be read on it over a white one too. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><corners android:radius="@dimen/widget_round" /><gradient android:angle="315" android:startColor="#C23A2B55" android:endColor="#C715121C" /></shape>
