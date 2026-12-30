@@ -162,7 +162,7 @@ private fun HomeFeed(regionKey: String) {
             }
         }
         // What is one's own stands right under the greeting: the three lists and the song, as one block.
-        item("own") { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { PhoneQuick(d); ContinueCard() } }
+        item("own") { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { ContinueCard(); PhoneQuick(d) } }
         if (chips.isNotEmpty()) item("moods") { Chips(chips.map { it.title }, chips.indexOf(mood)) { i -> mood = if (mood == chips[i]) null else chips[i] } }
         if (mood == null) {
             val picks = heroCards(shelves, d.saved)
