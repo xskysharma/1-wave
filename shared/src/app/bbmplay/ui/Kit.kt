@@ -238,7 +238,7 @@ fun ShelfView(s: Shelf, tile: Dp = tile(), poster: Boolean = false, more: (() ->
     }
 }
 /** With a mouse a row is leafed through by two keys beside its heading. They are there only when there is more than fits. */
-@Composable private fun Steps(st: LazyListState, on: Boolean, more: Boolean, heading: @Composable () -> Unit) { if (!on) return heading()
+@Composable internal fun Steps(st: LazyListState, on: Boolean, more: Boolean, heading: @Composable () -> Unit) { if (!on) return heading()
     val scope = rememberCoroutineScope(); val back by remember(st) { derivedStateOf { st.canScrollBackward } }; val next by remember(st) { derivedStateOf { st.canScrollForward } }
     fun leaf(way: Int) { scope.launch { st.animateScrollBy(way * st.layoutInfo.viewportSize.width * 0.8f) } }
     Box(contentAlignment = Alignment.CenterEnd) { heading(); if (back || next) Row(Modifier.padding(end = side() + if (more) 44.dp else 0.dp), Arrangement.spacedBy(6.dp)) {

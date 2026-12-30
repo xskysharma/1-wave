@@ -57,7 +57,7 @@ data class Paint(
 /** The colours the page wears now, for what lies outside of it: the title bar of the window. */
 object Chrome { var paint by mutableStateOf<Paint?>(null); var wash by mutableStateOf<Wash?>(null) }
 /** While the player fills the window, the title bar is as dark as the player. */
-@Composable private fun ChromeOf(app: Bbm, p: Paint) { val q by app.player.queue.collectAsState(); val shown = if (app.nav.open && q.current != null) staged(p) else p; SideEffect { Chrome.paint = shown } }
+@Composable private fun ChromeOf(app: Bbm, p: Paint) { val q by app.player.queue.collectAsState(); val shown = if (app.nav.open && q.current?.live == false) staged(p) else p; SideEffect { Chrome.paint = shown } }
 val LocalPaint = compositionLocalOf<Paint> { error("no paint") }
 val paint: Paint @Composable @ReadOnlyComposable get() = LocalPaint.current
 

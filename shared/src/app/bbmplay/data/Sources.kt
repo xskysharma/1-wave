@@ -1,5 +1,8 @@
 package app.bbmplay.data
 
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Live concerts that their bands let everyone record and share, kept by the Internet Archive in FLAC. */
@@ -49,6 +52,8 @@ object Concerts {
     }
 }
 
+/** A station with what the register says of it. [plays] is how often it was started within the last 24 hours, in all apps that use the register; 0 when it doesn't say. */
+@kotlinx.serialization.Serializable class Station(val track: Track, val plays: Long = 0, val place: String? = null, val language: String? = null, val kind: String? = null)
 /** Radio from all over the world, from the community's Radio Browser. */
 object Radio {
     internal fun filterQuery(name: String, tag: String, language: String, country: String, lossless: Boolean, sort: Int, descending: Boolean): String {
@@ -62,30 +67,83 @@ object Radio {
             if (lossless) append("&codec=FLAC")
         }
     }
-    suspend fun filtered(query: String) = ask(query)
+    /** Stations, and whether they come from a list kept for bad days instead of the register itself. */
+    class Found(val list: List<Station>, val kept: Boolean = false)
+    /**
+     * Something always comes back: from the first server of the register that answers, or what this very question brought last time, or the list that travels with the app.
+     * After a failure the servers are given less time, so that nobody waits twice for the same outage.
+     */
+    suspend fun stations(query: String): Found {
+        val fault = try { val l = withTimeout(if (System.nanoTime() - downAt < 120_000_000_000L) 4_000L else 11_000L) { ask(query) }
+            downAt = Long.MIN_VALUE / 2; if (l.isNotEmpty()) { keep(query, l); return Found(l) }; null
+        } catch (e: TimeoutCancellationException) { java.net.SocketTimeoutException("The radio register is silent") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { e }
+        if (fault != null) { downAt = System.nanoTime(); kept(query)?.let { return Found(it, true) } }
+        val l = packed(query); if (l.isEmpty() && fault != null) throw fault
+        return Found(l, fault != null)
+    }
+    @Volatile private var downAt = Long.MIN_VALUE / 2
 
-    private val hosts = listOf("https://de1.api.radio-browser.info", "https://de2.api.radio-browser.info", "https://fi1.api.radio-browser.info", "https://nl1.api.radio-browser.info")
-    @Volatile private var good = hosts.first()
-    private suspend fun ask(q: String): List<Track> {
-        var last: Exception? = null
-        // The one that answered last is asked first; one that says nothing isn't waited for long.
-        for (h in listOf(good) + (hosts - good)) try {
-            return Net.json("$h/json/stations/search?hidebroken=true&$q", tries = 1, seconds = 7).also { good = h }.list.mapNotNull(::station).distinctBy { it.id }
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { last = e }
-        throw last!!
-    }
-    private fun station(s: kotlinx.serialization.json.JsonElement): Track? {
+    private fun place(query: String) = Net.cacheDir?.let { java.io.File(java.io.File(it, "radio"), java.security.MessageDigest.getInstance("SHA-1").digest(query.toByteArray()).joinToString("") { b -> "%02x".format(b) } + ".json") }
+    internal fun keep(query: String, l: List<Station>) { runCatching { val f = place(query) ?: return; f.parentFile.mkdirs(); val t = java.io.File(f.path + ".new"); t.writeText(json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Station.serializer()), l)); if (!t.renameTo(f)) { f.delete(); t.renameTo(f) }
+        // A few dozen questions are enough.
+        f.parentFile.listFiles()?.sortedByDescending { it.lastModified() }?.drop(60)?.forEach { it.delete() } } }
+    private fun kept(query: String): List<Station>? = runCatching { place(query)?.takeIf { it.isFile }?.let { json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Station.serializer()), it.readText()).map { x -> /* Old counts say nothing about today. */ Station(x.track, 0, x.place, x.language, x.kind) } } }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    /** 7,707 stations from 188 countries, each heard before it was listed (github.com/eyalev/verified-radio-streams, public domain). The most played come first. */
+    @Volatile var packed: () -> java.io.InputStream? = { null }
+    internal class Packed(val station: Station, val country: String, val language: String, val kinds: String)
+    private val all: List<Packed> by lazy { runCatching { packed()?.let { java.util.zip.GZIPInputStream(it).bufferedReader().useLines { l -> l.mapNotNull(::unpack).toList() } } }.getOrNull().orEmpty() }
+    internal fun unpack(line: String): Packed? { val c = line.split('\t'); if (c.size < 8) return null
+        val place = country(c[2]); val tongue = c[4].replaceFirstChar { it.uppercase() }.ifEmpty { null }; val kind = c[5].substringBefore(',').replaceFirstChar { it.uppercase() }.ifEmpty { null }
+        val rate = c[7].toLongOrNull() ?: 0; val q = when { c[6].isEmpty() -> null; c[6] == "FLAC" -> "FLAC lossless"; rate > 0 -> "${c[6]} $rate kbps"; else -> c[6] }
+        return Packed(Station(Track(c[1], c[0], listOf(Ref(listOfNotNull(place, tongue, kind).joinToString(" • ").ifEmpty { "Radio" })), source = Source.Radio, quality = q), 0, c[3].ifEmpty { null } ?: place, tongue, kind), c[2], c[4], c[5]) }
+    /** The list in the app, asked the way the register is asked. */
+    internal fun packed(query: String, from: List<Packed> = all): List<Station> { val ask = query.split('&').associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
+        val l = from.filter { x -> (ask["name"]?.let { x.station.track.title.contains(it, true) } ?: true) && (ask["tag"]?.let { x.kinds.contains(it, true) } ?: true) && (ask["language"]?.let { x.language.contains(it, true) } ?: true) && (ask["countrycode"]?.let { x.country.equals(it, true) } ?: true) && (ask["codec"]?.let { x.station.track.quality.orEmpty().contains(it, true) } ?: true) }
+        return (if (ask["order"] == "name") l.sortedBy { it.station.track.title.lowercase() } else l).take(100).map { it.station } }
+
+    /** The way to a station broke: another stream it sends on, one after the other, and then the first again. The same name in another country is another station. */
+    suspend fun another(t: Track): String { val l = streams.getOrPut(t.id) { val own = t.artist.substringBefore(" • ")
+            val same = { x: Track -> x.title.trim().equals(t.title.trim(), true) && x.artist.substringBefore(" • ") == own }
+            val live = try { withTimeoutOrNull(5_000L) { ask("name=${Net.enc(t.title)}&nameExact=true&order=clickcount&reverse=true&limit=20") }.orEmpty() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            (listOf(t.id) + (live.map { it.track } + all.map { it.station.track }).filter(same).map { it.id }).distinct() }
+        val n = (turns[t.id] ?: 0) + 1; turns[t.id] = n; return l[n % l.size] }
+    private val streams = java.util.concurrent.ConcurrentHashMap<String, List<String>>(); private val turns = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    private val fm = Regex("""(?<![\d.,])(8[7-9]|9\d|10[0-8])[.,](\d{1,2})(?![\d.,]*\d)"""); private val whole = Regex("""(?i)(?<![\d.,])(8[89]|9\d|10[0-7])\s?(?:fm|mhz)\b|\bfm\s?(8[89]|9\d|10[0-7])(?![\d.,]*\d)"""); private val am = Regex("""(?i)(?<![\d.,])(\d{3,4})\s?(?:am|khz)\b|\bam\s?(\d{3,4})(?![\d.,]*\d)""")
+    /** Where a station is found on an old radio, if its own name says so: "Radio Sol 103.7" is 103.7 on FM. The register doesn't know, and nothing is guessed. */
+    fun frequency(name: String): Pair<String, String>? { fm.find(name)?.let { m -> val v = "${m.groupValues[1]}.${m.groupValues[2]}"; if (v.toDouble() in 87.5..108.0) return v to "FM" }
+        whole.find(name)?.let { m -> return m.groupValues.drop(1).first { it.isNotEmpty() } + ".0" to "FM" }
+        am.find(name)?.let { m -> val v = m.groupValues.drop(1).first { it.isNotEmpty() }; if (v.toInt() in 530..1710) return v to "AM" }; return null }
+
+    /** Known servers of the register, the last that answered in front. When all are silent, the register is asked for its present ones. */
+    @Volatile private var hosts = listOf("https://de1.api.radio-browser.info", "https://de2.api.radio-browser.info", "https://fi1.api.radio-browser.info", "https://at1.api.radio-browser.info", "https://nl1.api.radio-browser.info")
+    private suspend fun ask(q: String): List<Station> = try { ask(q, hosts) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+        val more = Net.json("https://all.api.radio-browser.info/json/servers", tries = 1, seconds = 4).list.mapNotNull { it["name"].str }.filter { it.endsWith(".radio-browser.info") }.map { "https://$it" }.distinct() - hosts.toSet()
+        if (more.isEmpty()) throw e; ask(q, more) }
+    /** One that says nothing isn't waited for long: the next is asked beside it. */
+    private suspend fun ask(q: String, from: List<String>): List<Station> = race(1_500L, from.map { h -> suspend {
+        Net.json("$h/json/stations/search?hidebroken=true&$q", tries = 1, seconds = 7).list.mapNotNull(::station).distinctBy { it.track.id }.also { if (hosts.firstOrNull() != h) hosts = listOf(h) + (hosts - h) } } }) ?: emptyList()
+    private fun country(code: String) = java.util.Locale("", code).getDisplayCountry(java.util.Locale.ENGLISH).takeIf { it.isNotEmpty() && !it.equals(code, true) }
+    /** The question without a word, a kind or a language: what people in this country listen to. */
+    internal fun popularIn(country: String) = filterQuery("", "", "", country, false, 0, true)
+    internal fun station(s: kotlinx.serialization.json.JsonElement): Station? {
+        fun word(k: String) = s[k].str?.trim()?.takeIf { it.isNotEmpty() }
         val url = s["url_resolved"].str?.takeIf { it.startsWith("http") } ?: return null
-        val codec = s["codec"].str?.takeIf { it.isNotBlank() && it != "UNKNOWN" }; val rate = s["bitrate"].long ?: 0
+        val codec = word("codec")?.takeIf { it != "UNKNOWN" }; val rate = s["bitrate"].long ?: 0
         val q = when { codec == null -> null; codec.equals("FLAC", true) -> "FLAC lossless"; rate > 0 -> "$codec $rate kbps"; else -> codec }
-        val place = listOfNotNull(s["country"].str?.takeIf { it.isNotBlank() }, s["language"].str?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }, s["tags"].str?.split(',')?.firstOrNull { it.isNotBlank() }?.replaceFirstChar { it.uppercase() })
-        return Track(url, s["name"].str?.trim()?.ifEmpty { null } ?: return null, listOf(Ref(place.joinToString(" • ").ifEmpty { "Radio" })), art = s["favicon"].str?.takeIf { it.startsWith("https") }, source = Source.Radio, quality = q)
+        // The code gives "United Kingdom" where the register writes out the whole kingdom.
+        val country = word("countrycode")?.let(::country) ?: word("country")
+        fun first(k: String) = word(k)?.split(',')?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.replaceFirstChar { it.uppercase() }
+        val language = first("language"); val kind = first("tags")
+        val track = Track(url, word("name") ?: return null, listOf(Ref(listOfNotNull(country, language, kind).joinToString(" • ").ifEmpty { "Radio" })), art = s["favicon"].str?.takeIf { it.startsWith("https") }, source = Source.Radio, quality = q)
+        return Station(track, s["clickcount"].long ?: 0, word("state") ?: country, language, kind)
     }
-    suspend fun lossless() = ask("codec=FLAC&order=votes&reverse=true&limit=60")
-    suspend fun near(country: String) = ask("countrycode=$country&order=clickcount&reverse=true&limit=60")
-    suspend fun top() = ask("order=clickcount&reverse=true&limit=60")
-    suspend fun genre(tag: String) = ask("tag=${Net.enc(tag)}&order=votes&reverse=true&limit=60")
-    suspend fun search(text: String) = ask("name=${Net.enc(text)}&order=votes&reverse=true&limit=60")
+    suspend fun lossless() = ask("codec=FLAC&order=votes&reverse=true&limit=60").map { it.track }
+    suspend fun near(country: String) = stations(popularIn(country)).list.map { it.track }
+    suspend fun top() = ask("order=clickcount&reverse=true&limit=60").map { it.track }
+    suspend fun genre(tag: String) = ask("tag=${Net.enc(tag)}&order=votes&reverse=true&limit=60").map { it.track }
+    suspend fun search(text: String) = stations(filterQuery(text, "", "", "", false, 2, true)).list.map { it.track }
     val genres = listOf("jazz", "classical", "bollywood", "lofi", "rock", "electronic", "ambient", "hip hop", "80s", "news")
 }
 

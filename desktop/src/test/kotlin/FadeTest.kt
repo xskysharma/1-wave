@@ -46,14 +46,14 @@ class FadeTest {
         if (base == null && System.getenv("SHOT")?.split(',')?.none { name.startsWith(it) } == true) return
         YtMusic.region = "IN"; YtMusic.language = "en"; val songs = (0..19).map(::song); val dir = kotlin.io.path.createTempDirectory().toFile(); val a = Bbm(Shots.Fake(form, dir)); val loved = (0..5).map { card(it, Kind.Artist) }
         val feed = Feed(listOf(Shelf("New albums", (0..5).map { Tile(card(it, Kind.Album)) }), Shelf("Quick picks", (4..12).map { Song(song(it)) }), Shelf("Similar artists", loved.map { Tile(it) })))
-        for (k in listOf("home:IN:en:null", "charts:IN:en", "explore:IN:en")) hold(k, feed); hold("moods:IN:en", Feed(emptyList(), moods = listOf("Moods" to (1..8).map { Mood("Mood $it", 0xFF3366FF, "b$it", null) }))); hold("favourites:IN:en:" + loved.joinToString { it.id + ":" + it.title }, songs)
+        for (k in listOf("home:IN:en:null", "charts:IN:en", "explore:IN:en")) hold(k, feed); hold("moods:IN:en", Feed(emptyList(), moods = listOf("Moods" to (1..8).map { Mood("Mood $it", 0xFF3366FF, "b$it", null) }))); for (c in listOf("IN", a.platform.country)) hold("radio:" + Radio.popularIn(c), Radio.Found(RadioTest().stations())); hold("favourites:IN:en:" + loved.joinToString { it.id + ":" + it.title }, songs)
         hold("artist:UCx", Artist(Card(Kind.Artist, "UCx", "The singer", "Artist", covers.firstOrNull()), "2 million", "About the singer", songs.take(5), null, listOf(Shelf("Albums", (0..5).map { Tile(card(it, Kind.Album)) }))))
         a.library.settings { it.copy(welcomed = true, updates = false, look = look, accent = accent, favouriteArtists = loved, songPanel = form == Form.Desk) }; songs.take(9).forEach { a.library.like(it) }; songs.forEach { a.library.played(it); a.library.listened(it, 180) }
         a.library.create("Road trip", songs.take(9)); a.library.create("Late nights", songs.drop(9), imported = true); a.library.editQueued { songs }
         val mute = (a.platform as Shots.Fake).mute; mute.at = 22_000; a.player.play(songs, 2, "Road trip"); delay(60); mute.load(Playable(songs[2], Stream("x", "Opus", 160)), 22_000, true); go(a)
         val sc = ImageComposeScene(w, h, Density(1f), coroutineContext = Dispatchers.Main) { BbmApp(a, form, still = true, start = menu) }
         try { var t = 0L; repeat(if (base != null) 150 else 40) { t += 40_000_000; sc.render(t).close(); delay(if (base != null) 15 else 3) }; val img: Image = sc.render(t); val b = Bitmap.makeFromImage(img); val bad = ArrayList<String>(); val met = HashSet<String>(); val over = "-over-" in name; val sheet = "-sheet-" in name; val side = a.nav.open && !over
-            val under = (if (over || sheet || side || a.nav.spot) beneath["$form"].orEmpty() else emptySet()) + (if (over) beneath["$form player"].orEmpty() else emptySet()) + (if (side) beneath["$form ${a.nav.side}"].orEmpty() else emptySet())
+            val under = (if (over || sheet || side || a.nav.spot) beneath["$form"].orEmpty() else emptySet()) + (if (over) beneath["$form player"].orEmpty() else emptySet()) + (if (side) beneath["$form ${a.nav.side}"].orEmpty() else emptySet()) + (if (side && a.player.queue.value.current?.live == true) radio.flatMap { beneath["$form ${it.first}"].orEmpty() } else emptyList())
             for (o in sc.semanticsOwners) for (n in all(o.unmergedRootSemanticsNode)) { val r = n.boundsInWindow; if (r.width < 4 || r.height < 6 || r.height < n.size.height * 0.8f || r.width < n.size.width * 0.8f) continue
                 val text = n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }?.takeIf { it.isNotBlank() }; val said = n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "); val sign = text == null && said != null && n.config.getOrNull(SemanticsActions.OnClick) != null && r.width < 90 && r.height < 90
                 if (text == null && !sign || text != null && text.none { it.isLetterOrDigit() } || n.config.getOrNull(SemanticsProperties.Disabled) != null) continue
@@ -69,6 +69,7 @@ class FadeTest {
     private fun sheets(form: Form): List<Pair<String, Menu>> { val s = song(2); val some = listOf("One", "Two", "Three"); return listOf("controls" to Menu.Controls, "song" to Menu.ForSong(s, playing = true), "card" to Menu.ForCard(card(1, Kind.Album)), "add" to Menu.Add(listOf(s)), "sleep" to Menu.Sleep, "studio" to Menu.StudioMenu, "loads" to Menu.Loads, "where" to Menu.Where, "name" to Menu.Name(null),
         "ask" to Menu.Ask("Delete this?", "It is gone for good.", "Delete") {}, "phones" to Menu.Headphones, "server" to Menu.ServerMenu, "pick" to Menu.Pick("Choose", some, 1) {}, "loop" to LoopSheet(s), "diary" to DiarySheet, "proxy" to ProxySheet) + if (form == Form.Tv) emptyList() else listOf("lyriccard" to CardSheet(s, words, 3)) }
     private val sides: List<Pair<String, (Bbm) -> Unit>> = listOf("player" to { it.nav.open = true }, "lyrics" to { it.nav.open = true; it.nav.side = "lyrics" }, "queue" to { it.nav.open = true; it.nav.side = "queue" })
+    private val radio: List<Pair<String, (Bbm) -> Unit>> = listOf("receiver" to 2, "name" to 6, "stations" to 2).map { (n, i) -> n to { a: Bbm -> val l = RadioTest().stations().map { it.track }; listOf(12, 1, 2).forEach { a.library.station(l[it]) }; a.player.play(l, i, "Popular in India"); a.nav.open = true; if (n == "stations") a.nav.side = "queue" } }
     private val looks = Look.entries.filter { it != Look.System && System.getenv("LOOK")?.split(',')?.contains(it.name) != false }
     /** ACCENT=all asks for every accent instead of none and one. */
     private val accents = if (System.getenv("ACCENT") == "all") Accents.map { it.name to it.key } else listOf(null to null, "royal" to Accents.first { it.name == "Royal" }.key)
@@ -77,8 +78,9 @@ class FadeTest {
         look(form, w, h, "base", Look.Dark, null, null, wrong, "$form") {}; look(form, w, h, "base-over-", Look.Dark, null, null, wrong, "$form player") { it.nav.open = true }
         // In a window the words and the queue also stand beside the page, which the open player covers.
         if (form != Form.Phone) for (x in listOf("lyrics", "queue")) look(form, w, h, "base", Look.Dark, null, null, wrong, "$form $x") { it.nav.side = x }
+        for ((k, go) in radio) look(form, w, h, "base", Look.Dark, null, null, wrong, "$form $k") { go(it); it.nav.open = false }
         for (l in looks) for ((an, accent) in accents) { val m = "${l.name}${if (an == null) "" else "-$an"}"; if (an == "royal" && l !in listOf(Look.Cream, Look.Dark)) continue
-            for ((k, go) in sides) look(form, w, h, "$n-$k-$m", l, accent, null, wrong, go = go)
+            for ((k, go) in sides + radio) look(form, w, h, "$n-$k-$m", l, accent, null, wrong, go = go)
             for ((k, s) in sheets(form).let { if (everything) it else it.take(7) }) look(form, w, h, "$n-over-$k-$m", l, accent, s, wrong) { it.nav.open = true }
             // Studio has four parts; the menus above show the first.
             for (part in if (everything) 1..3 else listOf(1)) look(form, w, h, "$n-over-studio$part-$m", l, accent, Menu.StudioMenu, wrong) { it.nav.open = true; it.nav.studio = part }
