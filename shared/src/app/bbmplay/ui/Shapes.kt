@@ -21,8 +21,8 @@ fun corner(asked: Dp): Dp = when { asked < 7.dp || asked > 36.dp || !asked.isSpe
  */
 fun RoundedCornerShape(size: Dp): RoundedCornerShape = RoundedCornerShape(CornerSize(corner(size)))
 
-/** A card: one flat colour and a hairline. No shadow, no sheen; it stands out by its colour alone, the same in every theme. */
-@Composable internal fun Modifier.raisedCard(shape: Shape): Modifier { val p = paint; return clip(shape).background(p.card).border(1.dp, p.line, shape) }
+/** A card: one flat colour and a hairline. No shadow, no sheen; its colour and its line are measured against the page, so that it stands out in every theme. */
+@Composable internal fun Modifier.raisedCard(shape: Shape): Modifier = softCard(shape)
 
 /** Depth, only where it says "press here": the button that starts the music. One soft shadow and light on its upper half; none on a slow device or on true black. */
 @Composable internal fun Modifier.lifted(shape: Shape = CircleShape): Modifier = if (LocalApp.current.light || paint.pure) this else shadow(6.dp, shape, clip = false).drawWithCache {

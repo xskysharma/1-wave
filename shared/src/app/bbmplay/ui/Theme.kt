@@ -53,7 +53,20 @@ val Violet = Tones(Color(0xFF1A0E2B), Color(0xFFB145FB), Color(0xFF5A4BE8), Colo
 data class Paint(
     val dark: Boolean, val ground: Color, val panel: Color, val high: Color, val text: Color, val soft: Color, val faint: Color, val line: Color, val accent: Color, val onAccent: Color, val glow: Color, val second: Color, /** True black: nothing behind the page is lit. */ val pure: Boolean = false, /** The names of singers. */ val name: Color = text,
     /** The accent at full strength, for buttons and what is chosen; [onFill] lies on it. */ val fill: Color = accent, val onFill: Color = onAccent, /** The one colour of cards. */ val card: Color = panel,
-) { val warm get() = Brush.linearGradient(listOf(glow, second)) }
+) { val warm get() = Brush.linearGradient(listOf(glow, second))
+    /** The line round a card or a button. However faint [line] is, this one is seen against the page and against the card, in every set of colours made from this one. */
+    val edge: Color = edgeOf(line, card, ground, dark)
+    /** The round field behind a sign, plain or in the accent: always a step away from the card it lies on. */
+    val disc: Color = tint(text, card, if (dark) 0.10f else 0.06f); val lit: Color = tint(fill, card, if (dark) 0.24f else 0.13f) }
+/** How far a surface has to stand from what it lies on: a card from the page, a sign's field from its card, and the line round them from both. The eye loses anything closer than this on a phone at low brightness. */
+object Apart { const val CARD = 1.22f; const val DISC = 1.28f; const val EDGE_NIGHT = 2.2f; const val EDGE_DAY = 1.38f }
+/** The grey of cards on true black, as Alex chose it. */
+private val Night = Color(0xFF1B1C1F)
+/** Lifts a surface of a dark page until it stands off what lies beneath. Mixing goes by what the eye sees: a twelfth of white on true black is still black, so a fixed share does not do. */
+fun apart(c: Color, from: Color, ratio: Float): Color { var x = c; repeat(50) { if (x.luminance() > from.luminance() && contrast(x, from) >= ratio) return x; x = lerp(x, Color.White, 0.015f) }; return x }
+private fun tint(c: Color, on: Color, least: Float): Color { val base = on.copy(alpha = 1f); var a = least; while (a < 0.6f) { val x = c.copy(alpha = a).compositeOver(base); if (contrast(x, base) >= Apart.DISC) return x; a += 0.02f }; return c.copy(alpha = a).compositeOver(base) }
+private fun edgeOf(line: Color, card: Color, ground: Color, dark: Boolean): Color { val base = card.copy(alpha = 1f); val least = if (dark) Apart.EDGE_NIGHT else Apart.EDGE_DAY; var a = line.alpha
+    while (a < 0.6f) { val x = line.copy(alpha = a).compositeOver(base); if (contrast(x, ground) >= least && contrast(x, base) >= Apart.CARD) break; a += 0.01f }; return line.copy(alpha = a) }
 /** The colours the page wears now, for what lies outside of it: the title bar of the window. */
 object Chrome { var paint by mutableStateOf<Paint?>(null); var wash by mutableStateOf<Wash?>(null) }
 /** While the player fills the window, the title bar is as dark as the player. */
@@ -119,11 +132,12 @@ fun paintOf(dark: Boolean, black: Boolean, tv: Boolean, light: Color, other: Col
     // On a light page a nearly black colour would be a stain and not a light.
     val glow = if (dark) light else lift(light); val second = if (dark) other else lift(other)
     val ground = if (!dark) lerp(paper.ground, glow, 0.05f) else if (black) Color.Black else if (tv) lerp(Color(0xFF07080A), deep, 0.12f) else lerp(Color(0xFF0D0E11), deep, 0.20f)
-    val text = if (dark) Color(0xFFF5F5F7) else paper.ink; val high = if (dark) lerp(lerp(ground, Color.White, if (black) 0.20f else if (tv) 0.14f else 0.115f), glow, 0.02f) else lerp(paper.card, glow, 0.03f)
+    val text = if (dark) Color(0xFFF5F5F7) else paper.ink; val card = if (dark) apart(if (black) Night else lerp(ground, Color.White, 0.075f), ground, Apart.CARD) else paper.card
+    val high = if (dark) apart(lerp(lerp(ground, Color.White, if (black) 0.20f else if (tv) 0.14f else 0.115f), glow, 0.02f), card, 1.16f) else lerp(paper.card, glow, 0.03f)
     val hard = hardest(grounds(dark, black, ground, high, text, glow, second), dark); val accent = readable(if (dark) acc else glow, hard)
-    return Paint(dark, ground, if (dark) lerp(lerp(ground, Color.White, if (black) 0.165f else 0.065f), glow, 0.012f) else paper.card, high, text, readable(if (black) Color(0xFFCDD0D6) else if (dark) Color(0xFFB4B7BE) else paper.soft, hard), readable(if (black) Color(0xFFA9ADB5) else if (dark) Color(0xFF8D9199) else paper.faint, hard, 3.4f),
+    return Paint(dark, ground, if (black) card else if (dark) apart(lerp(lerp(ground, Color.White, 0.065f), glow, 0.012f), ground, Apart.CARD) else paper.card, high, text, readable(if (black) Color(0xFFCDD0D6) else if (dark) Color(0xFFB4B7BE) else paper.soft, hard), readable(if (black) Color(0xFFA9ADB5) else if (dark) Color(0xFF8D9199) else paper.faint, hard, 3.4f),
         if (dark) Color.White.copy(if (black) 0.17f else 0.10f) else paper.ink.copy(0.10f), accent, if (accent.luminance() > 0.36f) Color(0xFF14110F) else Color.White, glow, second, black, readable(lerp(text, accent, if (dark) 0.30f else 0.45f), hard, 5f),
-        card = if (dark) lerp(ground, Color.White, if (black) 0.085f else 0.075f) else paper.card) }
+        card = card) }
 /** Every ground that words can lie on: the page, its lights at their brightest, panes, and the row that is pointed at. */
 fun grounds(dark: Boolean, black: Boolean, ground: Color, high: Color, text: Color, glow: Color, second: Color): List<Color> { val a = if (black) 0f else if (dark) 0.34f else 0.42f; val l = listOf(ground, high, lerp(ground, glow, a), lerp(ground, second, a * 0.62f)); return l + l.map { lerp(it, text, 0.085f) } }
 private fun hardest(l: List<Color>, dark: Boolean) = if (dark) l.maxBy { it.luminance() } else l.minBy { it.luminance() }

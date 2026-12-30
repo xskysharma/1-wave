@@ -125,7 +125,7 @@ fun Modifier.glass(shape: Shape, strong: Boolean = false, lift: Dp = 0.dp, navig
     val base = (if (lift > 0.dp && !p.pure) Modifier.shadow(lift, shape, clip = false) else Modifier).then(if (p.dark) Modifier else Modifier.drawWithCache { val o = shape.createOutline(size, layoutDirection, this); val w = Stroke(1.dp.toPx()); onDrawBehind { drawOutline(o, Color.Black.copy(0.10f), style = w) } }).clip(shape)
     val m = if (on) base.hazeEffect(h) { blurRadius = (if (navigation) 28.dp else if (strong) 60.dp else 48.dp) * (if (skiko) 0.4f else 1f); noiseFactor = if (navigation) .009f else .025f; inputScale = if (skiko) HazeInputScale.Fixed(0.4f) else HazeInputScale.Auto; backgroundColor = p.ground; this.tints = tints } else if (navigation) base.background(if (clear) tint.copy(if (p.dark) 0.62f else 0.66f) else tint) else base.background(tint)
     // Only the bars keep the bright rim of real glass; a sheet has the same hairline as a card.
-    if (navigation) m.reflectiveRim(shape, p.dark) else m.border(1.dp, if (p.dark) Color.White.copy(.14f) else p.line, shape)
+    if (navigation) m.reflectiveRim(shape, p.dark) else m.border(1.dp, p.edge, shape)
 }
 
 @Composable fun T(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, color: Color = paint.text, lines: Int = 1, weight: FontWeight? = null, align: androidx.compose.ui.text.style.TextAlign? = null) =
@@ -134,16 +134,18 @@ fun Modifier.glass(shape: Shape, strong: Boolean = false, lift: Dp = 0.dp, navig
 
 @Composable
 fun RoundB(i: ImageVector, label: String, size: Dp = 44.dp, icon: Dp = size * 0.52f, color: Color = paint.text, fill: Color = Color.Transparent, modifier: Modifier = Modifier, hold: (() -> Unit)? = null, onClick: () -> Unit) =
-    Box(modifier.size(size).tap(CircleShape, sink = 0.86f, hold = hold, onClick = onClick).semantics { contentDescription = label }.clip(CircleShape).background(fill), contentAlignment = Alignment.Center) { Ic(i, icon, color) }
+    Box(modifier.size(size).tap(CircleShape, sink = 0.86f, hold = hold, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { val soft = softKeys(); val stands = soft && LocalStands.current
+        // In a row of keys at the head of a page they stand side by side, so each leaves a little air around itself.
+        Box(Modifier.size(if (stands && fill.alpha == 0f) size * 0.88f else size).then(if (soft && fill.alpha > 0f || stands) Modifier.raised() else Modifier.clip(CircleShape).background(fill)), contentAlignment = Alignment.Center) { Ic(i, if (stands && fill.alpha == 0f) icon * 0.92f else icon, color) } }
 
 /** A key of the remote and where it leads. */
 @Composable fun Hint(key: String, leads: String, modifier: Modifier = Modifier) { val p = paint; Row(modifier.clip(RoundedCornerShape(8.dp)).background(p.text.copy(0.13f)).padding(start = 4.dp, end = 8.dp, top = 3.dp, bottom = 3.dp).clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) { Box(Modifier.clip(RoundedCornerShape(5.dp)).background(p.text.copy(0.85f)).padding(horizontal = 5.dp, vertical = 1.dp)) { T(key, Type.tag.copy(fontSize = 13.sp, lineHeight = 16.sp, letterSpacing = 0.sp), color = p.ground) }; Spacer(Modifier.width(6.dp)); T(leads, Type.small.copy(fontSize = 14.5.sp, lineHeight = 18.sp), color = p.text) } }
 
 @Composable
 fun Pill(text: String, icon: ImageVector? = null, filled: Boolean = false, big: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val p = paint; val sh = CircleShape
-    Row(modifier.height(if (big) 48.dp else 40.dp).tap(sh, out = filled, onClick = onClick).then(if (filled) (if (big) Modifier.lifted(sh) else Modifier).background(p.fill, sh) else Modifier.raisedCard(sh)).padding(horizontal = if (big) 22.dp else 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        val c = if (filled) p.onFill else p.text
+    val p = paint; val sh = CircleShape; val glow = if (filled && softKeys()) rememberGlow(true) else null
+    Row(modifier.height(if (big) 48.dp else 40.dp).tap(sh, out = filled, onClick = onClick).then(if (glow != null) Modifier.glowing(glow, true) else if (filled) Modifier.background(p.fill, sh) else if (softKeys()) Modifier.raised() else Modifier.raisedCard(sh)).padding(horizontal = if (big) 22.dp else 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        val c = glow?.ink ?: if (filled) p.onFill else p.text
         if (icon != null) { Ic(icon, if (big) 22.dp else 18.dp, c); if (text.isNotEmpty()) Spacer(Modifier.width(8.dp)) }
         if (text.isNotEmpty()) T(text, Type.item.copy(fontSize = if (big) 15.sp else 13.5.sp), color = c)
     }
@@ -155,7 +157,7 @@ fun Chips(items: List<String>, chosen: Int, modifier: Modifier = Modifier, pad: 
     LaunchedEffect(chosen) { if (chosen < 0) return@LaunchedEffect; val l = st.layoutInfo; val v = l.visibleItemsInfo.firstOrNull { it.index == chosen }; val over = v?.let { it.offset + it.size - (l.viewportEndOffset - l.afterContentPadding) }; if (v == null) st.scrollToItem(chosen) else if (v.offset < 0) st.animateScrollBy(v.offset.toFloat()) else if (over!! > 0) st.animateScrollBy(over.toFloat()) }
     LazyRow(modifier.then(if (LocalForm.current == Form.Tv) Modifier.lane().focusRestorer() else Modifier.focusGroup()).grab(st, true), st, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     items(items.size) { i -> val on = i == chosen; val p = paint; val c by animateColorAsState(if (on) p.fill else p.card, label = "chip")
-        Box(Modifier.height(40.dp).tap(CircleShape, role = Role.Tab) { onPick(i) }.semantics { selected = on }.clip(CircleShape).background(c).border(1.dp, if (on) Color.Transparent else p.line, CircleShape).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) { T(items[i], Type.item.copy(fontSize = 13.5.sp), color = if (on) p.onFill else p.text) } }
+        Box(Modifier.height(40.dp).tap(CircleShape, role = Role.Tab) { onPick(i) }.semantics { selected = on }.clip(CircleShape).background(c).border(1.dp, if (on) Color.Transparent else p.edge, CircleShape).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) { T(items[i], Type.item.copy(fontSize = 13.5.sp), color = if (on) p.onFill else p.text) } }
 } }
 @Composable fun side(): Dp = if (LocalForm.current == Form.Tv) 51.dp else if (LocalWide.current) 32.dp else 20.dp
 
@@ -166,7 +168,7 @@ fun Art(url: String?, modifier: Modifier = Modifier, shape: Shape = RoundedCorne
     Box(modifier.clip(shape).background(Brush.linearGradient(listOf(lerp(p.high, p.glow, 0.22f), p.high))).then(if (p.dark && shape != RectangleShape) Modifier.border(1.dp, Color.White.copy(if (p.pure) 0.20f else 0.12f), shape) else Modifier), contentAlignment = Alignment.Center) {
         // The sign for "no picture" only comes when a picture really stays away, so that nothing blinks on the way to a page.
         var there by remember(url) { mutableStateOf(false) }; var late by remember(url) { mutableStateOf(url == null) }; if (!late) LaunchedEffect(url) { kotlinx.coroutines.delay(700); late = true }
-        if (late && !there) BoxWithConstraints(contentAlignment = Alignment.Center) { if (letters.isNullOrEmpty()) Ic(icon, (maxWidth * 0.34f).coerceAtMost(64.dp), p.text.copy(alpha = 0.32f)) else { val s = with(LocalDensity.current) { (maxWidth * 0.36f).coerceAtMost(72.dp).toSp() }; T(letters, TextStyle(fontSize = s, lineHeight = s, fontWeight = FontWeight.Bold), Modifier.clearAndSetSemantics { }, p.text.copy(alpha = 0.62f)) } }
+        if (late && !there) BoxWithConstraints(contentAlignment = Alignment.Center) { if (letters.isNullOrEmpty()) Ic(icon, (maxWidth * 0.34f).coerceAtMost(64.dp), p.text.copy(alpha = 0.48f)) else { val s = with(LocalDensity.current) { (maxWidth * 0.36f).coerceAtMost(72.dp).toSp() }; T(letters, TextStyle(fontSize = s, lineHeight = s, fontWeight = FontWeight.Bold), Modifier.clearAndSetSemantics { }, p.text.copy(alpha = 0.78f)) } }
         // It is fetched as large as it is shown, and once more when the place grows. Without a line it is asked for again, less and less often.
         if (url != null) { val link = remember(app, url, px) { resolveArt(app, url, px) }; var n by remember(url) { mutableIntStateOf(0) }; var lost by remember(url) { mutableIntStateOf(0) }; var bars by remember(url) { mutableStateOf(false) }; val step = remember(url) { intArrayOf(0) }
             if (lost > 0) LaunchedEffect(lost) { kotlinx.coroutines.delay(minOf(3000L shl minOf(lost, 5), 60_000L)); n++ }
@@ -190,23 +192,25 @@ fun SongRow(t: Track, modifier: Modifier = Modifier, number: Int? = null, art: B
     // A row listens only to what concerns it, so that a list stays light while songs change.
     val now by remember(t.id) { app.player.queue.map { it.current?.id == t.id }.distinctUntilChanged() }.collectAsState(app.player.queue.value.current?.id == t.id); val here by remember(t.id) { app.library.data.map { t.id in it.downloads }.distinctUntilChanged() }.collectAsState(t.id in app.library.data.value.downloads)
     val phone = LocalForm.current == Form.Phone
-    val pic = if (phone) 56.dp else 50.dp
+    val pic = if (!phone) 50.dp else if (number != null) 48.dp else 56.dp
+    // On a phone the length stands beside the singer, and leaves the end of the row to the key.
+    val brief = phone && !LocalWide.current && t.seconds > 0 && trailing == null && pad > 8.dp
     val shape = RoundedCornerShape(22.dp)
-    val surface = if (pad > 8.dp) Modifier.padding(vertical = 5.dp).raisedCard(shape) else Modifier
+    val surface = if (pad > 8.dp) Modifier.padding(vertical = 5.dp).softCard(shape, now) else Modifier
     // With a remote, Right goes into the row to its buttons and Left comes back out to the song.
     val inner = trailing != null && LocalForm.current == Form.Tv; val row = remember { FocusRequester() }; val keys = remember { FocusRequester() }; val ways = LocalFocusManager.current; var mine by remember { mutableStateOf(false) }
     val reach = if (inner) Modifier.onKeyEvent { e -> mine && e.key == Key.DirectionRight && e.type == KeyEventType.KeyDown && runCatching { keys.requestFocus() }.getOrDefault(false) }.focusRequester(row).onFocusChanged { mine = it.isFocused } else Modifier
-    Row(modifier.fillMaxWidth().padding(horizontal = (pad - 4.dp).coerceAtLeast(0.dp)).then(surface).then(reach).tap(shape, sink = 0.985f, hold = { menu(Menu.ForSong(t)) }, onClick = onClick).clip(shape).background(if (now) p.text.copy(0.12f) else Color.Transparent).padding(start = 8.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (number != null) Box(Modifier.width(34.dp), contentAlignment = Alignment.Center) { if (now && !art) Dancing(16.dp, p.accent) else T("$number", Type.item, color = p.faint) }
+    Row(modifier.fillMaxWidth().padding(horizontal = (pad - 4.dp).coerceAtLeast(0.dp)).then(surface).then(reach).tap(shape, sink = 0.985f, hold = { menu(Menu.ForSong(t)) }, onClick = onClick).clip(shape).background(if (now && (pad <= 8.dp || LocalForm.current == Form.Tv)) p.text.copy(0.12f) else Color.Transparent).padding(start = 8.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (number != null) Box(Modifier.width(if (art && phone) 28.dp else 34.dp), contentAlignment = Alignment.Center) { if (now && !art) Dancing(16.dp, p.accent) else T("$number", Type.item, color = p.faint) }
         if (art) Box { Art(t.art, Modifier.size(pic), RoundedCornerShape(13.dp), 200, if (t.live) Icons.Rounded.Radio else Icons.Rounded.MusicNote); if (now) Box(Modifier.matchParentSize().clip(RoundedCornerShape(13.dp)).background(Color.Black.copy(0.5f)), contentAlignment = Alignment.Center) { Dancing() } }
         Spacer(Modifier.width(if (art || number == null) 13.dp else 6.dp))
         Column(Modifier.weight(1f)) { T(t.title, if (phone) Type.item.copy(fontSize = 17.5.sp, lineHeight = 23.sp) else Type.item, color = if (now) p.accent else p.text)
             val small = if (phone) Type.small.copy(fontSize = 14.5.sp, lineHeight = 20.sp) else Type.small
-            Row(verticalAlignment = Alignment.CenterVertically) { Marks(t); val on by remember(t.id) { derivedStateOf { app.downloads.jobs.firstOrNull { it.track.id == t.id && it.open } } }; on?.let { Ring(it.progress, 14.dp, p.accent, thick = 2.dp); Spacer(Modifier.width(6.dp)) }; if (here) { Ic(Icons.Rounded.DownloadForOffline, 15.dp, p.accent); Spacer(Modifier.width(5.dp)) }; if (sub == null || sub == t.artist) Names(t, small, after = if (sub == null) t.album?.name.orEmpty() else "") else T(sub, small, color = p.soft) } }
-        if (t.seconds > 0 && trailing == null && (LocalWide.current || phone && number == null && pad > 8.dp)) T(time(t.seconds * 1000L), Type.small, color = p.faint, modifier = Modifier.padding(horizontal = 10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) { Marks(t); val on by remember(t.id) { derivedStateOf { app.downloads.jobs.firstOrNull { it.track.id == t.id && it.open } } }; on?.let { Ring(it.progress, 14.dp, p.accent, thick = 2.dp); Spacer(Modifier.width(6.dp)) }; if (here) { Ic(Icons.Rounded.DownloadForOffline, 15.dp, p.accent); Spacer(Modifier.width(5.dp)) }; Box(Modifier.weight(1f, false)) { if (sub == null || sub == t.artist) Names(t, small, after = if (sub == null) t.album?.name.orEmpty() else "") else T(sub, small, color = p.soft) }; if (brief) T(" • " + time(t.seconds * 1000L), small, color = p.soft) } }
+        if (t.seconds > 0 && trailing == null && LocalWide.current) T(time(t.seconds * 1000L), Type.small, color = p.faint, modifier = Modifier.padding(horizontal = 10.dp))
         if (inner) Row(Modifier.focusRequester(keys).focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Left) row.requestFocus() } }
             .onKeyEvent { e -> if (e.key == Key.DirectionLeft && e.type == KeyEventType.KeyDown) { if (!ways.moveFocus(FocusDirection.Left)) row.requestFocus(); true } else false }.focusGroup(), verticalAlignment = Alignment.CenterVertically) { trailing?.invoke() }
-        else if (trailing != null) trailing() else if (LocalForm.current != Form.Tv) RoundB(Icons.Rounded.MoreHoriz, "More for ${t.title}", 44.dp, 25.dp, p.soft) { menu(Menu.ForSong(t)) }
+        else if (trailing != null) trailing() else if (LocalForm.current != Form.Tv) { if (!t.live && pad > 0.dp) RowPlay(t, now, onClick); RoundB(Icons.Rounded.MoreHoriz, "More for ${t.title}", 44.dp, 25.dp, p.soft) { menu(Menu.ForSong(t)) } }
     }
 }
 fun time(ms: Long): String { val s = ms / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
@@ -255,7 +259,7 @@ fun ShelfView(s: Shelf, tile: Dp = tile(), poster: Boolean = false, more: (() ->
 @Composable
 fun Field(value: String, hint: String, modifier: Modifier = Modifier, icon: ImageVector? = Icons.Rounded.Search, lines: Int = 1, secret: Boolean = false, focus: FocusRequester? = null, action: ImeAction = ImeAction.Search, end: (@Composable () -> Unit)? = null, onDone: () -> Unit = {}, onChange: (String) -> Unit) { val app = LocalApp.current; val p = paint; var on by remember { mutableStateOf(false) }; val tv = LocalForm.current == Form.Tv; val ways = LocalFocusManager.current
     val fieldShape = RoundedCornerShape(if (lines == 1) 28.dp else 18.dp)
-    Row(modifier.heightIn(min = 52.dp).raisedCard(fieldShape).border(1.5.dp, if (on) p.accent else p.line, fieldShape).padding(start = 17.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.heightIn(min = 52.dp).raisedCard(fieldShape).border(1.5.dp, if (on) p.accent else p.edge, fieldShape).padding(start = 17.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) { Ic(icon, 22.dp, p.soft); Spacer(Modifier.width(12.dp)) }
         BasicTextField(value, onChange, Modifier.weight(1f).padding(vertical = 14.dp).then(if (focus != null) Modifier.focusRequester(focus) else Modifier).spotted().onFocusChanged { on = it.isFocused }.semantics { contentDescription = hint }.onPreviewKeyEvent { e -> if ((e.key == Key.Enter || e.key == Key.NumPadEnter) && lines == 1) { if (e.type == KeyEventType.KeyDown) onDone(); true }
             // A remote has no other keys to leave the field with: up and down always lead out of it, left and right while it is empty. The page itself knows where to go when nothing lies there.

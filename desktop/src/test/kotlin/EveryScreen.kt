@@ -20,7 +20,7 @@ class EveryScreen {
     private val stars = listOf("Asha Rao", "The Lanterns", "Kabir Sen", "Mira & June", "Ode", "Tall Pines", "Rukh", "Sol")
     private fun song(i: Int) = Track("https://example.org/$i.opus", names[i % 12] + if (i > 11) " ${i / 12 + 1}" else "", listOf(Ref(stars[i % 4], "UC$i")), Ref("First Light"), art(i), 190 + i * 3, source = Source.Archive)
     private fun card(i: Int, k: Kind) = Card(k, "$k-$i", if (k == Kind.Artist) stars[i % 8] else names[(i + 3) % 12], if (k == Kind.Artist) "" else "Album • ${stars[i % 3]}", art(i + 3))
-    private class Size(val name: String, val form: Form, val w: Int, val h: Int, val den: Float = 1f)
+    private class Size(val name: String, val form: Form, val w: Int, val h: Int, /** SHARP=2 draws for people to look at. */ val den: Float = System.getenv("SHARP")?.toFloat() ?: 1f)
     private val sizes = listOf(Size("phone", Form.Phone, 412, 915), Size("flip", Form.Phone, 360, 374), Size("fold", Form.Phone, 750, 830), Size("passport", Form.Phone, 440, 610), Size("side", Form.Phone, 915, 412), Size("tv", Form.Tv, 960, 540), Size("desk", Form.Desk, 1320, 860), Size("slim", Form.Desk, 760, 700))
     private val pages: List<Pair<String, (Bbm) -> Unit>> = listOf("home" to {}, "explore" to { it.nav.go(Page.Explore) }, "library" to { it.nav.go(Page.Mine) }, "liked" to { it.nav.go(Page.Mine2("liked")) }, "queued" to { it.nav.go(Page.Mine2("queued")) },
         "list" to { it.nav.go(Page.OwnList(it.library.data.value.playlists[0].id)) }, "numbers" to { it.nav.go(Page.Rotation) }, "import" to { it.nav.go(Page.ImportPage()) }, "concerts" to { it.nav.go(Page.ConcertsPage) }, "studio" to { it.nav.go(Page.Studio) }, "settings" to { it.nav.go(Page.SettingsPage) },
