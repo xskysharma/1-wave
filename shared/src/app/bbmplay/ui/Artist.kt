@@ -19,6 +19,7 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import app.bbmplay.*
+import app.bbmplay.audio.After
 import app.bbmplay.data.*
 import app.bbmplay.data.Card
 import kotlinx.coroutines.*
@@ -85,8 +86,8 @@ private fun Modifier.melt(left: Boolean) = graphicsLayer { compositingStrategy =
 /** The parts side by side. The chosen one is lit and always in sight. */
 @Composable private fun Tabs(parts: List<Part>, at: Int, pick: (Int) -> Unit) { val p = paint; val st = rememberLazyListState(); val tv = LocalForm.current == Form.Tv
     LaunchedEffect(at, parts.size) { val l = st.layoutInfo; val x = l.visibleItemsInfo.firstOrNull { it.index == at }; if (x == null) st.animateScrollToItem(at) else st.animateScrollBy(x.offset + x.size / 2f - (l.viewportEndOffset + l.viewportStartOffset) / 2f) }
-    LazyRow((if (tv) Modifier.focusRestorer() else Modifier.focusGroup()).fillMaxWidth().grab(st, true).semantics { selectableGroup() }, st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(4.dp)) { items(parts.size, key = { parts[it].name }) { i -> val on = i == at; val c by animateColorAsState(if (on) p.fill else Color.Transparent, label = "tab")
-        Box(Modifier.height(44.dp).tap(CircleShape, role = Role.Tab) { pick(i) }.semantics { selected = on }.padding(vertical = 3.dp).clip(CircleShape).background(c).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T(parts[i].name, Type.item.copy(fontSize = 15.sp), color = if (on) p.onFill else p.soft) } } } }
+    LazyRow((if (tv) Modifier.focusRestorer() else Modifier.focusGroup()).fillMaxWidth().grab(st, true).semantics { selectableGroup() }, st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(4.dp)) { items(parts.size, key = { parts[it].name }) { i -> val on = i == at; val g = if (on && softKeys()) rememberGlow(true) else null; val c by animateColorAsState(if (on) p.fill else Color.Transparent, label = "tab")
+        Box(Modifier.height(44.dp).tap(CircleShape, role = Role.Tab) { pick(i) }.semantics { selected = on }.padding(vertical = 3.dp).then(if (g != null) Modifier.glowing(g, true) else Modifier.clip(CircleShape).background(c)).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T(parts[i].name, Type.item.copy(fontSize = 15.sp), color = if (on) g?.ink ?: p.onFill else p.soft) } } } }
 
 /** How much there is and in which order, on one line. */
 @Composable private fun Count(text: String, orders: List<String> = emptyList(), order: Int = 0, onOrder: (Int) -> Unit = {}) {
@@ -122,9 +123,9 @@ internal fun allOf(app: Bbm, id: String, name: String, menu: (Menu?) -> Unit, kn
     OnBack(part.name != "Overview" && page.part == "Overview") { tab = "Overview" }
     fun pick(n: String) { tab = n; sc.launch { if (st.firstVisibleItemIndex > 0) st.scrollToItem(1) } }
     val self = Card(Kind.Artist, id, name, "Artist", art)
-    fun play() { val t = a?.top?.ifEmpty { null } ?: mine; if (t.isNotEmpty()) app.player.play(t, 0, name, station = a?.radio) else app.say("Nothing to play here") }
-    fun shuffle() { if (a == null) return app.player.play(mine, 0, name, shuffle = true); app.scope.launch { val t = runCatching { YtMusic.radio(null, a.shuffle ?: a.radio).tracks }.getOrNull()?.ifEmpty { null } ?: a.top; if (t.isNotEmpty()) app.player.play(t, 0, name, station = a.radio) } }
-    fun station() { app.scope.launch { runCatching { YtMusic.radio(null, a?.radio) }.onSuccess { r -> app.player.play(r.tracks, 0, "Station: $name", station = a?.radio) }.onFailure { app.say("That didn't load") } } }
+    fun play() { val t = a?.top?.ifEmpty { null } ?: mine; if (t.isNotEmpty()) app.player.play(t, 0, name, station = a?.radio, after = After.Similar) else app.say("Nothing to play here") }
+    fun shuffle() { if (a == null) return app.player.play(mine, 0, name, shuffle = true); app.scope.launch { val t = runCatching { YtMusic.radio(null, a.shuffle ?: a.radio).tracks }.getOrNull()?.ifEmpty { null } ?: a.top; if (t.isNotEmpty()) app.player.play(t, 0, name, station = a.radio, after = After.Similar) } }
+    fun station() { app.scope.launch { runCatching { YtMusic.radio(null, a?.radio) }.onSuccess { r -> app.player.play(r.tracks, 0, "Station: $name", station = a?.radio, after = After.Station) }.onFailure { app.say("That didn't load") } } }
     fun others(all: Boolean) { val t = a?.top?.ifEmpty { null } ?: mine; menu(Menu.Quick(name, acts = buildList { if (all && a?.radio != null) add(QuickAct(Icons.Rounded.Sensors, "Start a station", "Endless songs like these") { station() }); if (t.isNotEmpty()) { add(QuickAct(Icons.AutoMirrored.Rounded.PlaylistPlay, "Play top songs next") { app.player.playNext(t); app.say("Plays next") }); add(QuickAct(Icons.AutoMirrored.Rounded.QueueMusic, "Add top songs to Queued songs") { app.player.add(t); app.say("Added to Queued songs") }) }
         if (id.startsWith("UC")) add(QuickAct(Icons.Rounded.Download, "Download all songs") { allOf(app, id, name, menu, a) })
         if (id.startsWith("UC") && !tv) add(QuickAct(Icons.Rounded.IosShare, "Share") { app.platform.share(name, "$name\nhttps://music.youtube.com/channel/$id") }) })) }
@@ -181,17 +182,17 @@ internal fun allOf(app: Bbm, id: String, name: String, menu: (Menu?) -> Unit, kn
                     item { Column { Count(count(mine.size, "Songs")); BigPlay(mine, name, Modifier.padding(horizontal = sd)) } }; g.forEach { (t, x) -> item { Heading(t, modifier = Modifier.padding(top = 14.dp)) }; items(x.size) { i -> SongRow(x[i]) { app.player.play(x, i, name) } } } }
                 else -> { when (s) { Load.Busy -> item { Busy() }; is Load.Failed -> { if (mine.isNotEmpty()) { item { Heading("Your songs") }; items(mine.size) { i -> SongRow(mine[i]) { app.player.play(mine, i, name) } } }; item { Sorry(s.why) { l.again() } } }
                     is Load.Done -> { val top = a!!.top; val new = tiles(parts.filter { it.name == "Albums" || it.name == "Singles" }.flatMap { it.shelves }).filter { year(it) > 0 }.maxByOrNull(::year)
-                        val best = @Composable { m: Modifier -> Grouped(m, inset = 14.dp, radius = 24.dp) { top.take(5).forEachIndexed { i, t -> SongRow(t, number = i + 1, pad = 8.dp) { app.player.play(top, i, name) } } } }
+                        val best = @Composable { m: Modifier -> Grouped(m, inset = 14.dp, radius = 24.dp) { top.take(5).forEachIndexed { i, t -> SongRow(t, number = i + 1, pad = 8.dp) { app.player.play(top, i, name, after = After.Similar) } } } }
                         if (wide && top.isNotEmpty() && new != null) item { Row(Modifier.fillMaxWidth().padding(top = 8.dp)) { Column(Modifier.weight(1f)) { Heading("Top songs", more = { pick("Songs") }); best(Modifier.padding(start = sd, end = 20.dp)) }; Column(Modifier.width(300.dp).padding(end = sd)) { Heading("Newest release", pad = 0.dp); Newest(new, true) } } }
                         else { if (new != null) item { Box(Modifier.padding(horizontal = sd).padding(top = 6.dp, bottom = 10.dp)) { Newest(new, false) } }
                             if (top.isNotEmpty()) item { Column { Heading("Top songs", more = { pick("Songs") }); best(Modifier.padding(horizontal = sd)) } } }
                         // The shelves stand in the order of the parts above, and those that belong to none come last.
                         val order = parts.flatMap { g -> g.shelves.map { it to g.name } }; val rest = a.shelves.filter { x -> x.entries.isNotEmpty() && order.none { it.first === x } }.map { it to null }
                         items(order + rest) { (x, to) -> Box(Modifier.padding(top = 22.dp)) { ShelfView(x, if (to == "Similar") (if (wide) 140.dp else 112.dp) else tile(), more = to?.let { g -> { pick(g) } }) } }
-                        if (!a.about.isNullOrBlank()) item { val sh = RoundedCornerShape(24.dp); Column(Modifier.padding(top = 26.dp)) { Heading("About"); Column(Modifier.padding(horizontal = sd, vertical = 6.dp).widthIn(max = 860.dp).fillMaxWidth().tap(sh, sink = 0.99f, label = if (full) "Show less" else "Read more") { full = !full }.clip(sh).background(p.text.copy(if (p.dark) 0.06f else 0.05f)).padding(18.dp)) { T(a.about, Type.body.copy(lineHeight = 22.sp), color = p.soft, lines = if (full) 200 else 4); T(if (full) "Show less" else "Read more", Type.item.copy(fontSize = 14.5.sp), Modifier.padding(top = 10.dp), p.accent) } } } } } }
+                        if (!a.about.isNullOrBlank()) item { val sh = RoundedCornerShape(24.dp); Column(Modifier.padding(top = 26.dp)) { Heading("About"); Column(Modifier.padding(horizontal = sd, vertical = 6.dp).widthIn(max = 860.dp).fillMaxWidth().tap(sh, sink = 0.99f, label = if (full) "Show less" else "Read more") { full = !full }.raisedCard(sh).padding(18.dp)) { T(a.about, Type.body.copy(lineHeight = 22.sp), color = p.soft, lines = if (full) 200 else 4); T(if (full) "Show less" else "Read more", Type.item.copy(fontSize = 14.5.sp), Modifier.padding(top = 10.dp), p.accent) } } } } } }
             }
         } } }
 
-@Composable private fun Newest(c: Card, tall: Boolean) { val app = LocalApp.current; val menu = LocalMenu.current; val p = paint; val sh = RoundedCornerShape(24.dp); val m = Modifier.fillMaxWidth().tap(sh, sink = 0.98f, grow = 1.01f, hold = { menu(Menu.ForCard(c)) }, label = "Newest release: ${c.title}") { app.open(c) }.clip(sh).background(p.text.copy(if (p.dark) 0.06f else 0.05f)).padding(12.dp)
+@Composable private fun Newest(c: Card, tall: Boolean) { val app = LocalApp.current; val menu = LocalMenu.current; val p = paint; val sh = RoundedCornerShape(24.dp); val m = Modifier.fillMaxWidth().tap(sh, sink = 0.98f, grow = 1.01f, hold = { menu(Menu.ForCard(c)) }, label = "Newest release: ${c.title}") { app.open(c) }.raisedCard(sh).padding(12.dp)
     if (tall) Column(m) { Art(c.art, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(16.dp), 800); Spacer(Modifier.height(12.dp)); T(c.title, Type.head.copy(fontSize = 18.sp), lines = 2); T(c.subtitle, Type.small, color = p.soft) }
     else Row(m, verticalAlignment = Alignment.CenterVertically) { Art(c.art, Modifier.size(84.dp), RoundedCornerShape(16.dp), 400); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { T("NEWEST RELEASE", Type.tag, Modifier.padding(bottom = 3.dp), p.accent); T(c.title, Type.head.copy(fontSize = 18.sp), lines = 2); T(c.subtitle, Type.small, color = p.soft) }; Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 24.dp, p.faint) } }

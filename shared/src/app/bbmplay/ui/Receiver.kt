@@ -60,7 +60,8 @@ private fun shortName(t: Track): String = Radio.frequency(t.title)?.first ?: t.t
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { val w = maxWidth; val h = maxHeight
             val top = @Composable { m: Modifier -> Row(m.fillMaxWidth().arriving().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (form == Form.Desk) { RoundB(Icons.Rounded.KeyboardArrowDown, "Close the player", 46.dp, 28.dp, fill = p.high, onClick = close); Spacer(Modifier.width(14.dp)) }
-                Column(Modifier.weight(1f)) { T(if (side && w < 640.dp) "Stations" else "Receiver", Type.head); T(q.from.ifBlank { "Live radio" } + if (list.size > 1) " · ${list.size} stations" else "", Type.small, color = p.soft) } } }
+                Column(Modifier.weight(1f)) { T(if (side && w < 640.dp) "Stations" else "Receiver", Type.head); T(q.from.ifBlank { "Live radio" } + if (list.size > 1) " · ${list.size} stations" else "", Type.small, color = p.soft) }
+                if (app.casts) RoundB(Icons.Rounded.Cast, app.cast.on?.let { "Playing on ${it.name}" } ?: "Play on another device", 46.dp, 23.dp, if (app.cast.on != null || app.cast.joining != null) p.accent else p.text, p.high) { menu(CastSheet) } } }
             val screen = @Composable { m: Modifier, big: Float -> Screen(shown, turning, s, m, big) { app.player.resume() } }
             val scale = @Composable { m: Modifier -> Scale(list, dial, m, tune) }
             val hands = @Composable { small: Boolean -> Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { val kept = saved.any { it.id == t.id }; val by = if (small) 48.dp else 56.dp

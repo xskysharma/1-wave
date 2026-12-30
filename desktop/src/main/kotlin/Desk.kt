@@ -46,6 +46,7 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     override fun wide(on: Boolean) { wider?.invoke(on) }
     override val films = listOf("VP9", "H264")
     @androidx.compose.runtime.Composable override fun Film(show: Cinema.Show, modifier: androidx.compose.ui.Modifier, ready: () -> Unit) = FilmScreen(ffmpeg, show, modifier, ready)
+    override fun decoded(address: String, most: Int) = Decoded({ a, _ -> ProcessBuilder(listOf(ffmpeg) + a).start() }, { null }, address, most)
     override fun open(url: String) { runCatching { if (windows) ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start() else ProcessBuilder("xdg-open", url).start() } }
     override val floats get() = true
     var small by androidx.compose.runtime.mutableStateOf(false)

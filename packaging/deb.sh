@@ -2,7 +2,7 @@
 # Usage: deb.sh <app folder> <out folder>
 set -euo pipefail
 top="$(cd "$(dirname "$0")/.." && pwd)"; version="$(sed -n 's/\r$//;s/^app\.version=//p' "$top/gradle.properties")"; root="$(mktemp -d)"
-mkdir -p "$root/opt" "$root/usr/bin" "$root/DEBIAN"; cp -r "$1" "$root/opt/1-wave"; ln -s /opt/1-wave/bin/1-wave "$root/usr/bin/1-wave"
+mkdir -p "$root/opt" "$root/usr/bin" "$root/DEBIAN"; cp -a "$1" "$root/opt/1-wave"; ln -s /opt/1-wave/bin/1-wave "$root/usr/bin/1-wave"
 install -Dm644 "$top/packaging/1-wave.desktop" "$root/usr/share/applications/1-wave.desktop"
 for n in 16 24 32 48 64 128 256 512; do install -Dm644 "$top/desktop/icons/$n.png" "$root/usr/share/icons/hicolor/${n}x$n/apps/1-wave.png"; done
 install -Dm644 "$top/licences/LICENCES.txt" "$root/usr/share/doc/1-wave/copyright"

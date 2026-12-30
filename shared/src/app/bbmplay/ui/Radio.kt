@@ -157,7 +157,9 @@ private fun LazyListScope.stationRows(l: List<Station>, now: String?, saved: Lis
     val p = paint
     if (first) { Box(contentAlignment = Alignment.Center) { under?.invoke(); if (now) Box(Modifier.matchParentSize().clip(CircleShape).background(Color.Black.copy(.55f)), contentAlignment = Alignment.Center) { Dancing() } }; return }
     val on = now && LocalApp.current.player.state.collectAsState().value.playing
-    Box(Modifier.size(size).clip(CircleShape).background(p.fill), contentAlignment = Alignment.Center) { Ic(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, size * .46f, p.onFill) }
+    val g = if (softKeys()) rememberGlow() else null
+    // In a list only the station that plays glows; the others wait as raised keys.
+    Box(Modifier.size(size).then(if (g == null) Modifier.clip(CircleShape).background(p.fill) else if (now) Modifier.glowing(g) else Modifier.raised()), contentAlignment = Alignment.Center) { Ic(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, size * .46f, if (g == null) p.onFill else if (now) g.ink else p.text) }
 }
 
 private val plates = listOf(0xFF7C3AED, 0xFFE0368C, 0xFF2B6FE0, 0xFF0E8F86, 0xFFE8742A, 0xFFB4664E, 0xFF5B6CFF, 0xFF2E8B57).map { Color(it) }

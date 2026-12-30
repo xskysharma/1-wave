@@ -40,7 +40,7 @@ object Downmix {
 }
 
 /** A music file of any kind, read as one long WAV. The place of every sample is known beforehand, so one can jump to it like in a real WAV file. */
-class Decoded(private val tool: Tool, private val input: () -> File?, private val address: String) {
+class Decoded(private val tool: Tool, private val input: () -> File?, private val address: String, /** The highest rate that whoever listens can take. */ private val most: Int = 192_000) {
     class Facts(val rate: Int, val bits: Int, val ms: Long)
     companion object {
         private const val HEAD = 44
@@ -53,7 +53,7 @@ class Decoded(private val tool: Tool, private val input: () -> File?, private va
     }
     private fun from() = if (address == "fd:") listOf("-i", "fd:") else listOf("-i", address)
     val facts: Facts by lazy {
-        val p = tool(listOf("-hide_banner", "-nostdin") + from(), input()); val f = facts(p.inputStream.bufferedReader().use { it.readText() } + p.errorStream.bufferedReader().use { it.readText() }) ?: throw IOException("No sound in this file")
+        val p = tool(listOf("-hide_banner", "-nostdin") + from(), input()); val f = facts(p.inputStream.bufferedReader().use { it.readText() } + p.errorStream.bufferedReader().use { it.readText() }) ?.let { var hz = it.rate; while (hz > most) hz /= 2; Facts(hz, it.bits, it.ms) } ?: throw IOException("No sound in this file")
         // Some old kinds don't say how long they are. Then it is counted once.
         if (f.ms > 0) f else { val q = tool(listOf("-hide_banner", "-nostdin") + from() + listOf("-map", "0:a:0", "-f", "s16le", "-ac", "1", "-ar", "8000", "-"), input()); drain(q); var n = 0L; val b = ByteArray(65536); q.inputStream.use { while (true) { val k = it.read(b); if (k < 0) break; n += k } }; Facts(f.rate, f.bits, n / 16) }
     }

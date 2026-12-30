@@ -51,6 +51,10 @@ data class Settings(
     val lastPanel: String = "song",
     /** On a phone: the music ends when the app is swiped out of the recent apps. */
     val stopSwept: Boolean = false,
+    /** Similar songs also follow playlists, albums and other lists that were chosen; [autoplay] alone means single songs. */
+    val listsGoOn: Boolean = false,
+    /** The languages suggested songs may be in, as codes; empty means all. */
+    val tongues: List<String> = emptyList(),
 )
 /** A sound of the user's own, under a name. */
 @Serializable data class OwnSound(val name: String, val sound: SoundSettings)
@@ -67,7 +71,9 @@ data class LibraryData(
     val waiting: List<Track> = emptyList(),
     /** Songs that were left soon after they began: stations learn from them. */
     val passed: List<Passed> = emptyList(),
-    val masterRestore: MasterRestore? = null, val queueOnce: Boolean = false,
+    val masterRestore: MasterRestore? = null, val queueOnce: Boolean = false, /** Whether similar songs may follow what is in the queue. */ val queueOpen: Boolean = false,
+    /** The language of songs, and under "a:name" of singers, as the user set it; and of songs whose lyrics told. */
+    val tongues: Map<String, String> = emptyMap(), val sung: Map<String, String> = emptyMap(),
     val queuedSongs: List<Track> = emptyList(),
     /** How the playlists stand in the library. */
     val playlistGrid: Boolean = true, val playlistSort: Int = 0,
@@ -219,7 +225,7 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     fun editQueued(edit: (List<Track>) -> List<Track>) = change { d ->
         d.copy(queuedSongs = edit(d.queuedSongs))
     }
-    fun keepQueue(q: QueueState, ms: Long) { spot = ms; dirty.trySend(Unit); change { d -> val from = (q.index - 40).coerceAtLeast(0); d.copy(queue = q.tracks.drop(from).take(240), queueIndex = (q.index - from).coerceAtLeast(0), queueFrom = q.from, repeat = q.repeat, queueOnce = q.once) } }
+    fun keepQueue(q: QueueState, ms: Long) { spot = ms; dirty.trySend(Unit); change { d -> val from = (q.index - 40).coerceAtLeast(0); d.copy(queue = q.tracks.drop(from).take(KEPT), queueIndex = (q.index - from).coerceAtLeast(0), queueFrom = q.from, repeat = q.repeat, queueOnce = q.once, queueOpen = q.open) } }
 
     fun played(t: Track) = change { d -> d.copy(recent = (listOf(t) + d.recent.filter { it.id != t.id }).take(200)) }
     fun listened(t: Track, seconds: Int) {
@@ -229,6 +235,11 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     fun passed(t: Track) = change { d -> d.copy(passed = (d.passed + Passed(System.currentTimeMillis(), t.id, t.artists.firstOrNull()?.name.orEmpty())).takeLast(800)) }
     fun taste() = Taste(if (data.value.settings.learns) history.value else emptyList(), data.value)
     fun clearHistory() { _history.value = emptyList(); scope.launch(Dispatchers.IO) { synchronized(plays) { plays.delete() } }; change { it.copy(recent = emptyList(), passed = emptyList()) } }
+    fun tongue(t: Track): Clue? = Tongues.of(t, data.value)
+    /** Sets the language of a song or, by [Tongues.singer], of all songs of a singer; null takes it back. */
+    fun setTongue(key: String, x: Tongue?) = change { d -> d.copy(tongues = if (x == null) d.tongues - key else d.tongues + (key to x.code)) }
+    /** The lyrics of a song told its language. */
+    fun sung(id: String, code: String) { if (data.value.sung[id] == code) return; change { d -> var m = d.sung - id + (id to code); if (m.size > 6000) m = m.entries.drop(1000).associate { it.key to it.value }; d.copy(sung = m) } }
     fun loudness(id: String) = levels[id]
     fun measured(id: String, lufs: Double) { levels[id] = lufs; heardLevels = true; dirty.trySend(Unit) }
 
@@ -260,7 +271,7 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
         change { d -> d.copy(
             liked = (d.liked + o.liked.filter { it.id !in d.hidden }).distinctBy { it.id }, queuedSongs = d.queuedSongs.ifEmpty { o.queuedSongs }, masterRestore = o.masterRestore, saved = (d.saved + o.saved).distinctBy { it.id }, stations = (d.stations + o.stations).distinctBy { it.id }, recent = (d.recent + o.recent).distinctBy { it.id }.take(200),
             playlists = d.playlists.map { p -> o.playlists.firstOrNull { it.id == p.id }?.let { q -> p.copy(tracks = (p.tracks + q.tracks).distinctBy { it.id }) } ?: p } + o.playlists.filter { q -> d.playlists.none { it.id == q.id } }.map { if (OwnCovers.file(it.art)?.isFile == true) it else it.copy(art = null) },
-            curves = (d.curves + o.curves).distinctBy { it.name }, sounds = (d.sounds + o.sounds).distinctBy { it.name }, sound = o.sound, settings = o.settings.copy(musicFolders = d.settings.musicFolders, chosenFoldersOnly = d.settings.chosenFoldersOnly, downloadPlace = d.settings.downloadPlace, volume = d.settings.volume, homeSound = d.settings.homeSound, dns = d.settings.dns, translate = d.settings.translate, translateOnly = d.settings.translateOnly, listenHost = d.settings.listenHost), hidden = d.hidden + (o.hidden - d.liked.mapTo(HashSet()) { it.id })) }
+            curves = (d.curves + o.curves).distinctBy { it.name }, sounds = (d.sounds + o.sounds).distinctBy { it.name }, tongues = o.tongues + d.tongues, sung = o.sung + d.sung, sound = o.sound, settings = o.settings.copy(musicFolders = d.settings.musicFolders, chosenFoldersOnly = d.settings.chosenFoldersOnly, downloadPlace = d.settings.downloadPlace, volume = d.settings.volume, homeSound = d.settings.homeSound, dns = d.settings.dns, translate = d.settings.translate, translateOnly = d.settings.translateOnly, listenHost = d.settings.listenHost), hidden = d.hidden + (o.hidden - d.liked.mapTo(HashSet()) { it.id })) }
         // An older backup may bring its copies along.
         change { d -> val (lists, put) = combineCopies(d.playlists) { it.id !in here }; d.copy(playlists = lists, combined = d.combined + put) }
         // Importing a backup never opts this device into a third-party resolver.
@@ -277,6 +288,9 @@ internal fun <T> putBack(was: List<T>, now: List<T>, ids: Set<String>, key: (T) 
     for (x in was) { val k = key(x); if (k in here) { val i = out.indexOfFirst { key(it) == k }; if (i >= 0) at = i + 1 } else if (k in ids) { out.add(at++, x); here += k } }
     return out
 }
+
+/** How much of a queue outlasts the app: long playlists are to go on with their own songs. */
+private const val KEPT = 1500
 
 internal fun songCount(size: Int) = if (size == 1) "1 song" else "$size songs"
 

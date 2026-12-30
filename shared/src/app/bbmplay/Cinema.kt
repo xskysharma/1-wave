@@ -80,11 +80,11 @@ class Cinema(private val app: Bbm) {
     private suspend fun compare(t: Track, v: Track): List<Lap>? = withTimeout(60_000) { coroutineScope {
         val mine = async { print(whole(t) ?: throw java.io.IOException("The song isn't here yet")) }
         val its = async { val s = Streams.voice(app.streams.options(v.id)) ?: throw java.io.IOException("No sound")
-            val e = films.get("voice:${v.id}", s.url, s.headers); e.hold(); try { print(app.engine.whole(Playable(v, Stream(e.whole {}.path, s.codec))) ?: throw java.io.IOException("The video can't be read")) } finally { e.drop() } }
+            val e = films.get("voice:${v.id}", s.url, s.headers); e.hold(); try { print(app.cast.read(Playable(v, Stream(e.whole {}.path, s.codec))) ?: throw java.io.IOException("The video can't be read")) } finally { e.drop() } }
         val a = mine.await(); val b = its.await(); withContext(Dispatchers.Default) { Lips.match(a, b) } } }
     private suspend fun print(d: Decoded): Lips.Print = withContext(Dispatchers.IO) { runInterruptible { Lips.print(Automix.read(d, 0, d.facts.ms.coerceIn(1000, 1_500_000))) } }
     /** All of the song: most have come in long before they are over. One that is not heard yet is fetched here. */
     private suspend fun whole(t: Track): Decoded? { val now = app.player.queue.value.current?.id == t.id
         val s = (if (now) app.player.state.value.stream else null) ?: app.streams.of(t); if (s.hls) return null
-        val e = if (s.local) null else app.songs.get(app.streams.key(t), s.url, s.headers); e?.hold(); try { e?.whole {}; return app.engine.whole(Playable(t, s)) } finally { e?.drop() } }
+        val e = if (s.local) null else app.songs.get(app.streams.key(t), s.url, s.headers); e?.hold(); try { e?.whole {}; return app.cast.read(Playable(t, s)) } finally { e?.drop() } }
 }

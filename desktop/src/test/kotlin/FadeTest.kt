@@ -72,7 +72,7 @@ class FadeTest {
     private val radio: List<Pair<String, (Bbm) -> Unit>> = listOf("receiver" to 2, "name" to 6, "stations" to 2).map { (n, i) -> n to { a: Bbm -> val l = RadioTest().stations().map { it.track }; listOf(12, 1, 2).forEach { a.library.station(l[it]) }; a.player.play(l, i, "Popular in India"); a.nav.open = true; if (n == "stations") a.nav.side = "queue" } }
     private val looks = Look.entries.filter { it != Look.System && System.getenv("LOOK")?.split(',')?.contains(it.name) != false }
     /** ACCENT=all asks for every accent instead of none and one. */
-    private val accents = if (System.getenv("ACCENT") == "all") Accents.map { it.name to it.key } else listOf(null to null, "royal" to Accents.first { it.name == "Royal" }.key)
+    private val accents = if (System.getenv("ACCENT") == "all") Accents.map { it.name to it.key } else listOf(null to null, "mono" to MONO, "royal" to Accents.first { it.name == "Royal" }.key)
 
     private fun check(form: Form, w: Int, h: Int, everything: Boolean) = runBlocking(Dispatchers.Main) { val wrong = ArrayList<String>(); val n = form.name.lowercase()
         look(form, w, h, "base", Look.Dark, null, null, wrong, "$form") {}; look(form, w, h, "base-over-", Look.Dark, null, null, wrong, "$form player") { it.nav.open = true }
