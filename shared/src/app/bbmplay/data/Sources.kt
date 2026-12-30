@@ -92,7 +92,9 @@ object Radio {
     /** 7,707 stations from 188 countries, each heard before it was listed (github.com/eyalev/verified-radio-streams, public domain). The most played come first. */
     @Volatile var packed: () -> java.io.InputStream? = { null }
     internal class Packed(val station: Station, val country: String, val language: String, val kinds: String)
-    private val all: List<Packed> by lazy { runCatching { packed()?.let { java.util.zip.GZIPInputStream(it).bufferedReader().useLines { l -> l.mapNotNull(::unpack).toList() } } }.getOrNull().orEmpty() }
+    /** Read once; a list that could not be read is tried again. */
+    private var unpacked: List<Packed> = emptyList()
+    private val all: List<Packed> @Synchronized get() { if (unpacked.isEmpty()) unpacked = runCatching { packed()?.let { java.util.zip.GZIPInputStream(it).bufferedReader().useLines { l -> l.mapNotNull(::unpack).toList() } } }.getOrNull().orEmpty(); return unpacked }
     internal fun unpack(line: String): Packed? { val c = line.split('\t'); if (c.size < 8) return null
         val place = country(c[2]); val tongue = c[4].replaceFirstChar { it.uppercase() }.ifEmpty { null }; val kind = c[5].substringBefore(',').replaceFirstChar { it.uppercase() }.ifEmpty { null }
         val rate = c[7].toLongOrNull() ?: 0; val q = when { c[6].isEmpty() -> null; c[6] == "FLAC" -> "FLAC lossless"; rate > 0 -> "${c[6]} $rate kbps"; else -> c[6] }
