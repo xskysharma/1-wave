@@ -73,6 +73,10 @@ data class LibraryData(
     val playlistGrid: Boolean = true, val playlistSort: Int = 0,
     /** Copies left by older versions are put together once; [combined] keeps them until the user has seen it. */
     val playlistsTidied: Boolean = false, val combined: List<Combined> = emptyList(),
+    /** How the songs of a list are sorted, by the list's name; lists that stand as they are kept are not in here. */
+    val orders: Map<String, String> = emptyMap(),
+    /** Downloads that were removed a moment ago: their files go once it can't be taken back any more. */
+    val leaving: List<Downloaded> = emptyList(),
 )
 @Serializable data class Downloaded(val track: Track, val file: String, val size: Long, val codec: String, val kbps: Int, val at: Long)
 /** One listening: short names, because there are many. */
@@ -193,11 +197,19 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     /** Removes playlists, and saved ones from elsewhere, completely. */
     fun delete(ids: Set<String>) = change { d -> d.copy(playlists = d.playlists.filter { it.id !in ids }, saved = d.saved.filter { it.id !in ids }, combined = d.combined.filter { it.into !in ids }) }
     fun arrangePlaylists(grid: Boolean = data.value.playlistGrid, sort: Int = data.value.playlistSort) = change { it.copy(playlistGrid = grid, playlistSort = sort) }
+    fun order(list: String, by: String?) = change { d -> d.copy(orders = if (by == null) d.orders - list else (d.orders - list + (list to by)).let { m -> if (m.size > 400) m.entries.drop(m.size - 400).associate { it.key to it.value } else m }) }
+    /** Puts what was taken from the user's lists back where it was in [was]; everything that changed since then stays. */
+    fun undelete(was: LibraryData, ids: Set<String>) = change { d -> d.copy(playlists = putBack(was.playlists, d.playlists, ids) { it.id }, saved = putBack(was.saved, d.saved, ids) { it.id }, combined = d.combined + was.combined.filter { it.into in ids && it !in d.combined }) }
+    fun takeOut(list: String, ids: Set<String>) = playlist(list) { p -> p.copy(tracks = p.tracks.filter { it.id !in ids }) }
+    fun putIn(was: Playlist, ids: Set<String>) = playlist(was.id) { p -> p.copy(tracks = putBack(was.tracks, p.tracks, ids) { it.id }) }
     fun keepCombined() = change { it.copy(combined = emptyList()) }
     fun separateCombined() = change { d -> d.copy(playlists = separate(d.playlists, d.combined), combined = emptyList()) }
     fun downloaded(d: Downloaded) = change { it.copy(downloads = it.downloads + (d.track.id to d)) }
     fun waiting(l: List<Track>) = change { it.copy(waiting = l) }
-    fun forgetDownload(id: String) = change { it.copy(downloads = it.downloads - id) }
+    /** Takes downloads off the list. They wait in [LibraryData.leaving] until [gone] or [takeBack]. */
+    fun leave(ids: Set<String>) = change { d -> d.copy(downloads = d.downloads - ids, leaving = d.leaving + ids.mapNotNull { d.downloads[it] }) }
+    fun takeBack(files: Set<String>) = change { d -> d.copy(downloads = d.downloads + d.leaving.filter { it.file in files && it.track.id !in d.downloads }.associateBy { it.track.id }, leaving = d.leaving.filter { it.file !in files || it.track.id in d.downloads }) }
+    fun gone(files: Set<String>) = change { d -> d.copy(leaving = d.leaving.filter { it.file !in files }) }
     fun keepSound(name: String, s: SoundSettings) = change { d -> d.copy(sounds = d.sounds.filter { it.name != name } + OwnSound(name, s)) }
     fun dropSound(name: String) = change { d -> d.copy(sounds = d.sounds.filter { it.name != name }) }
     fun keepCurve(c: EqCurve) = change { d -> d.copy(curves = listOf(c) + d.curves.filter { it.name != c.name }) }
@@ -236,7 +248,7 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
 
     // ---- backup
     @Serializable private data class Backup(val app: String = "1-wave", val made: Long = 0, val library: LibraryData, val plays: List<Play> = emptyList())
-    fun export(): String = json.encodeToString(Backup("1-wave", System.currentTimeMillis(), data.value.copy(downloads = emptyMap(), waiting = emptyList(), queue = emptyList()), history.value))
+    fun export(): String = json.encodeToString(Backup("1-wave", System.currentTimeMillis(), data.value.copy(downloads = emptyMap(), leaving = emptyList(), waiting = emptyList(), queue = emptyList()), history.value))
     /** Adds what the backup has and this device lacks; nothing here is taken away. */
     fun import(text: String): Int {
         val b = json.decodeFromString<Backup>(text); val o = b.library
@@ -254,6 +266,13 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
         if (add.isNotEmpty()) { _history.value = (history.value + add).sortedBy { it.t }; scope.launch(Dispatchers.IO) { synchronized(plays) { plays.writeText(history.value.joinToString("\n", postfix = "\n") { json.encodeToString(it) }) } } }
         return data.value.let { it.liked.size + it.playlists.size + it.saved.size } - before
     }
+}
+
+/** [now] with those of [ids] that are missing, each behind the one it stood behind in [was]. */
+internal fun <T> putBack(was: List<T>, now: List<T>, ids: Set<String>, key: (T) -> String): List<T> {
+    val out = now.toMutableList(); val here = now.mapTo(HashSet(), key); var at = 0
+    for (x in was) { val k = key(x); if (k in here) { val i = out.indexOfFirst { key(it) == k }; if (i >= 0) at = i + 1 } else if (k in ids) { out.add(at++, x); here += k } }
+    return out
 }
 
 internal fun songCount(size: Int) = if (size == 1) "1 song" else "$size songs"

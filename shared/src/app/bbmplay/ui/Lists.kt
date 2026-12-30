@@ -91,7 +91,14 @@ internal fun span(l: List<Track>): String = listOf(songCount(l.size), playTime(l
 
 // ---- playlists
 /** Asks once, then removes the playlist for good. */
-internal fun askDelete(app: Bbm, name: String, id: String, done: () -> Unit = {}) = Menu.Ask("Delete “$name”?", "This removes the playlist for good. The songs themselves stay in Liked songs, Downloads and your other playlists.", "Delete") { app.library.delete(id); app.say("Deleted $name"); done() }
+internal fun askDelete(app: Bbm, name: String, id: String, done: () -> Unit = {}) = Menu.Ask("Delete “$name”?", "The songs themselves stay in Liked songs, Downloads and your other playlists.", "Delete") { dropLists(app, setOf(id), "Deleted $name"); done() }
+internal fun dropLists(app: Bbm, ids: Set<String>, words: String) { val was = app.library.data.value; app.library.delete(ids); app.say(words) { app.library.undelete(was, ids) } }
+/** Takes songs off a playlist of the user's own, with a way back. */
+internal fun dropSongs(app: Bbm, list: String, ids: Set<String>) { val was = app.library.data.value.playlists.firstOrNull { it.id == list } ?: return; app.library.takeOut(list, ids); app.say(if (ids.size == 1) "Removed from ${playlistTitle(was)}" else "Removed ${songCount(ids.size)}") { app.library.putIn(was, ids) } }
+/** Removes downloads. A television has no way back, so it asks first. */
+internal fun dropDownloads(app: Bbm, ids: Set<String>, tv: Boolean, menu: (Menu?) -> Unit) { if (tv) menu(Menu.Ask(if (ids.size == 1) "Remove this download?" else "Remove ${ids.size} downloads?", "The songs can be downloaded again.", "Remove") { app.downloads.delete(ids) }) else app.downloads.delete(ids) }
+/** What an empty page offers. */
+internal const val FIND = "Find songs"
 
 private class Listed(val id: String, val name: String, val sub: String, val own: Playlist?, val card: Card?, val size: Int)
 internal class ListPicks { var active by mutableStateOf(false); val ids = mutableStateListOf<String>(); fun clear() { active = false; ids.clear() }; fun toggle(id: String) { if (!ids.remove(id)) ids += id } }
@@ -121,7 +128,7 @@ private fun listed(d: LibraryData): List<Listed> {
         PicksBar(chosen.size, chosen.size == all.size, listOfNotNull(
             if (songs.isEmpty()) null else Deed(Icons.Rounded.PlayArrow, "Play") { app.player.play(songs, 0, if (chosen.size == 1) chosen[0].name else "Your playlists"); picks.clear() },
             if (songs.isEmpty()) null else Deed(Icons.AutoMirrored.Rounded.QueueMusic, "Queue") { app.player.add(songs); app.say("Added to Queued songs"); picks.clear() },
-            Deed(Icons.Rounded.DeleteOutline, "Delete") { val ids = chosen.mapTo(HashSet()) { it.id }; menu(Menu.Ask(if (chosen.size == 1) "Delete “${chosen[0].name}”?" else "Delete ${chosen.size} playlists?", "This removes them for good. The songs themselves stay in Liked songs and Downloads.", "Delete") { app.library.delete(ids); picks.clear(); app.say("Deleted") }) }),
+            Deed(Icons.Rounded.DeleteOutline, "Delete") { val ids = chosen.mapTo(HashSet()) { it.id }; menu(Menu.Ask(if (chosen.size == 1) "Delete “${chosen[0].name}”?" else "Delete ${chosen.size} playlists?", "The songs themselves stay in Liked songs and Downloads.", "Delete") { dropLists(app, ids, if (ids.size == 1) "Deleted ${chosen[0].name}" else "Deleted ${ids.size} playlists"); picks.clear() }) }),
             { if (chosen.size == all.size) picks.ids.clear() else { picks.ids.clear(); picks.ids += all.map { it.id } } }, picks::clear)
     }
     return {
@@ -201,7 +208,7 @@ internal fun findQueued(songs: List<Track>, q: String): List<Int> { val s = q.tr
     fun put(l: List<Int>, to: Int) { app.player.arrangeQueued(moved(songs.size, l, to)); clear() }
     // Right behind the song that plays, wherever that one ends up.
     fun next(l: List<Int>) { val x = l.filter { it != at }; put(x, songs.indices.count { it !in x && it <= at }) }
-    fun drop(l: List<Int>) { val gone = l.toHashSet(); app.player.arrangeQueued(songs.indices.filter { it !in gone }); clear() }
+    fun drop(l: List<Int>) { val gone = l.toHashSet(); app.player.arrangeQueued(songs.indices.filter { it !in gone }); clear(); app.say(if (gone.size == 1) "Removed from Queued songs" else "Removed ${songCount(gone.size)}") { app.player.unqueued(songs, gone) } }
     fun ask(l: List<Int>) = MoveTo(if (l.size == 1) "Move “${songs[l[0]].title}”" else "Move ${l.size} songs", l.size, songs.size, if (at >= 0 && l != listOf(at)) ({ next(l) }) else null) { put(l, it) }
     fun more(i: Int) = songs[i].let { t -> Menu.Quick(t.title, "Number ${i + 1} of ${songs.size}", t.art, listOfNotNull(
         if (at >= 0 && i != at) QuickAct(Icons.AutoMirrored.Rounded.PlaylistPlay, "Play next") { next(listOf(i)) } else null,
@@ -228,7 +235,7 @@ internal fun findQueued(songs: List<Track>, q: String): List<Int> { val s = q.tr
         try { while (true) { val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break; c.consume(); if (!c.pressed) { val a = held; val b = target(); held = -1; if (a >= 0 && a != b) put1(a, b); break }; y = c.position.y } } finally { held = -1 } } }) {
         Rows(Modifier.fillMaxSize(), st, roomy(picking)) {
             item(key = "head") { Column {
-                PageTop(QUEUED, sub = if (songs.isEmpty()) null else span(songs)) { if (songs.isNotEmpty()) RoundB(Icons.Rounded.DeleteSweep, "Clear queued songs") { menu(Menu.Ask("Clear all ${songCount(songs.size)}?", "What plays now goes on.", "Clear") { clear(); find = ""; app.library.editQueued { emptyList() } }) } }
+                PageTop(QUEUED, sub = if (songs.isEmpty()) null else span(songs)) { if (songs.isNotEmpty()) RoundB(Icons.Rounded.DeleteSweep, "Clear queued songs") { menu(Menu.Ask("Clear all ${songCount(songs.size)}?", "What plays now goes on.", "Clear") { val was = songs; clear(); find = ""; app.library.editQueued { emptyList() }; app.say("Queued songs cleared") { app.library.editQueued { l -> was + l } } }) } }
                 if (songs.isNotEmpty()) { Row(Modifier.fillMaxWidth().padding(start = side(), end = side() - 6.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) { Pill("Play in order", Icons.Rounded.PlayArrow, filled = true, big = true) { app.player.playQueued() }; Spacer(Modifier.weight(1f)); if (at > 6 && find.isBlank()) RoundB(Icons.Rounded.MusicNote, "Go to the song that plays", 46.dp, 21.dp) { app.scope.launch { st.scrollToItem(at + 1, -with(density) { 160.dp.roundToPx() }) } }; RoundB(Icons.Rounded.Checklist, "Select songs", 46.dp, 22.dp) { if (picking) clear() else picking = true } }
                     if (songs.size > 12 && !tv) Field(find, "Find a song or type its number", Modifier.fillMaxWidth().widthIn(max = 760.dp).padding(horizontal = side(), vertical = 6.dp)) { find = it }
                     if (q.from == QUEUED && !live && q.shuffled) T("Shuffle is on. Changes count the next time you play this list.", Type.small, Modifier.padding(horizontal = side(), vertical = 6.dp), p.soft, 2) }
@@ -240,7 +247,7 @@ internal fun findQueued(songs: List<Track>, q: String): List<Int> { val s = q.tr
                     hold = { if (tv) menu(more(i)) else { picking = true; if (i !in chosen) chosen += i } },
                     end = if (tv) null else ({ Row(verticalAlignment = Alignment.CenterVertically) { RoundB(Icons.Rounded.MoreHoriz, "Options for ${t.title}", 44.dp, 23.dp, p.soft) { menu(more(i)) }; if (drags) Box(Modifier.size(44.dp).semantics { contentDescription = "Drag to move" }, contentAlignment = Alignment.Center) { Ic(Icons.Rounded.DragHandle, 22.dp, p.soft) } } })) {
                     if (picking) { if (!chosen.remove(i)) chosen += i } else app.player.playQueued(i) } }
-            if (songs.isEmpty()) item { Sorry((if (LocalForm.current == Form.Desk) "Right-click" else "Hold") + " a song anywhere and choose Add to Queued songs", Icons.AutoMirrored.Rounded.QueueMusic, null) } else if (shown.isEmpty()) item { Sorry("No matching songs", Icons.Rounded.SearchOff, null) }
+            if (songs.isEmpty()) item { Sorry((if (LocalForm.current == Form.Desk) "Right-click" else "Hold") + " a song anywhere and choose Add to Queued songs", Icons.AutoMirrored.Rounded.QueueMusic, FIND) { app.nav.spot = true } } else if (shown.isEmpty()) item { Sorry("No matching songs", Icons.Rounded.SearchOff, null) }
         }
         if (held in songs.indices) QuietRow(songs[held], Modifier.offset { IntOffset(0, (y - grab).roundToInt()) }.padding(horizontal = 6.dp), number = goal + 1, plays = false, end = { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Ic(Icons.Rounded.DragHandle, 22.dp, p.text) } }) { }
         if (picking) PicksBar(chosen.size, chosen.isNotEmpty() && chosen.size == shown.size, listOf(
@@ -253,35 +260,32 @@ internal fun findQueued(songs: List<Track>, q: String): List<Int> { val s = q.tr
 }
 
 // ---- liked songs
-private val likedSorts = listOf("Newest", "Title", "Artist", "Album")
 @Composable internal fun LikedSongs() {
-    val app = LocalApp.current; val d by app.library.data.collectAsState(); val l = d.liked; val p = paint; val menu = LocalMenu.current; val tv = LocalForm.current == Form.Tv; val phone = LocalForm.current == Form.Phone; val name = "Liked songs"
-    var sort by rememberSaveable { mutableIntStateOf(0) }; var find by rememberSaveable { mutableStateOf("") }; var finding by rememberSaveable { mutableStateOf(false) }
+    val app = LocalApp.current; val d by app.library.data.collectAsState(); val l = d.liked; val p = paint; val menu = LocalMenu.current; val tv = LocalForm.current == Form.Tv; val name = "Liked songs"
+    val sort = orderOf(d, "liked", datedOrders); val plays = playsFor(sort); var find by rememberSaveable { mutableStateOf("") }; var finding by rememberSaveable { mutableStateOf(false) }
     val picks = remember { SongPicks() }; OnBack(picks.active) { picks.clear() }; OnBack(!picks.active && finding) { finding = false; find = "" }
     // What was unliked a moment ago, with the list as it was.
     var before by remember { mutableStateOf<List<Track>?>(null) }; var gone by remember { mutableIntStateOf(0) }
-    val shown = remember(l, sort, find) { l.filter { find.isBlank() || it.title.contains(find.trim(), true) || it.artist.contains(find.trim(), true) || it.album?.name.orEmpty().contains(find.trim(), true) }.let { x -> when (sort) { 1 -> x.sortedBy { it.title.lowercase() }; 2 -> x.sortedBy { it.artist.lowercase() }; 3 -> x.sortedBy { it.album?.name.orEmpty().lowercase() }; else -> x } } }
+    val shown = remember(l, sort, find, plays) { l.filter { find.isBlank() || it.title.contains(find.trim(), true) || it.artist.contains(find.trim(), true) || it.album?.name.orEmpty().contains(find.trim(), true) }.let { ordered(it, sort, plays) } }
     fun unlike(ids: Set<String>) { before = l; gone = l.count { it.id in ids }; app.library.unlike(ids); picks.clear(); find = "" }
     fun options() = Menu.Quick(name, songCount(l.size), l.firstOrNull()?.art, listOfNotNull(
         QuickAct(Icons.Rounded.Checklist, "Select songs") { picks.active = true }, QuickAct(Icons.AutoMirrored.Rounded.QueueMusic, "Add all to Queued songs") { app.player.add(shown); app.say("Added to Queued songs") },
         if (l.all { it.id in d.downloads }) null else QuickAct(Icons.Rounded.Download, "Download all") { app.downloads.add(l) }, if (tv) null else QuickAct(Icons.Rounded.IosShare, "Export playlist", stays = true) { menu(exportMenu(app, name, shown)) },
         QuickAct(Icons.Rounded.FavoriteBorder, "Unlike all songs", stays = true) { menu(Menu.Ask("Unlike all ${songCount(l.size)}?", "Liked songs will be empty. Your playlists and downloads stay as they are.", "Unlike all") { unlike(l.mapTo(HashSet()) { it.id }) }) }))
     Box(Modifier.fillMaxSize()) {
-        Rows(Modifier.fillMaxSize().sweep { step -> if (picks.active) false else if (sort + step in likedSorts.indices && l.isNotEmpty()) { sort += step; true } else if (step < 0) app.nav.back() else false }, contentPadding = roomy(picks.active)) {
+        Rows(Modifier.fillMaxSize().sweep { step -> if (picks.active) false else if (step < 0) app.nav.back() else false }, contentPadding = roomy(picks.active)) {
             item(key = "head") { Column {
                 PageTop(name, sub = if (l.isEmpty()) null else span(l)) { if (l.isNotEmpty()) RoundB(Icons.Rounded.MoreHoriz, "Options for liked songs", 44.dp, 24.dp) { menu(options()) } }
                 if (l.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = side(), end = side() - 6.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Pill("Play", Icons.Rounded.PlayArrow, true, true) { if (shown.isNotEmpty()) app.player.play(shown, 0, name) }; Spacer(Modifier.width(8.dp)); RoundB(Icons.Rounded.Shuffle, "Shuffle", 48.dp, 22.dp, fill = p.text.copy(.09f)) { if (shown.isNotEmpty()) app.player.play(shown, 0, name, shuffle = true) }
-                    Spacer(Modifier.weight(1f)); Stands { if (l.size > 8 && !tv) RoundB(Icons.Rounded.Search, "Find in liked songs", 46.dp, 21.dp) { finding = !finding; find = "" }
-                    if (!phone) RoundB(Icons.Rounded.Sort, "Sort: ${likedSorts[sort]}", 46.dp, 21.dp) { menu(Menu.Pick("Sort liked songs", likedSorts, sort) { sort = it }) }; RoundB(Icons.Rounded.Checklist, "Select songs", 46.dp, 22.dp) { if (picks.active) picks.clear() else picks.active = true } } }
-                // A phone changes the order with a sweep too, so the order stays in sight there.
-                if (phone && l.isNotEmpty()) Segments(likedSorts, sort, Modifier.padding(horizontal = side(), vertical = 4.dp).fillMaxWidth(), 36.dp) { sort = it }
+                    Spacer(Modifier.weight(1f)); Stands { if (l.size > 8 && !tv) RoundB(Icons.Rounded.Search, "Find in liked songs", 46.dp, 21.dp) { finding = !finding; find = "" }; RoundB(Icons.Rounded.Checklist, "Select songs", 46.dp, 22.dp) { if (picks.active) picks.clear() else picks.active = true } } }
+                if (l.size > 1) SongSort("liked", datedOrders, sort, Modifier.padding(horizontal = side() - 10.dp))
                 if (finding && l.isNotEmpty()) Field(find, "Find", Modifier.fillMaxWidth().widthIn(max = 760.dp).padding(horizontal = side(), vertical = 6.dp)) { find = it }
                 before?.let { b -> Notice("${songCount(gone)} unliked", null, "Undo", { app.library.relike(b); before = null }, "OK") { before = null } }
             } }
             items(shown.size, { "liked:" + shown[it].id }) { i -> val t = shown[i]
                 QuietRow(t, picked = if (picks.active) t.id in picks.chosen else null, hold = { if (tv) menu(Menu.ForSong(t)) else { picks.active = true; picks.chosen[t.id] = t } }, end = if (tv) null else ({ RoundB(Icons.Rounded.MoreHoriz, "More for ${t.title}", 44.dp, 23.dp, p.soft) { menu(Menu.ForSong(t)) } })) { if (picks.active) picks.toggle(t) else app.player.play(shown, i, name) } }
-            if (l.isEmpty()) item { Sorry("Touch the heart on a song you love", Icons.Rounded.FavoriteBorder, null) } else if (shown.isEmpty()) item { Sorry("No matching songs", Icons.Rounded.SearchOff, null) }
+            if (l.isEmpty()) item { Sorry("Touch the heart on a song you love, and it waits for you here", Icons.Rounded.FavoriteBorder, FIND) { app.nav.spot = true } } else if (shown.isEmpty()) item { Sorry("No matching songs", Icons.Rounded.SearchOff, null) }
         }
         if (picks.active) SongPicksBar(picks, shown, name, null, Deed(Icons.Rounded.FavoriteBorder, "Unlike") { unlike(picks.chosen.keys.toHashSet()) })
     }

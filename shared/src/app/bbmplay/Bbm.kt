@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
+import app.bbmplay.ui.plain as inWords
 import app.bbmplay.audio.*
 import app.bbmplay.data.*
 import kotlinx.coroutines.*
@@ -20,6 +21,8 @@ import java.io.File
 data class Fold(val level: Boolean, val from: Int, val to: Int)
 
 enum class Form { Phone, Desk, Tv }
+/** How long something can be taken back, in milliseconds. */
+internal const val UNDO = 6000L
 
 /** What only the platform itself can do. */
 interface Platform {
@@ -147,8 +150,11 @@ class Bbm(val platform: Platform) {
     var askLock by mutableStateOf(false)
     /** Where a folding phone bends while it stands half open, in pixels of the window; null when it lies flat. */
     var fold by mutableStateOf<Fold?>(null)
-    val toasts = mutableStateListOf<Pair<Long, String>>()
-    fun say(text: String) { val k = System.nanoTime(); if (toasts.lastOrNull()?.second == text) return; toasts += k to text; scope.launch { delay(2600); toasts.removeAll { it.first == k } } }
+    /** Words from the app; [undo] takes back what they tell of. */
+    class Said(val id: Long, val text: String, val undo: (() -> Unit)? = null)
+    val toasts = mutableStateListOf<Said>()
+    fun say(text: String, undo: (() -> Unit)? = null) { if (undo == null && toasts.lastOrNull()?.text == text) return; val s = Said(System.nanoTime(), text, undo); if (undo != null) toasts.clear(); toasts += s; scope.launch { delay(if (undo == null) 2600 else UNDO); toasts.remove(s) } }
+    fun undo(s: Said) { if (toasts.remove(s)) s.undo?.invoke() }
     /** Own music, read once and again on request. */
     /** On a car's screen right now. */
     var car by mutableStateOf(false)
@@ -288,7 +294,7 @@ class Bbm(val platform: Platform) {
 
     init {
         market()
-        scope.launch { delay(3000); downloads.resume() }
+        val left = library.data.value.leaving.mapTo(HashSet()) { it.file }; scope.launch { delay(3000); downloads.sweep(left); downloads.resume() }
         scope.launch { covers.open(); delay(6000); downloads.fetchCovers() }
         // The song that was playing last is looked up before anybody presses play; the first search of a session takes longest.
         scope.launch { delay(1500); val t = player.queue.value.current; if (t?.source == Source.YouTube && !player.state.value.playing) try { streams.of(t) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Play asks again and says why. */ } }
@@ -550,10 +556,10 @@ class Downloads(private val app: Bbm) {
         work.remove(t.id)
         leave(t.id)
         val message = when (status) {
-            401, 403 -> "Access denied ($status). Check access before retrying."
-            404, 410 -> "Link unavailable. Retry to check for a new link."
-            429 -> "Too many requests. Try again later."
-            else -> if (status != null) "Download failed ($status)" else e.message ?: "Download failed"
+            401, 403 -> if (t.source == Source.Server) "Your music server refused it ($status). Check the password in Settings" else "It was refused for now ($status). Try again in a few minutes"
+            404, 410 -> "The song has moved ($status). Try again to look for it anew"
+            429 -> "Too many downloads at once. Try again in a few minutes"
+            else -> inWords(e, "It didn't arrive. Try again")
         }
         set(t.id) { it.copy(at = At.Failed, why = message, speed = 0, got = 0, total = 0) }
         if (jobs.none { it.open }) app.say("Check Downloads for unfinished songs")
@@ -566,7 +572,15 @@ class Downloads(private val app: Bbm) {
             if (!has(t.id)) continue
             if (app.covers.keep(art)) missed = 0 else if (++missed == 3) return
             delay(150) } }
-    fun delete(id: String) { val x = app.library.data.value.downloads[id]; x?.let { app.platform.remove(it.file) }; app.library.forgetDownload(id); x?.let { app.covers.drop(it.track.art, app.library.data.value.downloads.values.map { d -> d.track }) } }
+    /** The songs leave the list at once, and their files a little later: until then it can be taken back. */
+    fun delete(ids: Set<String>) { val l = ids.mapNotNull { app.library.data.value.downloads[it] }; if (l.isEmpty()) return; val files = l.mapTo(HashSet()) { it.file }; app.library.leave(ids)
+        app.say(if (l.size == 1) "Download removed" else "${l.size} downloads removed") { app.library.takeBack(files) }
+        app.scope.launch { delay(UNDO + 1500); sweep(files) } }
+    /** Removes the files of songs that left. What was taken back in the meantime stays. */
+    fun sweep(files: Set<String>) { val d = app.library.data.value; val go = d.leaving.filter { it.file in files }; if (go.isEmpty()) return
+        // A file that a song on the list plays from stays.
+        val used = d.downloads.values.mapTo(HashSet()) { it.file }; app.library.gone(go.mapTo(HashSet()) { it.file })
+        go.forEach { x -> if (x.file !in used) app.platform.remove(x.file); app.covers.drop(x.track.art, app.library.data.value.downloads.values.map { it.track }) } }
 }
 
 /** New versions, from the app's own releases. */
