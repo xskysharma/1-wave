@@ -30,7 +30,7 @@ class FreeMusicTest {
     @Test fun aShowForListeningOnlyIsNotKept() {
         val c = Concerts.read(Card(Kind.Concert, "show", "Band"), item("[\"etree\",\"stream_only\"]", null, private = true)); assertEquals(listOf("MP3"), c.tracks.map { it.quality }); assertFalse(c.rights!!.save)
         val open = Concerts.read(Card(Kind.Concert, "show", "Band"), item("[\"etree\"]", null)); assertTrue(open.rights!!.save); assertTrue(open.tracks.all { it.flac })
-        runBlocking(Dispatchers.Main) { val d = File("build/free-${System.nanoTime()}").apply { mkdirs() }; val a = Bbm(Shots.Fake(Form.Desk, d)); try { a.downloads.add(c.tracks); assertTrue(a.downloads.jobs.isEmpty()); assertTrue(a.toasts.last().second.contains("not downloaded")) } finally { a.scope.cancel(); d.deleteRecursively() } }
+        runBlocking(Dispatchers.Main) { val d = File("build/free-${System.nanoTime()}").apply { mkdirs() }; val a = Bbm(Shots.Fake(Form.Desk, d)); try { a.downloads.add(c.tracks); assertTrue(a.downloads.jobs.isEmpty()); assertTrue(a.toasts.last().text.contains("not downloaded")) } finally { a.scope.cancel(); d.deleteRecursively() } }
     }
     @Test fun commonsNamesMakerAndLicence() {
         fun page(i: Int, title: String, more: String, meta: String) = """{"index":$i,"title":"File:$title","imageinfo":[{"url":"https://upload.wikimedia.org/x/$i.flac","descriptionurl":"https://commons.wikimedia.org/wiki/File:$i.flac",$more,"extmetadata":{$meta}}]}"""
