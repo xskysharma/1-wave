@@ -8,8 +8,8 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.unit.*
+import app.bbmplay.*
 import kotlin.math.*
 
 /** A picture in so few points that nothing printed on it is left, only its colours. */
@@ -21,10 +21,13 @@ private fun melted(b: ImageBitmap, n: Int = 7): ImageBitmap { val m = b.toPixelM
 
 /**
  * Laid over a cover that carries words: from [from] downwards the cover melts into its own colours, darkened, so that what is printed on it never stands behind the words.
- * The melted picture is a handful of points stretched by the graphics chip, no blur: it costs the same on an old television.
+ * The melted picture is a handful of points stretched by the graphics chip, no blur, so that an old television draws it as well.
  */
-@Composable internal fun CoverVeil(art: String?, shape: Shape, from: Float) { val tiny = rememberTones(art)?.tiny; val soft = remember(tiny) { tiny?.let { melted(it) } }
+@Composable internal fun CoverVeil(art: String?, shape: Shape, from: Float) { val app = LocalApp.current; val tiny = rememberTones(art)?.tiny; val soft = remember(tiny) { tiny?.let { melted(it) } }
     Spacer(Modifier.fillMaxSize().clip(shape).drawWithCache { val h = size.height; val side = max(size.width, h).roundToInt(); val at = IntOffset(((size.width - side) / 2).roundToInt(), ((h - side) / 2).roundToInt())
         val mask = Brush.verticalGradient(0f to Color.Transparent, (from - 0.10f) to Color.Transparent, (from + 0.10f) to Color.Black, 1f to Color.Black); val shade = Brush.verticalGradient(0f to Color.Transparent, (from - 0.18f) to Color.Transparent, (from + 0.14f) to Color.Black.copy(if (soft == null) .66f else .56f), 1f to Color.Black.copy(if (soft == null) .92f else .74f))
-        val layer = if (soft == null) null else obtainGraphicsLayer().apply { compositingStrategy = androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen; record { drawImage(soft, dstOffset = at, dstSize = IntSize(side, side), filterQuality = FilterQuality.High); drawRect(mask, blendMode = BlendMode.DstIn) } }
-        onDrawBehind { if (layer != null) drawLayer(layer); drawRect(shade) } }) }
+        if (soft == null) onDrawBehind { drawRect(shade) } else {
+            // All of it goes into one small picture that is drawn out over the cover: nothing in it is finer than its points, and the chip lays one pane over the cover, not three.
+            val w = 48; val n = 96; val scope = this; val pane = ImageBitmap(w, n).also { b -> CanvasDrawScope().draw(scope, scope.layoutDirection, Canvas(b), Size(w.toFloat(), n.toFloat())) {
+                val kx = w / scope.size.width.coerceAtLeast(1f); val ky = n / scope.size.height.coerceAtLeast(1f); drawImage(soft, dstOffset = IntOffset((at.x * kx).roundToInt(), (at.y * ky).roundToInt()), dstSize = IntSize((side * kx).roundToInt(), (side * ky).roundToInt()), filterQuality = FilterQuality.High); drawRect(mask, blendMode = BlendMode.DstIn); drawRect(shade) } }.let(app.platform::settled)
+            val whole = IntSize(size.width.roundToInt(), size.height.roundToInt()); onDrawBehind { drawImage(pane, dstSize = whole, filterQuality = FilterQuality.Low) } } }) }

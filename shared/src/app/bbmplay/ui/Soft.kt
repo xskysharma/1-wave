@@ -64,26 +64,50 @@ internal fun keyInk(c: Color, p: Paint): Color { val k = clay(p); return if (lis
 private fun DrawScope.halo(color: Color, wide: Float, move: Offset, inset: Float = 0f, round: Float = size.minDimension / 2) { val n = if (size.minDimension < 46.dp.toPx() || inset < 0f) 5 else 9; val a = 1f - (1f - color.alpha).pow(1.6f / n)
     for (i in n downTo 1) { val e = wide * i / n; val z = Size(size.width + 2 * e, size.height + 2 * e); drawRoundRect(color.copy(alpha = a * (1f - 0.75f * i / n)), Offset(move.x - e, move.y - e), z, CornerRadius(round + e)) } }
 
+/**
+ * Pictures of keys and cards that are already drawn, shade and all: a hundred rows show the same few, and each costs no more than one small cover. What is drawn once is never touched again.
+ * Only what is small and likely to come again is kept; a long pill or a tall pane is drawn where it stands.
+ */
+private object Moulds { private const val ROOM = 6_000_000; private var used = 0; private val kept = object : LinkedHashMap<Any, ImageBitmap>(32, 0.75f, true) {}
+    @Synchronized fun get(key: Any, w: Int, h: Int, make: () -> ImageBitmap): ImageBitmap { kept[key]?.let { return it }; val b = make(); kept[key] = b; used += w * h * 4
+        val old = kept.entries.iterator(); while (used > ROOM && old.hasNext()) { val e = old.next(); if (e.value === b) break; used -= e.value.width * e.value.height * 4; old.remove() }; return b } }
+private data class Mould(val kind: Int, val w: Int, val h: Int, val density: Float, val a: Any?, val b: Any?, val flat: Boolean)
+private val plain = androidx.compose.ui.graphics.Paint().apply { isAntiAlias = false; filterQuality = FilterQuality.Low }; private val pulled = androidx.compose.ui.graphics.Paint().apply { isAntiAlias = false; filterQuality = FilterQuality.None }
+
+/** Draws what [draw] says, on a field [w] by [h] with [air] around it for its shade, from one picture for all that look the same. With [cap] the picture holds only the two ends of something longer, and one column between them is pulled out to the full length. */
+private fun CacheDrawScope.moulded(app: Bbm, key: (Int, Int) -> Mould, air: Int, cap: Int, draw: DrawScope.() -> Unit): DrawResult { val w = size.width.roundToInt(); val h = size.height.roundToInt(); val short = if (cap > 0) 2 * cap + 1 else w
+    if (w <= 0 || h <= 0 || short > w || short > 400 * density || h > 120 * density || cap == 0 && w > 1.2f * h) return onDrawBehind { draw() }
+    val pw = short + 2 * air; val ph = h + 2 * air; val scope = this
+    val pic = Moulds.get(key(short, h), pw, ph) { ImageBitmap(pw, ph).also { b -> CanvasDrawScope().draw(scope, scope.layoutDirection, Canvas(b), Size(pw.toFloat(), ph.toFloat())) { translate(air.toFloat(), air.toFloat()) { Resized(this, Size(short.toFloat(), h.toFloat())).draw() } } }.let(app.platform::settled) }
+    return onDrawBehind { val c = drawContext.canvas
+        if (short == w) c.drawImage(pic, Offset(-air.toFloat(), -air.toFloat()), plain) else { val side = air + cap; val top = IntSize(side, ph)
+            c.drawImageRect(pic, IntOffset.Zero, top, IntOffset(-air, -air), top, plain); c.drawImageRect(pic, IntOffset(side, 0), IntSize(1, ph), IntOffset(cap, -air), IntSize(w - 2 * cap, ph), pulled); c.drawImageRect(pic, IntOffset(side + 1, 0), top, IntOffset(w - cap, -air), top, plain) } } }
+/** The same place to draw, seen as if it had another size. */
+private class Resized(from: DrawScope, override val size: Size) : DrawScope by from
+
 /** Stands out of the page: light from above left, shade below right. */
-@Composable internal fun Modifier.raised(): Modifier { val p = paint; val flat = LocalApp.current.light; val c = remember(p) { clay(p) }
-    return drawWithCache { val body = Brush.linearGradient(listOf(c.top, c.bottom), Offset(size.width / 2 - size.height / 2, 0f), Offset(size.width / 2 + size.height / 2, size.height)); val d = min(size.minDimension, 60.dp.toPx()); val w = 1.dp.toPx(); val r = CornerRadius(size.minDimension / 2)
-        onDrawBehind { if (!flat) { halo(c.shine, d * 0.10f, Offset(-d * 0.035f, -d * 0.045f)); halo(c.shade, d * 0.24f, Offset(d * 0.05f, d * 0.11f)) }
-            drawRoundRect(body, cornerRadius = r); drawRoundRect(c.rim, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r.x - w / 2), style = Stroke(w)) } } }
+@Composable internal fun Modifier.raised(): Modifier { val p = paint; val app = LocalApp.current; val flat = app.light; val c = remember(p) { clay(p) }
+    return drawWithCache { moulded(app, { w, h -> Mould(0, w, h, density, p, null, flat) }, ceil(min(size.minDimension, 60.dp.toPx()) * 0.35f).toInt() + 1, 0) { val body = Brush.linearGradient(listOf(c.top, c.bottom), Offset(size.width / 2 - size.height / 2, 0f), Offset(size.width / 2 + size.height / 2, size.height)); val d = min(size.minDimension, 60.dp.toPx()); val w = 1.dp.toPx(); val r = CornerRadius(size.minDimension / 2)
+        if (!flat) { halo(c.shine, d * 0.10f, Offset(-d * 0.035f, -d * 0.045f)); halo(c.shade, d * 0.24f, Offset(d * 0.05f, d * 0.11f)) }
+        drawRoundRect(body, cornerRadius = r); drawRoundRect(c.rim, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r.x - w / 2), style = Stroke(w)) } } }
 
 /** The key that glows, in a raised ring of its own. Long ones hold a word, and have no ring. */
-@Composable internal fun Modifier.glowing(g: Glow, bare: Boolean = false): Modifier { val p = paint; val flat = LocalApp.current.light; val c = remember(p) { clay(p) }
-    return drawWithCache { val d = size.minDimension; val ring = if (bare) 0f else d * 0.045f; val w = 1.dp.toPx(); val body = Brush.linearGradient(listOf(g.from, g.to), Offset(size.width * 0.15f, d * 0.05f), Offset(size.width * 0.75f, d * 0.95f)); val shine = Brush.verticalGradient(0f to Color.White.copy(if (bare) 0.10f else 0.22f), 0.6f to Color.Transparent); val rim = Brush.verticalGradient(listOf(Color.White.copy(0.50f), Color.White.copy(0.08f)))
-        fun DrawScope.pane(b: Brush, e: Float, style: DrawStyle = Fill) = drawRoundRect(b, Offset(e, e), Size(size.width - 2 * e, size.height - 2 * e), CornerRadius(d / 2 - e), style = style)
-        onDrawBehind { if (!flat) { halo(g.to.copy(if (p.dark) 0.50f else 0.42f), min(d, 80.dp.toPx()) * 0.22f, Offset(0f, d * 0.05f)); halo(c.shade, d * 0.12f, Offset(d * 0.02f, d * 0.06f)) }
+@Composable internal fun Modifier.glowing(g: Glow, bare: Boolean = false): Modifier { val p = paint; val app = LocalApp.current; val flat = app.light; val c = remember(p) { clay(p) }
+    return drawWithCache { moulded(app, { w, h -> Mould(if (bare) 2 else 1, w, h, density, p, g, flat) }, ceil(min(size.minDimension, 80.dp.toPx()) * 0.22f + size.minDimension * 0.05f).toInt() + 1, 0) { val d = size.minDimension; val ring = if (bare) 0f else d * 0.045f; val w = 1.dp.toPx(); val body = Brush.linearGradient(listOf(g.from, g.to), Offset(size.width * 0.15f, d * 0.05f), Offset(size.width * 0.75f, d * 0.95f)); val shine = Brush.verticalGradient(0f to Color.White.copy(if (bare) 0.10f else 0.22f), 0.6f to Color.Transparent); val rim = Brush.verticalGradient(listOf(Color.White.copy(0.50f), Color.White.copy(0.08f)))
+        fun pane(b: Brush, e: Float, style: DrawStyle = Fill) = drawRoundRect(b, Offset(e, e), Size(size.width - 2 * e, size.height - 2 * e), CornerRadius(d / 2 - e), style = style)
+        if (!flat) { halo(g.to.copy(if (p.dark) 0.50f else 0.42f), min(d, 80.dp.toPx()) * 0.22f, Offset(0f, d * 0.05f)); halo(c.shade, d * 0.12f, Offset(d * 0.02f, d * 0.06f)) }
             if (!bare) { pane(Brush.verticalGradient(listOf(c.top, c.bottom)), 0f); pane(c.rim, w / 2, Stroke(w)) }; pane(body, ring); if (!flat) pane(shine, ring); pane(rim, ring + w / 2, Stroke(w)) } } }
 
 /** A card that stands out of the page: light on its upper edge, shade beneath. [on]: it holds what plays, and takes a breath of the glow. */
-@Composable internal fun Modifier.softCard(shape: Shape, on: Boolean = false): Modifier { val p = paint; if (LocalForm.current == Form.Tv) return clip(shape).background(p.card).border(1.dp, p.edge, shape)
-    val flat = LocalApp.current.light; val g = if (on) rememberGlow() else null; val card = p.card
+@Composable internal fun Modifier.softCard(shape: Shape, on: Boolean = false, /** What it holds is cut to its shape; a row that sees to that itself says no. */ cut: Boolean = true): Modifier { val p = paint; if (LocalForm.current == Form.Tv) return clip(shape).background(p.card).border(1.dp, p.edge, shape)
+    val app = LocalApp.current; val flat = app.light; val g = if (on) rememberGlow() else null; val card = p.card
     val top = (if (p.dark) lerp(card, Color.White, 0.055f) else lerp(card, Color.White, 0.6f)).let { if (g != null) lerp(it, g.to, if (p.dark) 0.20f else 0.13f) else it }; val low = (if (p.dark) card else lerp(card, p.text, 0.025f)).let { if (g != null) lerp(it, g.from, if (p.dark) 0.16f else 0.09f) else it }
     val shade = if (p.dark) Color.Black.copy(0.55f) else p.text.copy(0.16f); val edge = if (g != null) g.to.copy(0.75f) else p.edge
-    return drawWithCache { val o = shape.createOutline(size, layoutDirection, this); val round = (o as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f; val reach = 7.dp.toPx(); val down = 3.dp.toPx()
-        onDrawBehind { if (!flat) halo(shade, reach, Offset(0f, down), -1f, round) } }.clip(shape).background(Brush.verticalGradient(listOf(top, low))).border(1.dp, if (p.dark && g == null) Brush.verticalGradient(listOf(lerp(edge, Color.White, 0.22f), edge)) else SolidColor(edge), shape) }
+    val rim = if (p.dark && g == null) lerp(edge, Color.White, 0.22f) else edge
+    return drawWithCache { val round = (shape.createOutline(size, layoutDirection, this) as? Outline.Rounded)?.roundRect?.let { it.topLeftCornerRadius.x.takeIf { x -> it.isSimple && x > 0f } }; val reach = 7.dp.toPx(); val down = 3.dp.toPx()
+        moulded(app, { w, h -> Mould(3, w, h, density, listOf(top, low, shade, rim, edge), round, flat) }, (reach + down + 1).toInt(), if (round != null) ceil(round + 1).toInt() else 0) { val o = shape.createOutline(size, layoutDirection, this)
+            if (!flat) halo(shade, reach, Offset(0f, down), -1f, round ?: 0f); drawOutline(o, Brush.verticalGradient(listOf(top, low))); val w = 1.dp.toPx(); val line = Brush.verticalGradient(listOf(rim, edge))
+            if (round != null) drawRoundRect(line, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(round - w / 2), style = Stroke(w)) else clipPath(Path().apply { addOutline(o) }) { drawOutline(o, line, style = Stroke(2 * w)) } } }.then(if (cut) Modifier.clip(shape) else Modifier) }
 
 /** The knob of the timeline. */
 internal fun DrawScope.knob(p: Paint, at: Offset, r: Float, flat: Boolean) { val top = if (p.dark) Color(0xFF6A6D78) else Color.White; val bottom = if (p.dark) Color(0xFF2A2C32) else lerp(p.card, p.text, 0.12f)

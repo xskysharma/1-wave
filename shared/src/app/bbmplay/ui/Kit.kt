@@ -198,7 +198,7 @@ fun SongRow(t: Track, modifier: Modifier = Modifier, number: Int? = null, art: B
     // On a phone the length stands beside the singer, and leaves the end of the row to the key.
     val brief = phone && !LocalWide.current && t.seconds > 0 && trailing == null && pad > 8.dp
     val shape = RoundedCornerShape(22.dp)
-    val surface = if (pad > 8.dp) Modifier.padding(vertical = 5.dp).softCard(shape, now) else Modifier
+    val surface = if (pad > 8.dp) Modifier.padding(vertical = 5.dp).softCard(shape, now, cut = false) else Modifier
     // With a remote, Right goes into the row to its buttons and Left comes back out to the song.
     val inner = trailing != null && LocalForm.current == Form.Tv; val row = remember { FocusRequester() }; val keys = remember { FocusRequester() }; val ways = LocalFocusManager.current; var mine by remember { mutableStateOf(false) }
     val reach = if (inner) Modifier.onKeyEvent { e -> mine && e.key == Key.DirectionRight && e.type == KeyEventType.KeyDown && runCatching { keys.requestFocus() }.getOrDefault(false) }.focusRequester(row).onFocusChanged { mine = it.isFocused } else Modifier
