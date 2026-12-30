@@ -180,14 +180,16 @@ private fun WideShell(app: Bbm) {
         val listeningWidth = (maxWidth * .22f).coerceIn(250.dp, 320.dp)
         val settings = app.library.data.collectAsState().value.settings
         val showListening = rail && maxWidth >= 1180.dp && side == null && q.current != null && settings.songPanel
+        // The last column is remembered while it is open. Closed, it leaves a tab at the rim.
+        val open = if (room) side else if (showListening) "song" else null; LaunchedEffect(open, app.nav.open) { if (open != null && !app.nav.open && settings.lastPanel != open) app.library.settings { it.copy(lastPanel = open) } }
         Box(Modifier.fillMaxSize().hazeSource(haze)) { WashGround()
             Row(Modifier.fillMaxSize().padding(start = l, end = r)) {
                 if (rail) DesktopLibrary(app, Modifier.padding(start = m, top = head + m, bottom = lift + m).fillMaxHeight(), settings.slimSidebar)
                 CompositionLocalProvider(LocalLibraryRail provides rail, LocalHead provides head + if (low) 0.dp else 8.dp, LocalFoot provides lift) { Pages(app, Modifier.weight(1f).fillMaxHeight().nestedScroll(fold)) }
-                if (showListening) {
+                AnimatedVisibility(showListening, enter = expandHorizontally(spring(0.9f, 320f)) + fadeIn(), exit = shrinkHorizontally(spring(1f, 420f)) + fadeOut()) {
                     ListeningPane(app, Modifier.padding(top = head + m, bottom = lift + m, end = m).width(listeningWidth).fillMaxHeight())
                 }
-                AnimatedVisibility(room, enter = expandHorizontally(spring(0.9f, 320f)) + fadeIn(), exit = shrinkHorizontally(spring(1f, 420f)) + fadeOut()) { val t = q.current; Box(Modifier.width(380.dp).fillMaxHeight().padding(top = head + m, bottom = lift + m, end = m).clip(RoundedCornerShape(28.dp)).then(if (side == "lyrics") Modifier else Modifier.background(p.panel.part(0.7f)).border(1.dp, p.line, RoundedCornerShape(28.dp)))) { if (t != null) { if (side == "queue") QueueView(Modifier.padding(top = 10.dp)) else { Fluid(rememberTones(t.art)); OnStage {
+                AnimatedVisibility(room, enter = expandHorizontally(spring(0.9f, 320f)) + fadeIn(), exit = shrinkHorizontally(spring(1f, 420f)) + fadeOut()) { val t = q.current; Box(Modifier.width(380.dp).fillMaxHeight().padding(top = head + m, bottom = lift + m, end = m).awayRight { app.nav.side = null }.clip(RoundedCornerShape(28.dp)).then(if (side == "lyrics") Modifier else Modifier.background(p.panel.part(0.7f)).border(1.dp, p.line, RoundedCornerShape(28.dp)))) { if (t != null) { if (side == "queue") QueueView(Modifier.padding(top = 10.dp)) else { Fluid(rememberTones(t.art)); OnStage {
     Column(Modifier.fillMaxSize().border(1.dp, Color.White.copy(.18f), RoundedCornerShape(28.dp))) {
         Row(Modifier.fillMaxWidth().padding(10.dp)
             .background(Color.White.copy(.12f), RoundedCornerShape(21.dp))
@@ -204,6 +206,9 @@ private fun WideShell(app: Bbm) {
     }
 } } } } }
             } }
+        AnimatedVisibility(rail && maxWidth >= 1180.dp && q.current != null && open == null, Modifier.align(Alignment.CenterEnd).padding(bottom = lift), enter = fadeIn() + slideInHorizontally { it }, exit = fadeOut() + slideOutHorizontally { it }) {
+            val what = settings.lastPanel.takeIf { it == "queue" || it == "lyrics" && q.current?.live != true } ?: "song"
+            PanelTab(what) { if (what == "song") { app.nav.side = null; app.library.settings { it.copy(songPanel = true) } } else app.nav.side = what } }
         val whole = maxWidth; AnimatedVisibility(!typing, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it }) {
             Box(Modifier.fillMaxWidth().padding(start = l + m, end = r + m, bottom = foot + m), contentAlignment = Alignment.BottomCenter) { if (rail) {
                 if (q.current != null) Box(Modifier.widthIn(max = 1560.dp).fillMaxWidth().height(tall)) {
@@ -417,9 +422,17 @@ private fun DesktopLibrary(app: Bbm, modifier: Modifier, slim: Boolean) {
     }
 }
 
+/** All that is left of the column at the right once it is closed: a slim tab of glass at the rim. Pointed at, it says what it brings back; a click or a pull to the left does so. */
+@Composable private fun PanelTab(what: String, back: () -> Unit) { val p = paint; val hand = remember { MutableInteractionSource() }; val over by hand.collectIsHoveredAsState(); var held by remember { mutableStateOf(false) }; val shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp); val go by rememberUpdatedState(back); val pull = remember { floatArrayOf(0f) }
+    val (icon, name) = when (what) { "lyrics" -> Icons.Rounded.Lyrics to "Lyrics"; "queue" -> Icons.AutoMirrored.Rounded.QueueMusic to "Up next"; else -> Icons.Rounded.PanelRight to "Now playing" }
+    Row(Modifier.hoverable(hand).onFocusChanged { held = it.isFocused }.draggable(rememberDraggableState { pull[0] += it }, androidx.compose.foundation.gestures.Orientation.Horizontal, onDragStarted = { pull[0] = 0f }, onDragStopped = { if (pull[0] < -12f) go() })
+        .tap(shape, label = "Bring back $name", onClick = back).semantics { contentDescription = "Bring back $name" }.glass(shape, strong = true, lift = 5.dp).height(72.dp).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 18.dp, p.text, Modifier.rotate(180f))
+        AnimatedVisibility(over || held, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) { Row(Modifier.padding(start = 4.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) { Ic(icon, 19.dp, p.text); T(name, Type.item.copy(fontSize = 14.sp), Modifier.padding(start = 9.dp)) } } } }
+
 /** Pushed to the right with a finger, the mouse or two fingers on a trackpad, it goes; let go too early, it comes back. */
 @Composable private fun Modifier.awayRight(gone: () -> Unit): Modifier { val scope = rememberCoroutineScope(); val x = remember { Animatable(0f) }; val end by rememberUpdatedState(gone); val wide = remember { floatArrayOf(1f) }; val wait = remember { arrayOfNulls<Job>(1) }; val still = LocalStill.current
-    suspend fun let(speed: Float) { if (x.value > wide[0] * 0.28f || speed > 900f && x.value > 12f) { if (still) x.snapTo(wide[0] * 1.2f) else x.animateTo(wide[0] * 1.2f, tween(170)); end() } else x.animateTo(0f, spring(0.9f, 500f)) }
+    suspend fun let(speed: Float) { if (x.value > wide[0] * 0.28f || speed > 900f && x.value > 12f) { if (still) x.snapTo(wide[0] * 1.2f) else x.animateTo(wide[0] * 1.2f, tween(170)); end(); /* Asked for again while it still folds up, it stands in its place. */ delay(500); x.snapTo(0f) } else x.animateTo(0f, spring(0.9f, 500f)) }
     return onSizeChanged { wide[0] = it.width.toFloat().coerceAtLeast(1f) }.graphicsLayer { translationX = x.value; alpha = 1f - 0.7f * (x.value / wide[0]).coerceIn(0f, 1f) }
         .draggable(rememberDraggableState { d -> scope.launch { x.snapTo((x.value + d).coerceAtLeast(0f)) } }, androidx.compose.foundation.gestures.Orientation.Horizontal, onDragStopped = { v -> let(v) })
         .pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.type != PointerEventType.Scroll) continue; val d = e.changes.first().scrollDelta; if (abs(d.x) <= abs(d.y)) continue; e.changes.forEach { it.consume() }
