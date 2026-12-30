@@ -62,7 +62,7 @@ class Named(val text: String, val at: LayoutCoordinates)
 
 /** What the keyboard can do. */
 data object KeysSheet : OwnSheet { private val all = listOf("Play or pause" to "Space", "Next or previous song" to "Ctrl  →  ←", "Louder or quieter" to "Ctrl  ↑  ↓", "Shuffle" to "Ctrl  S", "Repeat" to "Ctrl  R", "Lyrics" to "Ctrl  L", "Up next" to "Ctrl  U",
-        "Search" to "Ctrl  F", "Go back" to "Alt  ←", "Go forward" to "Alt  →", "Move around the page" to "↑  ↓  ←  →", "Turn a page" to "Page ↑  ↓", "Home to Settings" to "Ctrl  1 – 6", "Compact sidebar" to "Ctrl  B", "This list" to "Ctrl  /")
+        "Search" to "Ctrl  F", "Go back" to "Alt  ←", "Go forward" to "Alt  →", "Move around the page" to "↑  ↓  ←  →", "Turn a page" to "Page ↑  ↓", "Home to Settings" to "Ctrl  1 – 6", "Compact sidebar" to "Ctrl  B", "Take back a removal" to "Ctrl  Z", "This list" to "Ctrl  /")
     @Composable override fun ColumnScope.Body(close: () -> Unit) { val p = paint
         Column(Modifier.weight(1f, false).roll().padding(horizontal = 24.dp).padding(bottom = 22.dp)) { T("Keyboard shortcuts", Type.head, Modifier.padding(top = 8.dp, bottom = 10.dp))
             all.forEach { (what, keys) -> Row(Modifier.fillMaxWidth().height(38.dp).semantics(true) { }, verticalAlignment = Alignment.CenterVertically) { T(what, Type.item.copy(fontWeight = FontWeight.Medium), Modifier.weight(1f))

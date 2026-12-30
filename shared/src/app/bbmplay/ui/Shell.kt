@@ -124,6 +124,7 @@ internal fun shortcut(app: Bbm, form: Form, e: KeyEvent): Boolean {
         Key.Escape, Key.Back -> return app.nav.back(); Key.Search -> { app.nav.barred = app.nav.inBar; app.nav.open = false; app.nav.spot = true }; Key.MediaStop -> app.player.pause()
         Key.DirectionRight -> if (cmd) app.player.next() else if (e.isAltPressed) app.nav.next() else return false
         Key.PageUp, Key.PageDown, Key.MoveHome, Key.MoveEnd -> return form == Form.Desk && !cmd && !app.nav.open && !app.nav.spot && app.nav.writer == null && app.nav.turn?.invoke(when (e.key) { Key.PageUp -> Turn.PageBack; Key.PageDown -> Turn.PageOn; Key.MoveHome -> Turn.First; else -> Turn.Last }) == true
+        Key.Z -> { if (!cmd || e.isShiftPressed || app.nav.writer != null) return false; app.undo(app.toasts.lastOrNull { it.undo != null } ?: return false) }
         Key.B -> if (cmd && form == Form.Desk) app.library.settings { it.copy(slimSidebar = !it.slimSidebar) } else return false
         Key.DirectionLeft -> if (cmd) app.player.previous() else if (e.isAltPressed) app.nav.back() else return false
         Key.DirectionUp -> if (cmd) app.player.volume((app.player.volume + 0.05f).coerceAtMost(1f)) else return !app.nav.open && !app.nav.spot && app.nav.begin?.invoke() == true

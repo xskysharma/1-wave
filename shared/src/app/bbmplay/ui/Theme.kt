@@ -207,4 +207,11 @@ fun <T : Any> load(key: String, minutes: Int = 60, read: suspend () -> T): Loade
         s.value = try { Load.Done(withContext(Dispatchers.Default) { read() }.also { if (it !is java.util.Optional<*> || it.isPresent) synchronized(kept) { kept[key] = System.currentTimeMillis() to it } }) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (s.value is Load.Done) s.value else Load.Failed(plain(e)) } } }
     return Loader(s) { n++ }
 }
-fun plain(e: Exception): String = when { e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException -> "No connection"; e is HttpError && e.code in listOf(403, 429) -> "The service is busy. Try again in a moment"; e is HttpError -> "The service answered with an error (${e.code})"; else -> e.message ?: "That didn't work" }
+const val OFFLINE = "No connection"
+/** What went wrong, in words that say what to do. What the app itself has to say is left as it is; the words of the system and of the libraries are not for reading. */
+fun plain(e: Exception, other: String = "That didn't work. Try again in a moment"): String { val all = generateSequence<Throwable>(e) { it.cause }.take(8).toList(); val code = all.filterIsInstance<HttpError>().firstOrNull()?.code; val said = e.message.orEmpty()
+    return when { all.any { "ENOSPC" in it.message.orEmpty() || "No space left" in it.message.orEmpty() || "not enough space" in it.message.orEmpty() } -> "This device is full. Free some space, then try again"
+        code == 403 || code == 429 -> "The service is busy. Try again in a moment"; code != null && code >= 500 -> "The service has a problem right now ($code). Try again in a few minutes"; code != null -> "The service didn't accept this ($code). Try again in a moment"
+        app.bbmplay.data.Streams.offline(e) || "unexpected end of stream" in said || "Unable to resolve" in said -> OFFLINE
+        (e.javaClass == java.io.IOException::class.java || e.javaClass == IllegalStateException::class.java || e is Unplayable) && said.isNotBlank() && said.first().isUpperCase() -> said
+        else -> other } }
