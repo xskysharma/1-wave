@@ -36,11 +36,13 @@ fun Glider(count: Int, chosen: Int, modifier: Modifier = Modifier, vertical: Boo
     fun DrawScopeLike.pane(from: Float, to: Float): Rect { val u = if (vertical) row.toPx() else size.width / count; val x = place(from); val y = place(to) + u; return if (vertical) Rect(0f, x, size.width, y) else Rect(x, inset.toPx(), y, size.height - inset.toPx()) }
     val selection = if (p.dark) Color(0xFF727277).copy(.55f) else p.card.copy(.92f)
     val ink = if (glass) p.text else if (p.dark) Color.White else Color(0xFF171719); val shade = LocalInk.current?.shade
-    val path = remember { Path() }
+    val path = remember { Path() }; val first = remember { arrayOfNulls<FocusRequester>(1) }; val place = LocalSpot.current
     val cells = @Composable { c: Color, live: Boolean -> val one = @Composable { i: Int, m: Modifier -> val spotted = LocalSpot.current; val me = remember { FocusRequester() }
+            if (live && i == chosen) SideEffect { first[0] = me }
             Box(if (!live) m else m.focusRequester(me).onFocusChanged { if (it.isFocused) { over = i; if (spotted != null) spotted.value = me } else if (over == i && !touch) over = -1 }.combinedClickable(remember { MutableInteractionSource() }, null, role = Role.Tab, onLongClick = onHold?.let { h -> { h(i) } }) { if (!tv) app.platform.tick(); pick(i) }.semantics { selected = i == chosen; contentDescription = name(i) }, contentAlignment = Alignment.Center) { if (!live && lit != null) lit(i) else item(i, c) } }
         if (vertical) Column(Modifier.fillMaxWidth()) { for (i in 0 until count) { if (i == seamAt && seam > 0.dp) Spacer(Modifier.height(seam)); one(i, Modifier.fillMaxWidth().height(row)) } } else Row(Modifier.fillMaxSize()) { for (i in 0 until count) one(i, Modifier.weight(1f).fillMaxHeight()) } }
-    Box(modifier.focusGroup().pointerInput(count, vertical) { awaitPointerEventScope { var start = Offset.Zero; val slop = viewConfiguration.touchSlop
+    // A remote that comes from outside lands on the chosen button, whichever lies nearer.
+    Box(modifier.then(if (tv) Modifier.focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter || place != null && place.value == null) first[0]?.let { f -> runCatching { f.requestFocus() } } } }.then(if (vertical) Modifier else Modifier.lane()) else Modifier).focusGroup().pointerInput(count, vertical) { awaitPointerEventScope { var start = Offset.Zero; val slop = viewConfiguration.touchSlop
         fun main(o: Offset) = if (vertical) o.y else o.x
         fun at(o: Offset): Float { val u = if (vertical) row.toPx() else size.width.toFloat() / count; val m = main(o) - if (vertical && main(o) > seamAt * u + seam.toPx() / 2) seam.toPx() else 0f; return (m / u - 0.5f).coerceIn(0f, count - 1f) }
         while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); val c = e.changes.first(); val q = c.position; val mouse = c.type == PointerType.Mouse

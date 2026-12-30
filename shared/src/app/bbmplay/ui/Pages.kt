@@ -237,7 +237,7 @@ private fun HomeFeed(regionKey: String) {
             if (favourites.isNotEmpty()) {
                 item("chosen-artists") {
                     val lead = remember { FocusRequester() }
-                    LazyRow(if (tv) Modifier.focusRestorer(lead) else Modifier, contentPadding = PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(if (rail || tv) 22.dp else 14.dp)) {
+                    LazyRow(if (tv) Modifier.lane().focusRestorer(lead) else Modifier, contentPadding = PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(if (rail || tv) 22.dp else 14.dp)) {
                         items(favourites.size) { i ->
                             val artist = favourites[i]
                             Box(if (i == 0) Modifier.focusRequester(lead) else Modifier) { ArtistCircle(artist, false, if (rail || tv) 104.dp else 72.dp) { app.open(artist) } }
@@ -337,7 +337,7 @@ private fun RecentCovers(recent: List<Track>) {
     Column {
         Row(Modifier.fillMaxWidth().padding(horizontal = side()), verticalAlignment = Alignment.CenterVertically) {
             T("Recently played", Type.head, Modifier.weight(1f))
-            T((state.firstVisibleItemIndex + 1).coerceAtMost(picks.size).toString() + " / " + picks.size, Type.tag, color = p.soft)
+            val at by remember(state) { derivedStateOf { state.firstVisibleItemIndex } }; T((at + 1).coerceAtMost(picks.size).toString() + " / " + picks.size, Type.tag, color = p.soft)
         }
         Spacer(Modifier.height(12.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {

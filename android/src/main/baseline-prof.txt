@@ -1,3 +1,6 @@
-# Compiled before the first start, so that the app opens and scrolls smoothly from the beginning.
+# Made ready by Android ahead of time, instead of piece by piece while the app is already being used.
 Lapp/bbmplay/**;
-HSPLapp/bbmplay/**->**(**)**
+HSPLapp/bbmplay/**;->**(**)**
+HSPLcoil3/**;->**(**)**
+HSPLandroidx/compose/**;->**(**)**
+HSPLkotlinx/coroutines/**;->**(**)**

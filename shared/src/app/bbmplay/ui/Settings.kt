@@ -353,12 +353,12 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
     if (both) CompositionLocalProvider(LocalSeek provides seek) { var within by remember { mutableStateOf(false) }
         if (form == Form.Desk) DisposableEffect(Unit) { val f = { !within && runCatching { chosenRow.value?.requestFocus() == true }.getOrDefault(false) }; app.nav.begin = f; onDispose { if (app.nav.begin === f) app.nav.begin = null } }
         Row(Modifier.fillMaxSize().onFocusChanged { within = it.hasFocus }.then(arrows)) {
-        val edge = side()
-        Column(
+        val edge = side(); val aside = rememberScrollState()
+        Perched(aside) { Column(
             Modifier.width(if (tv) 336.dp else 316.dp).fillMaxHeight()
                 // Right leads into the category, and Left out of it to where it stands in the list.
                 .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Right) enter() } }
-                .focusGroup().roll().padding(pads()).padding(start = edge)
+                .focusGroup().roll(s = aside).padding(pads()).padding(start = edge)
         ) {
             T("Settings", Type.title, Modifier.padding(vertical = 10.dp, horizontal = 4.dp).semantics { heading() })
             SearchSettings(Modifier.padding(bottom = 8.dp))
@@ -367,7 +367,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                 subjects.groupBy { it.shelf }.forEach { (name, entries) -> key(name) { Shelf(name, entries) } }
                 Brand(Modifier.padding(top = 10.dp))
             }
-        }
+        } }
         var inDetails by remember { mutableStateOf(false) }
         fun toList() = listOf(last.value, chosenRow.value).any { it != null && runCatching { it.requestFocus() }.getOrDefault(false) } || runCatching { searchFocus.requestFocus() }.getOrDefault(false)
         val page = Modifier.weight(1f).fillMaxHeight().onFocusChanged { inDetails = it.hasFocus }.focusRequester(into)
