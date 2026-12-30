@@ -283,7 +283,8 @@ private fun TvShell(app: Bbm) {
 /** Where the keys of the remote lead from here: for a moment when a song begins to play, and whenever the remote leaves the page. They lie over the page and take no room from it. */
 @Composable private fun TvHints(app: Bbm) { val nav = app.nav; val p = paint; val q by app.player.queue.collectAsState(); Box(Modifier.fillMaxSize()) {
         if (q.current != null) { var fresh by remember { mutableStateOf(true) }; LaunchedEffect(Unit) { delay(6_000); fresh = false }
-            AnimatedVisibility(nav.inBar || nav.railed || fresh, Modifier.align(Alignment.BottomStart).padding(start = 159.dp, bottom = 111.dp), enter = fadeIn(), exit = fadeOut()) {
+            // Under a player or a sheet there is nothing to say.
+            if (!nav.open && !nav.menu && !nav.spot) AnimatedVisibility(nav.inBar || nav.railed || fresh, Modifier.align(Alignment.BottomStart).padding(start = 159.dp, bottom = 111.dp), enter = fadeIn(), exit = fadeOut()) {
                 Row(Modifier.clip(RoundedCornerShape(12.dp)).background(p.ground.copy(.90f)).padding(5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { val on = if (nav.deeper) "previous page" else "menu"
                     if (nav.inBar) { Hint("Up", "browse"); Hint("Menu", "song options"); Hint("Back", on) }
                     else if (nav.railed) { Hint("Right", "browse"); Hint("Down", "mini player from last tab") }
