@@ -79,6 +79,7 @@ internal fun allSettings(app: Bbm, form: Form): List<Setting> = buildList {
     put(Subject.Player, "Living background", "motion animation wave colours", !tv)
     put(Subject.Player, "Small player when you leave", "floating window mini picture in picture pip", phone && on.floats)
     put(Subject.Player, "Shape of the small player", "floating window mini picture in picture pip", phone && on.floats)
+    put(Subject.Player, "Stop when swiped away", "close recent apps recents end music playback background quit exit clear", phone)
     put(Subject.Player, "Full-screen player", "lock screen cover art", on.locks)
     put(Subject.Player, "Optional display access", "lock screen permission", on.locks && s.lockPlayer && !on.lockAllowed)
 

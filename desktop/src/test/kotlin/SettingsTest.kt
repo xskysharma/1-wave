@@ -51,7 +51,7 @@ class SettingsTest {
     @Test fun phone() = on(Form.Phone, 412, 915, 2f) { shot("list")
         press(find("Search settings").first().center); type("dark"); run(10); shot("search"); press(find("Theme").first().center); run(60); assertEquals("Look", app.nav.part); shot("look")
         app.nav.back(); run(40); assertEquals("", app.nav.part); assertTrue("what was found is still there", find("Theme").isNotEmpty()); app.nav.back(); run(20); assertTrue(find("Downloads").isNotEmpty()); assertEquals(Page.SettingsPage, app.nav.current.page)
-        for (x in listOf("Music", "Downloads", "Backup")) { app.nav.part = x; run(40); shot(x) } }
+        for (x in listOf("Player", "Music", "Downloads", "Backup")) { app.nav.part = x; run(40); shot(x) } }
     @Test fun phoneDark() = on(Form.Phone, 412, 915, 2f, "PhoneDark", { it.copy(look = app.bbmplay.data.Look.Dark) }) { shot("list") }
 
     /** A row that the search doesn't know, or a name that leads nowhere, is told by its name. */
