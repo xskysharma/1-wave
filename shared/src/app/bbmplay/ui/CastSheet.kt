@@ -40,7 +40,7 @@ data object CastSheet : OwnSheet { @Composable override fun ColumnScope.Body(clo
         if (on != null) { val v = c.level
             if (c.fixed) T("Set the volume on ${on.name} itself.", Type.small, Modifier.padding(horizontal = 8.dp), p.soft, 2)
             else if (v != null) { val n = (v * 100).roundToInt(); FatSlide(v, "Volume of ${on.name}", if (n == 0) "Muted" else "$n%", if (n == 0) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, Modifier.fillMaxWidth()) { app.player.volume(it) } }
-            T("The music goes there from ${app.thisDevice.lowercase()}, so keep it on and on this Wi-Fi. Studio sound and crossfade are heard only here.", Type.small, Modifier.padding(horizontal = 8.dp), p.soft, 4) }
+            T("The music goes there from ${app.thisDevice.lowercase()}, so keep it on and on this Wi-Fi. Studio sound and crossfade work only here.", Type.small, Modifier.padding(horizontal = 8.dp), p.soft, 4) }
     } } }
 
 @Composable private fun Turning(size: Dp) { val still = LocalStill.current; val a = if (still) remember { mutableFloatStateOf(0f) } else rememberInfiniteTransition(label = "seek").animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "seek")
