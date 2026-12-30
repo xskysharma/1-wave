@@ -208,7 +208,7 @@ private suspend fun pace(to: File, w: androidx.compose.ui.awt.ComposeWindow, app
 
 /** The keys of the small window: space, arrows for ten seconds and for the volume, Ctrl with arrows for the songs, L likes, M mutes, F leads to the large window, Escape closes. */
 private var loud = 1f
-private fun keys(app: Bbm, e: KeyEvent, close: () -> Unit, large: () -> Unit): Boolean { val pl = app.player; val cmd = e.isCtrlPressed || e.isMetaPressed; val v = app.library.data.value.settings.volume; val t = app.player.queue.value.current
+private fun keys(app: Bbm, e: KeyEvent, close: () -> Unit, large: () -> Unit): Boolean { val pl = app.player; val cmd = e.isCtrlPressed || e.isMetaPressed; val v = app.player.volume; val t = app.player.queue.value.current
     // Space acts when it is let go: held down it would start and stop over and over.
     if (e.key == Key.Spacebar) { if (e.type == KeyEventType.KeyUp) pl.toggle(); return true }; if (e.type != KeyEventType.KeyDown || e.isAltPressed) return false
     when (e.key) { Key.DirectionRight -> if (cmd) pl.next() else if (t?.live != true) pl.seek(pl.positionMs + 10_000); Key.DirectionLeft -> if (cmd) pl.previous() else if (t?.live != true) pl.seek((pl.positionMs - 10_000).coerceAtLeast(0))

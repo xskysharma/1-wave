@@ -55,20 +55,20 @@ private fun Presets(items: List<Pair<String, Boolean>>, pick: (Int) -> Unit) { v
 @Composable
 internal fun AppVolume(modifier: Modifier = Modifier) {
     val app = LocalApp.current; val data by app.library.data.collectAsState(); val p = paint
-    val v = data.settings.volume.coerceIn(0f, 1f); val percent = (v * 100).roundToInt()
-    fun set(n: Int) { val next = n.coerceIn(0, 100) / 100f; if (next != app.library.data.value.settings.volume) app.player.volume(next) }
-    @Composable fun Key(symbol: String, label: String, by: Int) = Box(Modifier.size(48.dp).tap(CircleShape, label = label) { set((app.library.data.value.settings.volume * 100).roundToInt() + by) }.semantics { contentDescription = label }.clip(CircleShape).background(p.text.copy(0.08f)), contentAlignment = Alignment.Center) { T(symbol, Type.title.copy(fontSize = 24.sp, lineHeight = 28.sp, letterSpacing = 0.sp), Modifier.clearAndSetSemantics { }) }
+    val away = app.cast.on; val v = (app.cast.level ?: data.settings.volume).coerceIn(0f, 1f); val percent = (v * 100).roundToInt()
+    fun set(n: Int) { val next = n.coerceIn(0, 100) / 100f; if (next != app.player.volume) app.player.volume(next) }
+    @Composable fun Key(symbol: String, label: String, by: Int) = Box(Modifier.size(48.dp).tap(CircleShape, label = label) { set((app.player.volume * 100).roundToInt() + by) }.semantics { contentDescription = label }.clip(CircleShape).background(p.text.copy(0.08f)), contentAlignment = Alignment.Center) { T(symbol, Type.title.copy(fontSize = 24.sp, lineHeight = 28.sp, letterSpacing = 0.sp), Modifier.clearAndSetSemantics { }) }
     val by = if (LocalForm.current == Form.Tv) 5 else 1; val much = if (by == 5) "five" else "one"
     val device = when (LocalForm.current) { Form.Tv -> "TV"; Form.Desk -> "computer"; else -> "device" }
     Column(modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column { T("Volume", Type.item)
-            T(if (data.sound.exact) "Exact USB output is on. Set the volume on your DAC." else "Changes 1-wave only. Your $device volume stays the same.", Type.small.copy(fontSize = 12.5.sp, lineHeight = 16.sp), color = p.soft, lines = 3) }
+            T(if (away != null) (if (app.cast.fixed) "Set the volume on ${away.name} itself." else "The volume of ${away.name}.") else if (data.sound.exact) "Exact USB output is on. Set the volume on your DAC." else "Changes 1-wave only. Your $device volume stays the same.", Type.small.copy(fontSize = 12.5.sp, lineHeight = 16.sp), color = p.soft, lines = 3) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Key("−", "Volume down $much percent", -by)
             FatSlide(v, "1-wave volume", if (percent == 0) "Muted" else "$percent%", if (percent == 0) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, Modifier.weight(1f)) { set((it * 100).roundToInt()) }
             Key("+", "Volume up $much percent", by)
         }
-        if (!data.sound.exact) Presets(listOf((if (percent == 0) "Unmute" else "Mute") to (percent == 0), "Night" to (percent == 5), "Half" to (percent == 50), "Full" to (percent == 100))) { when (it) { 0 -> app.player.mute(); 1 -> set(5); 2 -> set(50); else -> set(100) } }
+        if (!data.sound.exact || away != null) Presets(listOf((if (percent == 0) "Unmute" else "Mute") to (percent == 0), "Night" to (percent == 5), "Half" to (percent == 50), "Full" to (percent == 100))) { when (it) { 0 -> app.player.mute(); 1 -> set(5); 2 -> set(50); else -> set(100) } }
     }
 }
 
@@ -96,6 +96,7 @@ private fun SpeedCard(modifier: Modifier) { val app = LocalApp.current; val data
             Box(Modifier.size(34.dp).clip(CircleShape).background(c), contentAlignment = Alignment.Center) { Ic(i, 20.dp, ic) }; Spacer(Modifier.weight(1f).heightIn(min = 8.dp)); T(name, Type.item.copy(fontSize = 13.5.sp, lineHeight = 17.sp), lines = 2); T(now, Type.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = p.soft, lines = 2) } }
     val left = s.sleepAt?.let { "${((it - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1)} min left" } ?: if (s.sleepAfterSong) "After this song" else "Off"
     val l = buildList<@Composable (Modifier) -> Unit> {
+        if (app.casts) add { m -> Tile(Icons.Rounded.Cast, "Play on", app.sounding, app.cast.on != null, m) { open(CastSheet) } }
         add { m -> Tile(Icons.Rounded.Bedtime, "Sleep timer", left, left != "Off", m) { open(Menu.Sleep) } }
         add { m -> Tile(Icons.Rounded.AllInclusive, "Endless", if (d.settings.autoplay) "On" else "Off", d.settings.autoplay, m) { app.library.settings { it.copy(autoplay = !it.autoplay) } } }
         add { m -> Tile(Icons.Rounded.Tune, "Studio", if (d.sound.flat) "As recorded" else "Your sound", !d.sound.flat, m) { open(Menu.StudioMenu) } }

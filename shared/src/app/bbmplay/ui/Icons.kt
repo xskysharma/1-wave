@@ -8,6 +8,11 @@ import androidx.compose.ui.unit.dp
 private fun line(name: String, full: Boolean, mirror: Boolean, d: String) = lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = mirror).addPath(addPathNodes(d), fill = if (full) SolidColor(Color.Black) else null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build() }
 object Icons {
     object Rounded {
+        val Cast by line("Cast", false, false, "M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M2 12a9 9 0 0 1 8 8M2 16a5 5 0 0 1 4 4M2 20h.01")
+        val Tv by line("Tv", false, false, "M4 7h16a2 2 0 0 1 2 2v11a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2zM17 2l-5 5-5-5")
+        val Phone by line("Phone", false, false, "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-16a2 2 0 0 1 2 -2zM12 18h.01")
+        val Laptop by line("Laptop", false, false, "M5 4h14a1 1 0 0 1 1 1v10H4V5a1 1 0 0 1 1 -1zM4 15l-2 4h20l-2-4")
+        val Speakers by line("Speakers", false, false, "M5 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM8.5 7h.01M11 14.500a2.500 2.500 0 1 1 -5 0 2.500 2.500 0 0 1 5 0zM18 5h1a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-1")
         val PanelLeft by line("PanelLeft", false, false, "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM9 3v18")
         val Keyboard by line("Keyboard", false, false, "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2zM6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 13h.01M12 13h.01M17 13h.01M8 16h8")
         val PanelRight by line("PanelRight", false, false, "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM15 3v18")

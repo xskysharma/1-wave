@@ -270,6 +270,18 @@ class Droid(private val c: Context) : Platform, CarOptions {
     private val names = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val lately = object : LinkedHashMap<String, Decoded>(8, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Decoded>?) = size > 6 }
     private fun decoded(u: String): Decoded = synchronized(lately) { lately.getOrPut(u) { Decoded(tool, { null }, way(u)) } }
+    override fun decoded(address: String, most: Int) = Decoded(tool, { null }, way(address), most)
+    override fun channel(id: String): java.nio.channels.FileChannel? = if (id.startsWith("content:")) c.contentResolver.openFileDescriptor(Uri.parse(id), "r")?.let { ParcelFileDescriptor.AutoCloseInputStream(it).channel } else super.channel(id)
+    // Android's own search for devices, one address after the other as it wants it.
+    override fun findCast(found: (app.bbmplay.cast.CastDevice) -> Unit): AutoCloseable? { val nsd = c.getSystemService(android.net.nsd.NsdManager::class.java) ?: return null; val main = Handler(Looper.getMainLooper()); val line = ArrayDeque<android.net.nsd.NsdServiceInfo>(); var busy = false; var over = false
+        fun step() { if (busy || over) return; val s = line.removeFirstOrNull() ?: return; busy = true
+            fun done(ok: android.net.nsd.NsdServiceInfo?) { main.post { busy = false; @Suppress("DEPRECATION") val h = ok?.host?.hostAddress; if (ok != null && h != null && !over) found(app.bbmplay.cast.CastDevice.of(ok.serviceName, ok.attributes.mapValues { (_, v) -> v?.decodeToString().orEmpty() }, h, ok.port)); step() } }
+            @Suppress("DEPRECATION") runCatching { nsd.resolveService(s, object : android.net.nsd.NsdManager.ResolveListener { override fun onServiceResolved(i: android.net.nsd.NsdServiceInfo) = done(i); override fun onResolveFailed(i: android.net.nsd.NsdServiceInfo?, e: Int) = done(null) }) }.onFailure { done(null) } }
+        val ear = object : android.net.nsd.NsdManager.DiscoveryListener { override fun onServiceFound(i: android.net.nsd.NsdServiceInfo) { main.post { line += i; step() } }; override fun onServiceLost(i: android.net.nsd.NsdServiceInfo?) {}; override fun onDiscoveryStarted(t: String?) {}; override fun onDiscoveryStopped(t: String?) {}; override fun onStartDiscoveryFailed(t: String?, e: Int) {}; override fun onStopDiscoveryFailed(t: String?, e: Int) {} }
+        nsd.discoverServices(app.bbmplay.cast.CastDevice.SERVICE, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, ear); return AutoCloseable { over = true; runCatching { nsd.stopServiceDiscovery(ear) } } }
+    private val wake by lazy { c.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "1-wave:cast").apply { setReferenceCounted(false) } }
+    @Suppress("DEPRECATION") private val wifi by lazy { c.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)?.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "1-wave:cast")?.apply { setReferenceCounted(false) } }
+    @android.annotation.SuppressLint("WakelockTimeout") override fun carry(on: Boolean) { runCatching { if (on) { wake.acquire(); wifi?.acquire() } else { if (wake.isHeld) wake.release(); wifi?.takeIf { it.isHeld }?.release() } } }
     private val files = OwnFiles(File(c.filesDir, "own"), tool)
     private fun any(u: String) = "any://x/" + Uri.encode(u)
     private fun reading(u: String): () -> java.io.InputStream = { c.contentResolver.openInputStream(Uri.parse(u)) ?: throw java.io.IOException("The file has gone") }
