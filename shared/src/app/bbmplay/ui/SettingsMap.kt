@@ -123,6 +123,7 @@ internal fun allSettings(app: Bbm, form: Form): List<Setting> = buildList {
     put(Subject.Music, "Country", "region charts new releases radio location")
     put(Subject.Music, "Learn what I love", "recommendations taste personal privacy")
     put(Subject.Music, "Leave out explicit songs", "clean parental filter")
+    put(Subject.Music, "Voice search", "speak microphone mic speech say voice pack remove", on.voice != null)
     put(Subject.Music, "ListenBrainz", "scrobble history diary last.fm")
     if (!tv) add(Setting("Music folders", Subject.Music, "local files device library scan own songs choose", at = "Library") { it.nav.go(Page.Mine2("own")) })
 

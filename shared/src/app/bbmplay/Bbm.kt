@@ -36,6 +36,8 @@ interface Platform {
     val country: String
     val language: String
     val hasVoice: Boolean get() = false
+    /** Speech to text by the app itself, where the system has none to offer. */
+    val voice: app.bbmplay.data.Voice? get() = null
     /** Whether this device can blur what lies behind a pane. */
     val blurs: Boolean get() = true
     /** The bent light at the rim of smoked glass, where the graphics chip can run a program of ours; null where it can't. */
