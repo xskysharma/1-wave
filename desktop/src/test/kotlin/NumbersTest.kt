@@ -31,6 +31,10 @@ class NumbersTest {
 
     @Test fun linesAreRoundAndCover() { for (t in listOf(0, 20, 61, 700, 3599, 3601, 40_000, 900_000, 50_000_000)) { val r = rungs(t); assertTrue("$t $r", r.last() >= t && r.size in 1..3 && r[0] > 0) } }
 
+    /** Bars stand off their card in every theme with every accent, and the chosen one stands off the others. */
+    @Test fun barsAreSeenInEveryTheme() { val wrong = ArrayList<String>(); for (l in Look.entries) for (night in listOf(false, true)) for (tv in listOf(false, true)) for (a in listOf(null, MONO) + Accents.map { it.key }) { val p = themePaint(l, l.night(night), tv, a); val card = p.card.copy(alpha = 1f); val g = glowFor(a, p); val q = hushed(g.to, card)
+        if (contrast(q, card) < 1.8f || contrast(g.to, card) < 3f || contrast(g.to, q) < 1.25f) wrong += "$l $tv $a: ${contrast(q, card)} ${contrast(g.to, card)} ${contrast(g.to, q)}" }; assertTrue(wrong.joinToString("\n"), wrong.isEmpty()) }
+
     @Test fun peakGoesOverMidnight() { assertEquals("11 pm to 2 am", peak(List(24) { if (it == 23 || it == 0 || it == 1) 9 else 0 })); assertEquals("50% more than", change(150, 100)); assertEquals("25% less than", change(75, 100)); assertNull(change(75, 0)) }
 
     @Test fun albumsWeekAndTheTimeBefore() {

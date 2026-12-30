@@ -65,7 +65,7 @@ internal fun peak(hours: List<Int>): String { val i = (0..23).maxBy { h -> (0..2
 internal fun change(now: Int, before: Int): String? = if (before < 60) null else ((now - before) * 100.0 / before).roundToInt().let { if (it == 0) "As much as" else if (it > 0) "${"%,d".format(it)}% more than" else "${-it}% less than" }
 
 /** The accent, as far from the card as a bar needs to be to be seen, yet well behind the chosen one. */
-private fun hushed(c: Color, card: Color): Color { var a = 0.34f; while (a < 0.9f) { val x = c.copy(alpha = a).compositeOver(card); if (contrast(x, card) >= 1.9f) return x; a += 0.04f }; return c }
+internal fun hushed(c: Color, card: Color): Color { var a = 0.34f; while (a < 0.9f) { val x = c.copy(alpha = a).compositeOver(card); if (contrast(x, card) >= 1.9f) return x; a += 0.04f }; return c }
 
 /** Bars on one line, drawn in one go. The tallest is chosen until another is touched or pointed at. On a television, OK steps into the bars and Left and Right walk along them. */
 @Composable
@@ -81,9 +81,9 @@ private fun Bars(title: String, bars: List<Stave>, tall: Dp, every: Int = 0, hea
     val gap = 8.dp
     fun Density.left() = sides.maxOf { it.size.width } + gap.toPx()
     fun PointerInputScope.at(x: Float): Int { val l = left(); return ((x - l) / (size.width - l) * bars.size).toInt().coerceIn(bars.indices) }
+    OnBack(inside) { inside = false }
     val keys = if (!tv) Modifier else Modifier.onFocusChanged { on = it.isFocused; if (!on) inside = false }.onPreviewKeyEvent { e -> val down = e.type == KeyEventType.KeyDown; when (e.key) {
         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (down) inside = !inside; true }
-        Key.Back, Key.Escape -> if (inside) { if (!down) inside = false; true } else false
         Key.DirectionLeft, Key.DirectionRight -> if (inside) { if (down) picked = (picked + if (e.key == Key.DirectionLeft) -1 else 1).coerceIn(bars.indices); true } else false
         else -> false } }.stop(RoundedCornerShape(14.dp)).padding(6.dp)
     Canvas(keys.fillMaxWidth().height(tall + 24.dp).semantics { contentDescription = "$title. ${here.name}: ${playedFor(here.seconds)}" }
