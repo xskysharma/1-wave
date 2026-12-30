@@ -403,7 +403,7 @@ class Nav {
     /** On a television: the way to the rail, the page's own focus, and which of the two the remote is in. */
     var rail: (() -> Boolean)? = null; var page: (() -> Boolean)? = null; var railed by mutableStateOf(false)
     /** The page that has just opened takes the remote as soon as it has something to show, unless the user has moved on already. */
-    var waits = true
+    var waits by mutableStateOf(true)
     /** On a television: the way to the song at the foot, whether the remote is there, and whether the user is on the way out, so that Back doesn't stop at the song on every page. */
     var controls: (() -> Boolean)? = null; var inBar by mutableStateOf(false); var leaving by mutableStateOf(false)
     /** What lay over the page gives the remote to the song at the foot: always the player, and a sheet that was opened from there. */ var barred = false

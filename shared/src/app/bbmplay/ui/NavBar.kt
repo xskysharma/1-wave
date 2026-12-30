@@ -49,7 +49,7 @@ internal class Tab(val page: Page, val name: String, val icon: ImageVector)
 internal val tabs = listOf(Tab(Page.Home, "Home", Icons.Rounded.Home), Tab(Page.Explore, "Explore", Icons.Rounded.Explore), Tab(Page.Mine, "Library", Icons.Rounded.LibraryMusic))
 
 /** The measures of the bar at the foot. They are the same on every page. */
-internal object Bar { val Tall = 44.dp; val Wide = 48.dp; /** A sign in it. */ val Sign = 23.dp; /** From the rim to the lit capsule. */ val Inset = 3.5.dp; val Song = 66.dp; val Gap = 8.dp; val Below = 8.dp; /** One sign, when song and signs share a line. */ val Close = 45.dp }
+internal object Bar { val Tall = 50.dp; val Wide = 54.dp; /** A sign in it. */ val Sign = 25.dp; /** From the rim to the lit capsule. */ val Inset = 4.dp; val Song = 66.dp; val Gap = 8.dp; val Below = 8.dp; /** One sign, when song and signs share a line. */ val Close = 45.dp }
 
 /** How far the floating bar is drawn together: it follows the hand while a page is scrolled and settles on one side when it rests. */
 internal class Fold(private val reach: Float, private val fixed: Boolean = false) : NestedScrollConnection { var goal by mutableFloatStateOf(0f); var down = false
@@ -114,8 +114,10 @@ internal fun more(app: Bbm, i: Int, menu: (Menu?) -> Unit): Menu { val d = app.l
     return when (i) { 0 -> Menu.Quick("Start something", acts = listOfNotNull(if (d.recent.isEmpty() && app.player.queue.value.current == null) null else QuickAct(Icons.Rounded.PlayArrow, "Resume playback") { app.continueListening() }, if (d.liked.isEmpty()) null else QuickAct(Icons.Rounded.Shuffle, "Shuffle liked songs", "${d.liked.size} songs") { app.player.play(d.liked, 0, "Liked songs", shuffle = true) }, if (d.downloads.isEmpty()) null else QuickAct(Icons.Rounded.Download, "Shuffle downloads", "Plays without a network") { app.player.play(d.downloads.values.map { it.track }, 0, "Downloads", shuffle = true) }, QuickAct(Icons.Rounded.Insights, "In numbers", null, go = go(Page.Rotation)), QuickAct(Icons.Rounded.Tune, "Studio", go = go(Page.Studio)), QuickAct(Icons.Rounded.Settings, "Settings", go = go(Page.SettingsPage))))
         1 -> Menu.Quick("Explore", acts = listOf(QuickAct(Icons.Rounded.Radio, "Radio", "Live from everywhere", go = go(Page.RadioPage)), QuickAct(Icons.Rounded.Stadium, "Free FLAC music", "Concerts and albums", go = go(Page.ConcertsPage)), QuickAct(Icons.Rounded.Search, "Search") { app.nav.spot = true }))
         else -> Menu.Quick("Library", acts = listOf(QuickAct(Icons.Rounded.Favorite, "Liked songs", go = go(Page.Mine2("liked"))), QuickAct(Icons.Rounded.Download, "Downloads", go = go(Page.Mine2("downloads"))), QuickAct(Icons.Rounded.Folder, "On this device", go = go(Page.Mine2("own"))), QuickAct(Icons.Rounded.Add, "New playlist", stays = true) { menu(Menu.Name(null)) }, QuickAct(Icons.Rounded.FileDownload, "Bring playlists", "From Spotify, Apple Music, Deezer and others", go = go(Page.ImportPage())))) } }
-/** Gives its room away while the bar draws together. */
-private fun Modifier.yields(k: State<Float>) = graphicsLayer { alpha = (1f - k.value * 1.8f).coerceIn(0f, 1f) }.layout { m, c -> val p = m.measure(c); layout((p.width * (1f - (k.value / 0.6f).coerceIn(0f, 1f))).roundToInt(), p.height) { p.place(0, 0) } }
+/** Gives its room away while the bar draws together. It gets smaller and fades as a whole: a layer as wide as the room that is left would cut the sign in two. */
+private fun Modifier.yields(k: State<Float>) = layout { m, c -> val p = m.measure(c); val w = (p.width * (1f - (k.value / 0.6f).coerceIn(0f, 1f))).roundToInt(); layout(w, p.height) { p.placeWithLayer((w - p.width) / 2, 0) { val x = (1f - k.value * 1.8f).coerceIn(0f, 1f); alpha = x; scaleX = 0.6f + 0.4f * x; scaleY = scaleX } } }
+/** Letters on a pane of fixed height grow with the system's only as far as two lines fit; the full player shows them as large as asked for. */
+@Composable private fun Fitting(content: @Composable () -> Unit) { val d = LocalDensity.current; CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(1.3f)), content) }
 
 /** The song at the foot of the page. Sweep sideways for the next one, upwards for the player. [k]: how far it has come down beside the signs. */
 @Composable
@@ -136,12 +138,12 @@ internal fun MiniPlayer(app: Bbm, k: State<Float>) {
             true
         }) { SmokePane(words = true)
         val dur = app.player.durationMs
-        Row(Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 // The song's way round its own picture.
-                Box(Modifier.size(36.dp).drawBehind { val w = 2.dp.toPx(); val v = if (dur > 0) (pos.value.toFloat() / dur).coerceIn(0f, 1f) else 0f; val o = Offset(w / 2, w / 2); val z = Size(size.width - w, size.height - w); drawArc(p.text.copy(0.18f), 0f, 360f, false, o, z, style = Stroke(w)); drawArc(p.accent, -90f, 360f * v, false, o, z, style = Stroke(w, cap = StrokeCap.Round)) }, contentAlignment = Alignment.Center) { Art(t.art, Modifier.size(30.dp).origin(true), CircleShape, 320, if (t.live) Icons.Rounded.Radio else Icons.Rounded.MusicNote) }
-                Spacer(Modifier.width(9.dp)); Column { T(t.title, Type.item.copy(fontSize = 14.5.sp, lineHeight = 18.sp)); val e = s.error; T(e ?: t.artist, Type.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = if (e != null) p.text else p.soft) } }
-            if (!small) Box(Modifier.yields(k)) { Heart(t, 42.dp) }; PlayPause(44.dp, Color.Transparent, p.text); if (!small) Box(Modifier.yields(k)) { RoundB(Icons.Rounded.SkipNext, "Next", 44.dp, 24.dp) { app.player.next() } }
+                Box(Modifier.size(40.dp).drawBehind { val w = 2.dp.toPx(); val v = if (dur > 0) (pos.value.toFloat() / dur).coerceIn(0f, 1f) else 0f; val o = Offset(w / 2, w / 2); val z = Size(size.width - w, size.height - w); drawArc(p.text.copy(0.18f), 0f, 360f, false, o, z, style = Stroke(w)); drawArc(p.accent, -90f, 360f * v, false, o, z, style = Stroke(w, cap = StrokeCap.Round)) }, contentAlignment = Alignment.Center) { Art(t.art, Modifier.size(34.dp).origin(true), CircleShape, 320, if (t.live) Icons.Rounded.Radio else Icons.Rounded.MusicNote) }
+                Spacer(Modifier.width(9.dp)); Fitting { Column { T(t.title, Type.item.copy(fontSize = 14.5.sp, lineHeight = 18.sp)); val e = s.error; T(e ?: t.artist, Type.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = if (e != null) p.text else p.soft) } } }
+            if (!small) Box(Modifier.yields(k)) { Heart(t, 44.dp) }; PlayPause(44.dp, Color.Transparent, p.text); if (!small) Box(Modifier.yields(k)) { RoundB(Icons.Rounded.SkipNext, "Next", 44.dp, 24.dp) { app.player.next() } }
         }
     }
 }
