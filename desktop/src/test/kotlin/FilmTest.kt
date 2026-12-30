@@ -104,4 +104,10 @@ class FilmTest {
         val art = OwnCovers.keep(File(a.platform.dir, OwnCovers.DIR), gif().inputStream(), a.platform::still); a.library.picture(p.id, art); a.nav.go(Page.OwnList(p.id)); val s = Scene(a, f, z.first, z.second)
         try { s.run(80); s.shot("cover-$n-open"); a.nav.go(Page.Mine); s.run(60); s.shot("cover-$n-library"); val back = Bbm(Player(f)); back.library.import(a.library.export()); assertEquals("the file is still here", art, back.library.data.value.playlists.first { it.name == "Night drive" }.art); a.library.delete(p.id); withTimeout(5000) { while (OwnCovers.file(art)!!.exists()) delay(20) }
             back.scope.cancel() } finally { s.sc.close(); a.scope.cancel() } } }
+    @Test fun theWordsAndTheirMeaning() { val english = listOf("A boat of paper", "Water of the rain", "Come, let us go home", "The night is still young"); for ((n, f, z) in listOf(Triple("phone", Form.Phone, 412 to 915), Triple("tv", Form.Tv, 960 to 540))) scene(f, z.first, z.second) {
+        withContext(Dispatchers.IO) { Translate.of(words, "en") { q, _ -> val l = q.lines(); "[[" + l.joinToString(",") { x -> "[\"" + english[words.lines.indexOfFirst { it.text == x }] + "\\n\"]" } + "],null,\"hi\"]" } }
+        suspend fun says(own: Boolean, means: Boolean, shot: String) { run(50); assertEquals("$n $shot", own, text(words.lines[1].text)); assertEquals("$n $shot", means, text(english[1])); shot("lyrics-$n-$shot") }
+        app.nav.side = "lyrics"; says(true, false, "original"); if (n == "phone") { press("Translation: Original"); assertTrue(text("Original and translation")); assertTrue(text("Translation only")); app.nav.back() }
+        app.library.settings { it.copy(translate = true, translateTo = "en") }; says(true, true, "both"); app.library.settings { it.copy(translateOnly = true) }; says(false, true, "translation")
+        app.library.settings { it.copy(translateOnly = false) }; app.nav.side = "cover"; app.cinema.toggle(); until("found") { app.cinema.show != null }; app.cinema.full = true; run(60); assertTrue("under the film too", text(words.lines[0].text) && text(english[0])); shot("lyrics-$n-film") } }
 }
