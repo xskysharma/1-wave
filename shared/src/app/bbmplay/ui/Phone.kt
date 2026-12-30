@@ -96,8 +96,8 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
     val app = LocalApp.current; val shape = RoundedCornerShape(22.dp)
     Row(Modifier.padding(horizontal = side()).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for ((name, icon, to) in listOf(Triple("Liked", Icons.Rounded.Favorite, "liked" to d.liked.size), Triple("Queued", Icons.AutoMirrored.Rounded.QueueMusic, "queued" to d.queuedSongs.size), Triple("Downloads", Icons.Rounded.DownloadDone, "downloads" to d.downloads.size)))
-            Column(Modifier.weight(1f).fillMaxHeight().raisedCard(shape).tap(shape, label = "$name songs, ${to.second}") { app.nav.go(Page.Mine2(to.first)) }.padding(horizontal = 6.dp, vertical = 13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Sign(icon); T(name, Type.item.copy(fontSize = 14.5.sp), Modifier.padding(top = 8.dp), align = TextAlign.Center)
+            Column(Modifier.weight(1f).fillMaxHeight().raisedCard(shape).tap(shape, label = "$name songs, ${to.second}") { app.nav.go(Page.Mine2(to.first)) }.padding(horizontal = 6.dp, vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Sign(icon, 34.dp); T(name, Type.item.copy(fontSize = 14.5.sp), Modifier.padding(top = 5.dp), align = TextAlign.Center)
                 T(if (to.second == 1) "1 song" else "${to.second} songs", Type.small.copy(fontSize = 12.5.sp), color = paint.soft, align = TextAlign.Center)
             }
     }
@@ -105,7 +105,9 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
 
 @Composable internal fun PhoneRecents(recent: List<Track>) {
     val app = LocalApp.current; val menu = LocalMenu.current; val st = rememberLazyListState(); val shape = RoundedCornerShape(22.dp)
-    val picks = remember(recent) { recent.distinctBy { it.id }.take(16) }
+    // The song in the player is on the page and in the bar already; it is not shown a third time.
+    val q by app.player.queue.collectAsState(); val now = q.current?.id ?: recent.firstOrNull()?.id
+    val picks = remember(recent, now) { recent.filter { it.id != now }.distinctBy { it.id }.take(16) }; if (picks.isEmpty()) return
     Column { PhoneHeading("Recently played")
         LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(picks.size, key = { picks[it].id }) { i -> val t = picks[i]

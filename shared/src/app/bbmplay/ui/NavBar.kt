@@ -141,7 +141,7 @@ internal fun MiniPlayer(app: Bbm, k: State<Float>) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 // The song's way round its own picture.
                 Box(Modifier.size(36.dp).drawBehind { val w = 2.dp.toPx(); val v = if (dur > 0) (pos.value.toFloat() / dur).coerceIn(0f, 1f) else 0f; val o = Offset(w / 2, w / 2); val z = Size(size.width - w, size.height - w); drawArc(p.text.copy(0.18f), 0f, 360f, false, o, z, style = Stroke(w)); drawArc(p.accent, -90f, 360f * v, false, o, z, style = Stroke(w, cap = StrokeCap.Round)) }, contentAlignment = Alignment.Center) { Art(t.art, Modifier.size(30.dp).origin(true), CircleShape, 320, if (t.live) Icons.Rounded.Radio else Icons.Rounded.MusicNote) }
-                Spacer(Modifier.width(9.dp)); Column { T(t.title, Type.item.copy(fontSize = 14.5.sp, lineHeight = 18.sp)); val e = s.error; T(e ?: t.artist, Type.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = if (e != null) p.accent else p.soft) } }
+                Spacer(Modifier.width(9.dp)); Column { T(t.title, Type.item.copy(fontSize = 14.5.sp, lineHeight = 18.sp)); val e = s.error; T(e ?: t.artist, Type.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = if (e != null) p.text else p.soft) } }
             if (!small) Box(Modifier.yields(k)) { Heart(t, 42.dp) }; PlayPause(44.dp, Color.Transparent, p.text); if (!small) Box(Modifier.yields(k)) { RoundB(Icons.Rounded.SkipNext, "Next", 44.dp, 24.dp) { app.player.next() } }
         }
     }

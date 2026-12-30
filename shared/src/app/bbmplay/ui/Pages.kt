@@ -161,13 +161,13 @@ private fun HomeFeed(regionKey: String) {
                 editing = false
             }
         }
+        // What is one's own stands right under the greeting: the three lists and the song, as one block.
+        item("own") { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { PhoneQuick(d); ContinueCard() } }
         if (chips.isNotEmpty()) item("moods") { Chips(chips.map { it.title }, chips.indexOf(mood)) { i -> mood = if (mood == chips[i]) null else chips[i] } }
         if (mood == null) {
             val picks = heroCards(shelves, d.saved)
             if (picks.isNotEmpty()) item("hero") { PhoneHero(picks) }
         }
-        item("quick-access") { PhoneQuick(d) }
-        item("current-track") { ContinueCard() }
         if (mood == null) {
             if (d.recent.isNotEmpty()) item("recent-artwork") { PhoneRecents(d.recent) }
             if (!choosing) {
@@ -439,18 +439,19 @@ private fun ContinueCard() {
     Column(Modifier.padding(horizontal = side()).fillMaxWidth()
         .raisedCard(shape)
         .padding(horizontal = if (large) 16.dp else 12.dp)
-        .padding(top = 12.dp, bottom = if (current == null || song.live) 12.dp else 3.dp)) {
+        .padding(top = if (large) 12.dp else 10.dp, bottom = if (current == null || song.live) { if (large) 12.dp else 10.dp } else 3.dp)) {
         Row(Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically) {
         val openSong = { if (current == null) app.continueListening(); app.nav.show(); Unit }
         val area = Modifier.weight(1f).padding(end = if (large) 16.dp else 0.dp)
         Row(if (current == null) area.tap(cover, label = "Open player, $title", onClick = openSong)
             else area.seekSurface(song, "Open player, $title", single = openSong), verticalAlignment = Alignment.CenterVertically) {
-            Art(song.art, Modifier.size(if (large) 108.dp else 68.dp), cover, 320)
+            Art(song.art, Modifier.size(if (large) 108.dp else 60.dp), cover, 320)
             Column(Modifier.weight(1f).padding(horizontal = if (large) 20.dp else 12.dp)) {
                 T(if (playing) "NOW PLAYING" else if (current == null) "CONTINUE LISTENING" else "PAUSED", Type.tag, color = p.soft)
                 T(title, if (large) Type.title else Type.head.copy(fontSize = 19.sp, lineHeight = 23.sp), lines = 2)
-                val subtitle = song.artist.ifBlank { song.album?.name.orEmpty() }
+                val length = if (!large && current == null && !song.live && song.seconds > 0) time(song.seconds * 1000L) else ""
+                val subtitle = listOf(song.artist.ifBlank { song.album?.name.orEmpty() }, length).filter { it.isNotBlank() }.joinToString(" • ")
                 if (subtitle.isNotBlank()) T(subtitle, Type.small, Modifier.padding(top = 3.dp), p.soft)
             }
         }
@@ -464,13 +465,13 @@ private fun ContinueCard() {
         }
     }
         if (current != null && !song.live) key(song.id, q.index) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                WaveBar(tall = 36.dp)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (large) 10.dp else 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                WaveBar(tall = if (large) 36.dp else 30.dp)
                 PlayerTransport(null, !large)
             }
         } else if (song.live) {
             T("LIVE", Type.tag, Modifier.padding(top = 6.dp), p.soft)
-        } else if (song.seconds > 0) {
+        } else if (large && song.seconds > 0) {
             T(time(song.seconds * 1000L), Type.tag, Modifier.padding(top = 6.dp), p.soft)
         }
     }
