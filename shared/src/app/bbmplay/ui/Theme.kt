@@ -56,6 +56,8 @@ data class Paint(
 ) { val warm get() = Brush.linearGradient(listOf(glow, second)) }
 /** The colours the page wears now, for what lies outside of it: the title bar of the window. */
 object Chrome { var paint by mutableStateOf<Paint?>(null); var wash by mutableStateOf<Wash?>(null) }
+/** While the player fills the window, the title bar is as dark as the player. */
+@Composable private fun ChromeOf(app: Bbm, p: Paint) { val q by app.player.queue.collectAsState(); val shown = if (app.nav.open && q.current != null) staged(p) else p; SideEffect { Chrome.paint = shown } }
 val LocalPaint = compositionLocalOf<Paint> { error("no paint") }
 val paint: Paint @Composable @ReadOnlyComposable get() = LocalPaint.current
 
@@ -145,7 +147,7 @@ fun BbmTheme(app: Bbm, form: Form, wide: Boolean, tones: Tones?, still: Boolean 
     val fonts = appTypeface(app, s.appFont)
     // The same object while the colours are the same: a new one would paint the whole window anew.
     val scheme = remember(p) { (if (p.dark) darkColorScheme() else lightColorScheme()).copy(primary = p.accent, onPrimary = p.onAccent, background = p.ground, onBackground = p.text, surface = p.panel, onSurface = p.text, onSurfaceVariant = p.soft, surfaceContainer = p.panel, surfaceContainerHigh = p.high) }
-    SideEffect { Chrome.paint = p }
+    ChromeOf(app, p)
     val base = LocalDensity.current
     val zoom = large * when (form) { Form.Tv -> 0.94f; else -> 1f }
     // Material surfaces may override LocalTextStyle, including inside a sheet or dialog.

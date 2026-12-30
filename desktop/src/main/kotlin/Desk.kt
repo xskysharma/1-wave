@@ -187,5 +187,5 @@ internal object LocalOrder {
 
 /** The lens of the smoked glass, as a program for Skia. */
 internal fun bend(): app.bbmplay.ui.GlassLens? = runCatching { org.jetbrains.skia.RuntimeEffect.makeForShader(app.bbmplay.ui.Smoke.LENS) }.getOrNull()?.let { program ->
-    app.bbmplay.ui.GlassLens { w, h, edge, depth, through, corner, bright, base, hem -> val b = org.jetbrains.skia.RuntimeShaderBuilder(program); b.uniform("size", w, h); b.uniform("edge", edge); b.uniform("depth", depth); b.uniform("through", through); b.uniform("corner", corner); b.uniform("bright", bright); b.uniform("base", base); b.uniform("hem", hem)
+    app.bbmplay.ui.GlassLens { w, h, edge, depth, through, corner, bright, base -> val b = org.jetbrains.skia.RuntimeShaderBuilder(program); b.uniform("size", w, h); b.uniform("edge", edge); b.uniform("depth", depth); b.uniform("through", through); b.uniform("corner", corner); b.uniform("bright", bright); b.uniform("base", base)
         org.jetbrains.skia.ImageFilter.makeRuntimeShader(b, "content", null).asComposeRenderEffect() } }

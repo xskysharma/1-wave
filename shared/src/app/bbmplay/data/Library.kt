@@ -159,10 +159,10 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     fun sound(f: (SoundSettings) -> SoundSettings) = change { it.copy(sound = f(it.sound)) }
     fun like(t: Track) {
         val after = _data.updateAndGet { d ->
-            d.copy(liked = if (d.liked.any { it.id == t.id }) d.liked.filter { it.id != t.id } else listOf(t) + d.liked)
+            if (d.liked.any { it.id == t.id }) d.copy(liked = d.liked.filter { it.id != t.id }) else d.copy(liked = listOf(t) + d.liked, hidden = d.hidden - t.id)
         }
         dirty.trySend(Unit)
-        if (after.settings.kiss && after.settings.motion)
+        if (after.settings.kiss)
             events.tryEmit(if (after.liked.firstOrNull()?.id == t.id) SongReaction.Like else SongReaction.Unlike)
     }
     /** Takes the likes back from many songs at once, without a reaction for each. */
@@ -172,10 +172,11 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     fun isLiked(id: String) = data.value.liked.any { it.id == id }
     fun keep(c: Card) = change { d -> d.copy(saved = if (d.saved.any { it.id == c.id }) d.saved.filter { it.id != c.id } else listOf(c) + d.saved) }
     fun station(t: Track) = change { d -> d.copy(stations = if (d.stations.any { it.id == t.id }) d.stations.filter { it.id != t.id } else listOf(t) + d.stations) }
+    /** Dislikes a song, or takes the dislike back. It then stays out of recommendations, and is no longer a liked song. */
     fun hide(id: String) {
-        val after = _data.updateAndGet { d -> d.copy(hidden = if (id in d.hidden) d.hidden - id else d.hidden + id) }
+        val after = _data.updateAndGet { d -> if (id in d.hidden) d.copy(hidden = d.hidden - id) else d.copy(hidden = d.hidden + id, liked = d.liked.filter { it.id != id }) }
         dirty.trySend(Unit)
-        if (after.settings.kiss && after.settings.motion && id in after.hidden) events.tryEmit(SongReaction.Hide)
+        if (after.settings.kiss && id in after.hidden) events.tryEmit(SongReaction.Hide)
     }
     fun searched(q: String) = change { d -> d.copy(searches = (listOf(q) + d.searches.filter { !it.equals(q, true) }).take(20)) }
     fun forgetSearch(q: String?) = change { d -> d.copy(searches = if (q == null) emptyList() else d.searches - q) }

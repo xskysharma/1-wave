@@ -40,7 +40,7 @@ fun ReactionOverlay(app: Bbm, modifier: Modifier = Modifier, compact: Boolean = 
     val mug = remember { Mug() }
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // As large as the screen has room for, and never so large that it covers the page.
-        val face = if (compact) 62.dp else (minOf(maxWidth, maxHeight) * 0.44f).coerceIn(110.dp, if (brief) 140.dp else 220.dp)
+        val face = if (compact) 62.dp else (minOf(maxWidth, maxHeight) * 0.44f).coerceIn(110.dp, if (brief) 140.dp else if (LocalForm.current == Form.Desk) 260.dp else 220.dp)
         // Room around the face for what flies off it, as a layer that fades cuts off what lies outside.
         Canvas(Modifier.requiredSize(face * 2.8f).graphicsLayer { alpha = 1f - ramp(time.value, 1.62f, 1.8f) }) { company(mood == Reaction.Like, time.value, mug, face.toPx() / 2f, if (compact) 0 else if (brief) 1 else 2) }
     }

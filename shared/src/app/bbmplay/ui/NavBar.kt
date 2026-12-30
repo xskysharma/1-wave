@@ -49,7 +49,7 @@ internal class Tab(val page: Page, val name: String, val icon: ImageVector)
 internal val tabs = listOf(Tab(Page.Home, "Home", Icons.Rounded.Home), Tab(Page.Explore, "Explore", Icons.Rounded.Explore), Tab(Page.Mine, "Library", Icons.Rounded.LibraryMusic))
 
 /** The measures of the bar at the foot. They are the same on every page. */
-internal object Bar { val Tall = 48.dp; val Wide = 50.dp; val Song = 66.dp; val Gap = 8.dp; val Below = 8.dp; /** One sign, when song and signs share a line. */ val Close = 45.dp }
+internal object Bar { val Tall = 44.dp; val Wide = 48.dp; /** A sign in it. */ val Sign = 23.dp; /** From the rim to the lit capsule. */ val Inset = 3.5.dp; val Song = 66.dp; val Gap = 8.dp; val Below = 8.dp; /** One sign, when song and signs share a line. */ val Close = 45.dp }
 
 /** How far the floating bar is drawn together: it follows the hand while a page is scrolled and settles on one side when it rests. */
 internal class Fold(private val reach: Float, private val fixed: Boolean = false) : NestedScrollConnection { var goal by mutableFloatStateOf(0f); var down = false
@@ -93,10 +93,10 @@ internal fun FootBar(app: Bbm, fold: Fold, l: List<Tab>, modifier: Modifier, tal
 private fun TabBar(app: Bbm, l: List<Tab>) { val menu = LocalMenu.current; val nav = app.nav
     val at = if (nav.spot) l.size else l.indexOfFirst { it.page == nav.current.page }.let { if (it >= 0) it else l.indexOfFirst { t -> t.page == nav.tab } }
     Box(Modifier.fillMaxSize()) { SmokePane()
-        Glider(l.size + 1, at, Modifier.fillMaxSize().padding(3.5.dp), glass = true, name = { l.getOrNull(it)?.name ?: "Search" },
+        Glider(l.size + 1, at, Modifier.fillMaxSize().padding(horizontal = Bar.Inset), glass = true, inset = Bar.Inset, name = { l.getOrNull(it)?.name ?: "Search" },
             onPick = { i -> l.getOrNull(i)?.let { nav.go(it.page) } ?: run { nav.spot = true } },
             onHold = { i -> if (i == l.size) menu(searches(app)) else if (i < 3) menu(more(app, i, menu)) },
-            lit = { i -> val t = l.getOrNull(i); val c = paint.text; if (t?.page == Page.SettingsPage) Sign(true, true, 25.dp, c) { Ic(t.icon, 25.dp, c) } else Ic(BarIcons.lit(t?.page), 25.dp, c) }) { i, c -> val t = l.getOrNull(i); Sign(t?.page == Page.SettingsPage, false, 25.dp, c) { Ic(t?.icon ?: Icons.Rounded.Search, 25.dp, c) } } } }
+            lit = { i -> val t = l.getOrNull(i); val c = paint.text; if (t?.page == Page.SettingsPage) Sign(true, true, Bar.Sign, c) { Ic(t.icon, Bar.Sign, c) } else Ic(BarIcons.lit(t?.page), Bar.Sign, c) }) { i, c -> val t = l.getOrNull(i); Sign(t?.page == Page.SettingsPage, false, Bar.Sign, c) { Ic(t?.icon ?: Icons.Rounded.Search, Bar.Sign, c) } } } }
 
 /** The signs of the bar as they stand in the lit capsule: filled, or in a stronger line where there is nothing to fill. */
 private object BarIcons {
@@ -137,10 +137,10 @@ internal fun MiniPlayer(app: Bbm, k: State<Float>) {
             true
         }) { SmokePane(words = true)
         val dur = app.player.durationMs
-        Row(Modifier.fillMaxSize().padding(start = 5.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 // The song's way round its own picture.
-                Box(Modifier.size(38.dp).drawBehind { val w = 2.dp.toPx(); val v = if (dur > 0) (pos.value.toFloat() / dur).coerceIn(0f, 1f) else 0f; val o = Offset(w / 2, w / 2); val z = Size(size.width - w, size.height - w); drawArc(p.text.copy(0.18f), 0f, 360f, false, o, z, style = Stroke(w)); drawArc(p.accent, -90f, 360f * v, false, o, z, style = Stroke(w, cap = StrokeCap.Round)) }, contentAlignment = Alignment.Center) { Art(t.art, Modifier.size(32.dp).origin(true), CircleShape, 320, if (t.live) Icons.Rounded.Radio else Icons.Rounded.MusicNote) }
+                Box(Modifier.size(36.dp).drawBehind { val w = 2.dp.toPx(); val v = if (dur > 0) (pos.value.toFloat() / dur).coerceIn(0f, 1f) else 0f; val o = Offset(w / 2, w / 2); val z = Size(size.width - w, size.height - w); drawArc(p.text.copy(0.18f), 0f, 360f, false, o, z, style = Stroke(w)); drawArc(p.accent, -90f, 360f * v, false, o, z, style = Stroke(w, cap = StrokeCap.Round)) }, contentAlignment = Alignment.Center) { Art(t.art, Modifier.size(30.dp).origin(true), CircleShape, 320, if (t.live) Icons.Rounded.Radio else Icons.Rounded.MusicNote) }
                 Spacer(Modifier.width(9.dp)); Column { T(t.title, Type.item.copy(fontSize = 14.5.sp, lineHeight = 18.sp)); val e = s.error; T(e ?: t.artist, Type.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = if (e != null) p.accent else p.soft) } }
             if (!small) Box(Modifier.yields(k)) { Heart(t, 42.dp) }; PlayPause(44.dp, Color.Transparent, p.text); if (!small) Box(Modifier.yields(k)) { RoundB(Icons.Rounded.SkipNext, "Next", 44.dp, 24.dp) { app.player.next() } }
         }

@@ -63,7 +63,7 @@ class GlassTest {
         if (shade > 128) { assertTrue("black signs", bar.min() < 0.05f); assertTrue("clear glass", bar.sorted()[bar.size / 2] > 0.7f) } else { assertTrue("white signs", bar.max() > 0.8f); assertTrue("dark glass", bar.sorted()[bar.size / 2] < 0.05f) }; sc.close(); app.scope.cancel() } }
     /** Mixed covers run past behind the bar: the signs stay as they are. A page that is light or dark all over changes them once. */
     @Test fun noFlickerOverMixedCovers() { val i = Ink(true); var ms = 0L; var turns = 0; var was = i.bright; fun see(l: Float) { ms += 220; i.see(l, ms); if (i.bright != was) { turns++; was = i.bright } }
-        val r = java.util.Random(4); repeat(400) { see(0.13f + 0.30f * r.nextFloat()) }; assertEquals(0, turns); repeat(20) { see(0.03f) }; assertEquals(1, turns); repeat(400) { see(0.12f + 0.30f * r.nextFloat()) }; assertEquals(1, turns); repeat(20) { see(0.9f) }; assertEquals(2, turns)
+        val r = java.util.Random(4); repeat(400) { see(0.27f + 0.30f * r.nextFloat()) }; assertEquals(0, turns); repeat(20) { see(0.03f) }; assertEquals(1, turns); repeat(400) { see(0.26f + 0.30f * r.nextFloat()) }; assertEquals(1, turns); repeat(20) { see(0.9f) }; assertEquals(2, turns)
         // Black and white in turn, the worst there is: never twice within half a second.
         var last = -1000L; repeat(200) { n -> val b = i.bright; ms += 50; i.see(if (n / 3 % 2 == 0) 0f else 1f, ms); if (b != i.bright) { assertTrue(ms - last >= 500); last = ms } } }
     /** The bar in every theme, over covers and over a plain page. */

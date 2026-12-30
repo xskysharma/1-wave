@@ -23,6 +23,9 @@ class EmojiTest {
     @Test fun greetings() = picture("emoji-greetings", 1640, 1240) { Column(Modifier.fillMaxSize()) { for (g in listOf(Color(0xFF121216), Color(0xFFF6F1E7))) Row(Modifier.fillMaxWidth().weight(1f).background(g).padding(10.dp)) { for (d in Daytime.entries) Column { Smiley(190.dp, day = d, pose = 0f); Row { Smiley(58.dp, day = d, pose = 0f); Smiley(58.dp, day = d, pose = 1f); Smiley(58.dp, day = d, pose = 2f) } } } } }
     @Test fun moments() = picture("emoji-reactions", 2400, 1200) { Column(Modifier.fillMaxSize()) { for (happy in listOf(true, false)) Row(Modifier.fillMaxWidth().weight(1f).background(if (happy) Color(0xFF121216) else Color(0xFFF6F1E7))) { for (t in listOf(0.12f, 0.45f, 0.62f, 0.9f, 1.3f)) Canvas(Modifier.weight(1f).fillMaxHeight()) { company(happy, t, Mug(), 60.dp.toPx(), 2) } } } }
 
+    @Test fun aSongIsLikedOrDislikedNeverBoth() = runBlocking(Dispatchers.Main) { val dir = kotlin.io.path.createTempDirectory().toFile(); val a = Bbm(Shots.Fake(Form.Desk, dir)); val s = Track("one", "One"); fun now() = a.library.isLiked("one") to ("one" in a.library.data.value.hidden)
+        try { a.like(s); assertEquals(true to false, now()); a.library.hide("one"); assertEquals(false to true, now()); a.like(s); assertEquals(true to false, now()); a.library.hide("one"); a.library.hide("one"); assertEquals(false to false, now()) } finally { a.scope.cancel(); dir.deleteRecursively() } }
+
     /** Counts the points that differ from the page at rest. */
     @Test fun aFaceForEachAndThenGone() = runBlocking(Dispatchers.Main) { for (light in listOf(false, true)) { val dir = kotlin.io.path.createTempDirectory().toFile(); val a = Bbm(Shots.Fake(Form.Phone, dir)); a.light = light; val song = Track("one", "One")
         val sc = ImageComposeScene(412, 600, Density(1f), coroutineContext = Dispatchers.Main) { CompositionLocalProvider(LocalApp provides a) { BbmTheme(a, Form.Phone, false, null, false) { ReactionOverlay(a) } } }; var now = 0L
@@ -30,6 +33,6 @@ class EmojiTest {
         try { assertEquals(0, run(200))
             for (act in listOf<() -> Unit>({ a.like(song) }, { a.like(song) }, { a.library.hide(song.id) })) { act(); delay(5); val n = run(720); assertTrue("light=$light: $n", n > 300); assertEquals("light=$light", 0, run(1500)) }
             a.library.hide(song.id); delay(5); assertEquals("allowed again: nothing to cry about", 0, run(720))
-            a.library.settings { it.copy(kiss = false) }; a.like(song); delay(5); assertEquals("switched off", 0, run(720))
+            a.library.settings { it.copy(motion = false) }; a.library.hide(song.id); delay(5); assertTrue("a still background does not take the faces away", run(720) > 300); assertEquals(0, run(1500)); a.library.settings { it.copy(kiss = false) }; a.like(song); delay(5); assertEquals("switched off", 0, run(720))
         } finally { sc.close(); a.scope.cancel(); dir.deleteRecursively() } } }
 }

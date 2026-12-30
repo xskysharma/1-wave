@@ -29,7 +29,7 @@ object Smoke {
      * How much of the light comes through while the signs are white. What is dark behind the glass loses a sixth and white three fifths, so the page is plain to see, and white signs keep three to one.
      * A pane with words on it holds back a little more: small words need four and a half to one.
      */
-    const val SIGNS = 0.84f; const val WORDS = 0.78f; /** Behind milky glass there is only soft colour: it may come through whole. */ const val MILK_WORDS = 0.87f
+    const val SIGNS = 0.84f; const val WORDS = 0.78f;
     /** While the signs are black: white stays white, and black behind the glass is lifted to this. */
     const val FLOOR = 0.47f; const val FLOOR_WORDS = 0.55f
     /** The same where no program of ours can run on the graphics chip: how thick the veil is, black or white. */
@@ -50,7 +50,6 @@ uniform float through;
 uniform float corner;
 uniform float bright;
 uniform float base;
-uniform float hem;
 half4 main(float2 p) {
     float r = min(corner, min(size.x, size.y) * 0.5);
     float2 c = p - size * 0.5;
@@ -68,7 +67,7 @@ half4 main(float2 p) {
     half3 x = half3(red, g.g, blue);
     half grey = dot(x, half3(0.2126, 0.7152, 0.0722));
     x = clamp(mix(half3(grey), x, 1.25), 0.0, 1.0);
-    half3 dark = x * half(through * (1.0 - hem * t * t * t)) / (1.0 + grey);
+    half3 dark = x * half(through * (1.0 - 0.42 * t * t * t)) / (1.0 + grey);
     half3 clear = (half3(base) + x * half(1.0 - base)) * half(1.0 - 0.10 * t * t * t);
     x = mix(dark, clear, half(bright));
     return half4(min(x, half3(g.a)), g.a);
@@ -77,14 +76,14 @@ half4 main(float2 p) {
 }
 
 /** Makes the lens for a pane of this size. It is asked again whenever the pane changes its size, so the program behind it is kept. */
-fun interface GlassLens { fun of(width: Float, height: Float, edge: Float, depth: Float, through: Float, corner: Float, /** 0 with white signs, 1 with black ones. */ bright: Float, base: Float, /** How much darker it gets at the edge. */ hem: Float): RenderEffect }
+fun interface GlassLens { fun of(width: Float, height: Float, edge: Float, depth: Float, through: Float, corner: Float, /** 0 with white signs, 1 with black ones. */ bright: Float, base: Float): RenderEffect }
 
 /** The colours of what stands on the glass while it is dark behind it. */
-fun smoked(p: Paint): Paint = staged(p).copy(ground = Color(0xFF101114), panel = Color(0xFF1A1B1E), soft = Color.White.copy(0.95f), faint = Color.White.copy(0.66f), accent = if (p.accent.luminance() < 0.22f) Color.White else p.accent, onAccent = if (p.accent.luminance() < 0.22f) Color.Black else p.onAccent)
+fun smoked(p: Paint): Paint = staged(p).copy(ground = Color(0xFF101114), panel = Color(0xFF1A1B1E), card = Color(0xFF1A1B1E), soft = Color.White.copy(0.95f), faint = Color.White.copy(0.66f), accent = if (p.accent.luminance() < 0.22f) Color.White else p.accent, onAccent = if (p.accent.luminance() < 0.22f) Color.Black else p.onAccent)
 /** And while it is light. An accent made for a dark page gives way to black. */
 fun clear(p: Paint): Paint { val ink = Color(0xFF0C0D10); val own = contrast(p.accent, Color(0xFFC4C4C4)) >= 3f
-    return p.copy(dark = false, pure = false, ground = Color(0xFFF7F7F9), panel = Color.White, text = ink, name = ink, soft = ink.copy(0.92f), faint = ink.copy(0.70f), line = ink.copy(0.14f), high = ink.copy(0.10f), accent = if (own) p.accent else ink, onAccent = if (own) p.onAccent else Color.White) }
-private fun between(a: Paint, b: Paint, x: Float) = if (x <= 0f) a else if (x >= 1f) b else (if (x < 0.5f) a else b).copy(ground = lerp(a.ground, b.ground, x), panel = lerp(a.panel, b.panel, x), text = lerp(a.text, b.text, x), name = lerp(a.name, b.name, x), soft = lerp(a.soft, b.soft, x), faint = lerp(a.faint, b.faint, x), line = lerp(a.line, b.line, x), high = lerp(a.high, b.high, x), accent = lerp(a.accent, b.accent, x), onAccent = lerp(a.onAccent, b.onAccent, x))
+    return p.copy(dark = false, pure = false, ground = Color(0xFFF7F7F9), panel = Color.White, card = Color.White, glow = Color.White, second = Color(0xFFD6D6DB), text = ink, name = ink, soft = ink.copy(0.92f), faint = ink.copy(0.70f), line = ink.copy(0.14f), high = ink.copy(0.10f), accent = if (own) p.accent else ink, onAccent = if (own) p.onAccent else Color.White, fill = if (own) p.fill else ink, onFill = if (own) p.onFill else Color.White) }
+private fun between(a: Paint, b: Paint, x: Float) = if (x <= 0f) a else if (x >= 1f) b else (if (x < 0.5f) a else b).copy(ground = lerp(a.ground, b.ground, x), panel = lerp(a.panel, b.panel, x), card = lerp(a.card, b.card, x), text = lerp(a.text, b.text, x), name = lerp(a.name, b.name, x), soft = lerp(a.soft, b.soft, x), faint = lerp(a.faint, b.faint, x), line = lerp(a.line, b.line, x), high = lerp(a.high, b.high, x), accent = lerp(a.accent, b.accent, x), onAccent = lerp(a.onAccent, b.onAccent, x))
 
 /**
  * Whether the signs of a bar are black or white. All panes of one bar decide together, by how light it is behind them on the whole.
@@ -95,7 +94,7 @@ internal class Ink(bright: Boolean) { var bright by mutableStateOf(bright); priv
     fun see(light: Float, ms: Long, /** Something else altogether lies behind it now. */ fresh: Boolean = false, /** The page has come to rest: this is what counts, not what ran past. */ rest: Boolean = false) { seen = if (fresh || rest || seen < 0f) light else seen + (light - seen) * 0.3f; if (!fresh && ms - turned < 500) return
         val b = if (bright) seen > DARK else seen > LIGHT; if (b != bright) { bright = b; turned = ms } }
     fun rest(theme: Boolean) { seen = -1f; bright = theme }
-    companion object { const val DARK = 0.17f; const val LIGHT = 0.41f } }
+    companion object { const val DARK = 0.30f; const val LIGHT = 0.53f } }
 /** The page's own colour, for where it leaves a gap. */
 private val LocalGround = compositionLocalOf { Color.Black }
 internal val LocalInk = compositionLocalOf<Ink?> { null }
@@ -128,14 +127,14 @@ private suspend fun behind(haze: HazeState, panes: Collection<Rect>, ground: Col
  * And each one is a live blur of its own: buttons that stand together share one pill. Several pills in one `OnSmoke { }` turn black or white together.
  */
 @Composable
-fun Smoked(modifier: Modifier = Modifier, words: Boolean = false, corner: Dp = Dp.Unspecified, lift: Dp = 10.dp, frost: Boolean = false, align: Alignment = Alignment.Center, content: @Composable BoxScope.() -> Unit) = Box(modifier, align) { val pill = @Composable { SmokePane(words, lift, frost, corner); content() }; if (LocalInk.current != null) pill() else OnSmoke { pill() } }
+fun Smoked(modifier: Modifier = Modifier, words: Boolean = false, corner: Dp = Dp.Unspecified, lift: Dp = 10.dp, align: Alignment = Alignment.Center, content: @Composable BoxScope.() -> Unit) = Box(modifier, align) { val pill = @Composable { SmokePane(words, lift, corner); content() }; if (LocalInk.current != null) pill() else OnSmoke { pill() } }
 
 /**
  * The pane itself, laid under what a bar holds. It steps down with the device: a live blur with a lens, a live blur, clear glass without either, and a solid pane when the glass is switched off.
  * It has a switch of its own and does not ask whether sheets are frosted.
  */
 @Composable
-fun BoxScope.SmokePane(/** Words stand on it: what lies behind melts further, so that the two are never read together. */ words: Boolean = false, lift: Dp = 10.dp, /** Milky instead of clear, for places where only soft colour lies behind: clear glass would not be seen there. */ frost: Boolean = false, /** Of a card; left out, the ends are round. */ corner: Dp = Dp.Unspecified) {
+fun BoxScope.SmokePane(/** Words stand on it: what lies behind melts further, so that the two are never read together. */ words: Boolean = false, lift: Dp = 10.dp, /** Of a card; left out, the ends are round. */ corner: Dp = Dp.Unspecified) {
     val shape = if (corner.isSpecified) RoundedCornerShape(corner) else CircleShape
     val app = LocalApp.current; val haze = LocalHaze.current; val d by app.library.data.collectAsState(); val glass = d.settings.navigationGlass; val ground = LocalGround.current
     val live = glass && haze != null && app.platform.blurs && !app.light && LocalForm.current != Form.Tv
@@ -144,26 +143,25 @@ fun BoxScope.SmokePane(/** Words stand on it: what lies behind melts further, so
     if (ink != null) DisposableEffect(ink, live) { ink.watched = live; onDispose { ink.panes.remove(own) } }
     if (ink != null) Box(Modifier.matchParentSize().onGloballyPositioned { ink.panes[own] = Rect(it.positionInWindow(), it.size.toSize()) })
     if (live) Box(Modifier.matchParentSize().shadow(lift, shape, clip = false).clip(shape)
-        .then(if (lens != null) Modifier.graphicsLayer { if (size.minDimension >= 2f) { val side = minOf(size.minDimension, 52.dp.toPx()); renderEffect = lens.of(size.width, size.height, side * 0.40f, side * 0.46f, if (frost) (if (words) Smoke.MILK_WORDS else 1f) else if (words) Smoke.WORDS else Smoke.SIGNS, if (corner.isSpecified) corner.toPx() else size.minDimension / 2, shade(), if (words) Smoke.FLOOR_WORDS else Smoke.FLOOR, if (frost) 0f else 0.42f) } } else Modifier)
-        .hazeEffect(haze!!) { blurRadius = if (frost) (if (skiko) 7.2.dp else 19.8.dp) else (if (skiko) 0.65.dp else 1.8.dp) * if (words) 3.8f else 1f; noiseFactor = 0f; inputScale = if (skiko) HazeInputScale.Fixed(0.5f) else HazeInputScale.Auto; backgroundColor = ground; tints = if (lens != null) emptyList() else listOf(HazeTint(veil(words, shade()))) })
+        .then(if (lens != null) Modifier.graphicsLayer { if (size.minDimension >= 2f) { val side = minOf(size.minDimension, 52.dp.toPx()); renderEffect = lens.of(size.width, size.height, side * 0.40f, side * 0.46f, if (words) Smoke.WORDS else Smoke.SIGNS, if (corner.isSpecified) corner.toPx() else size.minDimension / 2, shade(), if (words) Smoke.FLOOR_WORDS else Smoke.FLOOR) } } else Modifier)
+        .hazeEffect(haze!!) { blurRadius = (if (skiko) 0.65.dp else 1.8.dp) * if (words) 3.8f else 1f; noiseFactor = 0f; inputScale = if (skiko) HazeInputScale.Fixed(0.5f) else HazeInputScale.Auto; backgroundColor = ground; tints = if (lens != null) emptyList() else listOf(HazeTint(veil(words, shade()))) })
     else Box(Modifier.matchParentSize().clip(shape).drawBehind { drawRect(if (glass) veil(words, shade()) else lerp(Smoke.Solid, Smoke.SolidLight, shade())) })
-    if (frost && glass) Box(Modifier.matchParentSize().clip(shape).background(Frost))
-    Box(Modifier.matchParentSize().smokeRim(corner, frost && glass, shade))
+    Box(Modifier.matchParentSize().smokeRim(corner, shade))
 }
-/** Light caught in the milk of the pane: most of it under the upper edge, a little rising again from below. */
-private val Frost = Brush.verticalGradient(0f to Color.White.copy(0.25f), 0.45f to Color.White.copy(0.13f), 0.8f to Color.White.copy(0.11f), 1f to Color.White.copy(0.18f))
 internal fun veil(words: Boolean, x: Float) = lerp(Color(0xFF060709).copy(if (words) Smoke.KEEPS_WORDS else Smoke.KEEPS), Color.White.copy(if (words) Smoke.VEIL_WORDS else Smoke.VEIL), x)
 
 /** The body of the glass gets darker right before its edge, and the edge catches a hair of light, most of it above. On a light page a hair of shade says where it ends. */
-internal fun Modifier.smokeRim(corner: Dp, milk: Boolean, bright: () -> Float): Modifier = drawWithCache {
+internal fun Modifier.smokeRim(corner: Dp, bright: () -> Float): Modifier = drawWithCache {
     val r = if (corner.isSpecified) minOf(corner.toPx(), size.minDimension / 2) else size.minDimension / 2; val fine = 0.9.dp.toPx(); val band = 4.5.dp.toPx()
     fun rim(a: Float, b: Float, c: Float) = Brush.verticalGradient(0f to Color.White.copy(a), 0.3f to Color.White.copy(b), 0.7f to Color.White.copy(b), 1f to Color.White.copy(c))
-    val light = if (milk) Brush.verticalGradient(0f to Color.White.copy(0.68f), 0.35f to Color.White.copy(0.24f), 0.7f to Color.White.copy(0.16f), 1f to Color.White.copy(0.44f)) else rim(0.46f, 0.17f, 0.50f); val white = rim(1f, 0.62f, 0.95f)
+    val light = rim(0.30f, 0.10f, 0.36f); val white = rim(1f, 0.62f, 0.95f)
     val sheen = Brush.verticalGradient(0f to Color.White.copy(0.07f), 0.5f to Color.White.copy(0.015f), 1f to Color.Transparent)
+    // The light comes from the upper left and leaves at the lower right: there the edge gleams.
+    val reach = minOf(size.width * 0.34f, size.height * 2.4f) / size.width; val gleam = Brush.linearGradient(0f to Color.White.copy(0.62f), reach to Color.Transparent, 1f - reach to Color.Transparent, 1f to Color.White.copy(0.52f), start = Offset.Zero, end = Offset(size.width, size.height))
     onDrawBehind { val x = bright()
         fun line(w: Float, at: Float, brush: Brush, a: Float) { if (a > 0.004f) drawRoundRect(brush, Offset(at, at), Size(size.width - 2 * at, size.height - 2 * at), CornerRadius(r - at), alpha = a, style = Stroke(w)) }
         drawRoundRect(sheen, Offset.Zero, size, cornerRadius = CornerRadius(r)); val black = SolidColor(Color.Black)
-        for (k in 1..3) { val w = band * k / 3; val deep = if (milk) 0.10f else 0.16f; line(w, w / 2, black, deep + (0.022f - deep) * x) }
-        line(fine, fine / 2, light, 1f - x); line(fine, -fine / 2, black, 0.16f * x); line(fine * 1.2f, fine * 0.6f, white, x)
+        for (k in 1..3) { val w = band * k / 3; line(w, w / 2, black, 0.16f + (0.022f - 0.16f) * x) }
+        line(fine, fine / 2, light, 1f - x); line(fine * 1.25f, fine * 0.62f, gleam, 1f - x); line(fine, -fine / 2, black, 0.16f * x); line(fine * 1.2f, fine * 0.6f, white, x)
     }
 }

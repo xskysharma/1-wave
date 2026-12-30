@@ -26,14 +26,14 @@ import kotlin.math.*
  * A finger can also take the bright pane and carry it: where it is let go, that button is pressed.
  */
 @Composable
-fun Glider(count: Int, chosen: Int, modifier: Modifier = Modifier, vertical: Boolean = false, radius: Dp = 100.dp, row: Dp = 44.dp, seam: Dp = 0.dp, seamAt: Int = 0, name: (Int) -> String, onPick: (Int) -> Unit, onHold: ((Int) -> Unit)? = null, /** The chosen pane is clear glass itself, for bars of clear glass. */ glass: Boolean = false, /** What a button shows inside the chosen pane, where it differs. */ lit: (@Composable (Int) -> Unit)? = null, item: @Composable (Int, Color) -> Unit) {
+fun Glider(count: Int, chosen: Int, modifier: Modifier = Modifier, vertical: Boolean = false, radius: Dp = 100.dp, row: Dp = 44.dp, seam: Dp = 0.dp, seamAt: Int = 0, name: (Int) -> String, onPick: (Int) -> Unit, onHold: ((Int) -> Unit)? = null, /** The chosen pane is clear glass itself, for bars of clear glass. */ glass: Boolean = false, /** How far a pane keeps from the long edges of a row, while its buttons can be touched over the whole height. */ inset: Dp = 0.dp, /** What a button shows inside the chosen pane, where it differs. */ lit: (@Composable (Int) -> Unit)? = null, item: @Composable (Int, Color) -> Unit) {
     val p = paint; val app = LocalApp.current; val still = LocalStill.current; val tv = LocalForm.current == Form.Tv; val scope = rememberCoroutineScope(); val pick by rememberUpdatedState(onPick); val present by rememberUpdatedState(chosen)
     var over by remember { mutableIntStateOf(-1) }; var drag by remember { mutableStateOf<Float?>(null) }; var touch by remember { mutableStateOf(false) }; var spot by remember { mutableStateOf(Offset.Zero) }; var last by remember { mutableIntStateOf(chosen.coerceAtLeast(0)) }; if (chosen >= 0) last = chosen
     val s = rememberStretch(drag ?: last.toFloat(), drag != null); val shown = animateFloatAsState(if (chosen >= 0 || drag != null) 1f else 0f, if (still) snap() else tween(160), label = "lit"); val lift = animateFloatAsState(if (drag != null) 1f else 0f, spring(0.6f, 500f), label = "lift")
     val a = remember { Animatable(0f) }; val b = remember { Animatable(0f) }; val glow = remember { Animatable(0f) }
     LaunchedEffect(over, drag != null) { if (over >= 0 && drag == null) { val to = over.toFloat(); if (glow.value < 0.05f) { a.snapTo(to); b.snapTo(to) } else { val up = to > b.value; launch { a.animateTo(to, if (up) Springs.trail else Springs.lead) }; launch { b.animateTo(to, if (up) Springs.lead else Springs.trail) } }; launch { glow.animateTo(1f, tween(140)) } } else glow.animateTo(0f, tween(220)) }
     fun DrawScopeLike.place(v: Float): Float = if (vertical) v * row.toPx() + seam.toPx() * (v - (seamAt - 1)).coerceIn(0f, 1f) else v * size.width / count
-    fun DrawScopeLike.pane(from: Float, to: Float): Rect { val u = if (vertical) row.toPx() else size.width / count; val x = place(from); val y = place(to) + u; return if (vertical) Rect(0f, x, size.width, y) else Rect(x, 0f, y, size.height) }
+    fun DrawScopeLike.pane(from: Float, to: Float): Rect { val u = if (vertical) row.toPx() else size.width / count; val x = place(from); val y = place(to) + u; return if (vertical) Rect(0f, x, size.width, y) else Rect(x, inset.toPx(), y, size.height - inset.toPx()) }
     val selection = if (p.dark) Color(0xFF727277).copy(.55f) else p.card.copy(.92f)
     val ink = if (glass) p.text else if (p.dark) Color.White else Color(0xFF171719); val shade = LocalInk.current?.shade
     val path = remember { Path() }
@@ -55,11 +55,9 @@ fun Glider(count: Int, chosen: Int, modifier: Modifier = Modifier, vertical: Boo
                 drawPath(path, Brush.verticalGradient(listOf(Color.White.copy((if (tv) 0.9f else 0.30f) * g), Color.White.copy((if (tv) 0.7f else 0.06f) * g)), q.top, q.bottom), style = Stroke((if (tv) 2 else 1).dp.toPx())) }
             if (glass && shown.value > 0.01f) { val e = 2.dp.toPx() * lift.value; val q = d.pane(s.from, s.to).inflate(e); val k = CornerRadius(r.x + e); val x = shown.value; val w = 0.8.dp.toPx(); val rim = Rect(q.left + w / 2, q.top + w / 2, q.right - w / 2, q.bottom - w / 2)
                 val b = shade?.value ?: if (p.dark) 0f else 1f
-                // On milky glass over a stage, where nothing turns black, the capsule is thinner and has a brighter edge.
-                val stage = shade == null && p.dark
-                drawRoundRect(if (stage) Brush.verticalGradient(listOf(Color.White.copy(0.11f), Color.White.copy(0.13f)), q.top, q.bottom) else SolidColor(lerp(Color.White.copy(0.175f), Color.Black.copy(0.105f), b)), q.topLeft, q.size, k, alpha = x)
+                drawRoundRect(lerp(Color.White.copy(0.175f), Color.Black.copy(0.105f), b), q.topLeft, q.size, k, alpha = x)
                 drawRoundRect(Brush.radialGradient(listOf(Color.White.copy(0.03f + 0.06f * lift.value), Color.Transparent), q.center, q.width * 0.6f), q.topLeft, q.size, k, alpha = x)
-                drawRoundRect(Brush.verticalGradient(if (stage) listOf(Color.White.copy(0.42f), Color.White.copy(0.14f), Color.White.copy(0.28f)) else listOf(Color.White.copy(0.24f + 0.40f * b), Color.White.copy(0.08f + 0.12f * b), Color.White.copy(0.16f + 0.54f * b)), q.top, q.bottom), rim.topLeft, rim.size, k, alpha = x, style = Stroke(w)) }
+                drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(0.24f + 0.40f * b), Color.White.copy(0.08f + 0.12f * b), Color.White.copy(0.16f + 0.54f * b)), q.top, q.bottom), rim.topLeft, rim.size, k, alpha = x, style = Stroke(w)) }
             else if (shown.value > 0.01f) { val e = 2.5.dp.toPx() * lift.value; val q = d.pane(s.from, s.to).inflate(e); val k = CornerRadius(r.x + e); val x = shown.value; for (i in 3 downTo 1) { val o = i * 0.6.dp.toPx(); drawRoundRect(Color.Black.copy(0.035f * x), Offset(q.left - o, q.top - o + 1.4.dp.toPx()), Size(q.width + 2 * o, q.height + 2 * o), CornerRadius(k.x + o)) }
                 drawRoundRect(selection, q.topLeft, q.size, k, alpha = x)
             drawRoundRect(p.line, q.topLeft, q.size, k, alpha = x, style = Stroke(1.dp.toPx())) } }
