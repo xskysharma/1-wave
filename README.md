@@ -2,20 +2,20 @@
 
 <p align="center"><strong>All your music in one app, without ads and without an account.</strong><br>
 Android phones and tablets · Android TV · Windows 10 and 11 · Linux<br>
-Version 2.0.20 · Developed by Aakash Sharma</p>
+Version 2.0.21 · Developed by Aakash Sharma</p>
 
-## Download 1-wave 2.0.20
+## Download 1-wave 2.0.21
 
 | Device | File |
 | --- | --- |
-| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.20-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Android.apk) |
-| Android TV, Google TV, Fire TV | [1-wave-2.0.20-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Android-TV.apk) |
-| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.20-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Windows-x64-Setup.exe) |
-| Windows 11 on Snapdragon | [1-wave-2.0.20-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Windows-ARM64-Setup.exe) |
-| Windows 10 and 11 (Intel, AMD), no install | [1-wave-2.0.20-Windows-x64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Windows-x64-Portable.zip) | 
-| Windows 11 on Snapdragon, no install | [1-wave-2.0.20-Windows-ARM64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Windows-ARM64-Portable.zip) |
-| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.20-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Linux-x86_64.deb) |
-| Any other Linux | [1-wave-2.0.20-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Linux-x86_64.AppImage) |
+| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.21-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Android.apk) |
+| Android TV, Google TV, Fire TV | [1-wave-2.0.21-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Android-TV.apk) |
+| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.21-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Windows-x64-Setup.exe) |
+| Windows 11 on Snapdragon | [1-wave-2.0.21-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Windows-ARM64-Setup.exe) |
+| Windows 10 and 11 (Intel, AMD), no install | [1-wave-2.0.21-Windows-x64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Windows-x64-Portable.zip) | 
+| Windows 11 on Snapdragon, no install | [1-wave-2.0.21-Windows-ARM64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Windows-ARM64-Portable.zip) |
+| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.21-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Linux-x86_64.deb) |
+| Any other Linux | [1-wave-2.0.21-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Linux-x86_64.AppImage) |
 
 All releases: https://github.com/xskysharma/1-wave/releases
 
@@ -40,18 +40,23 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 </tr>
 </table>
 
-### 1-wave 2.0.17 on Windows and Linux
+### 1-wave 2.0.21 on Windows and Linux
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Home Good night</strong><br><br><img src="docs/images/desktop-home-2016.png" width="100%" alt="1-wave 2.0.16 desktop Home Good night"></td>
-<td width="50%" valign="top" align="center"><strong>Search Honey Singh</strong><br><br><img src="docs/images/desktop-search-2016.png" width="100%" alt="1-wave 2.0.16 desktop Search Honey Singh"></td>
+<td width="50%" valign="top" align="center"><strong>Home · 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185523.png" width="100%" alt="1-wave 2.0.21 desktop Home"></td>
+<td width="50%" valign="top" align="center"><strong>Search · 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185539.png" width="100%" alt="1-wave 2.0.21 desktop Search"></td>
 </tr>
 <tr>
-<td width="50%" valign="top" align="center"><strong>About Version 2.0.16</strong><br><br><img src="docs/images/desktop-about-2016.png" width="100%" alt="1-wave 2.0.16 desktop About Version 2.0.16"></td>
-<td width="50%" valign="top" align="center"></td>
+<td width="50%" valign="top" align="center"><strong>Lyrics · 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185622.png" width="100%" alt="1-wave 2.0.21 desktop Lyrics"></td><td width="50%" valign="top" align="center"><strong>Settings · 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185639.png" width="100%" alt="1-wave 2.0.21 desktop Settings"></td></tr><tr><td width="50%" valign="top" align="center"><strong>About Version 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185650.png" width="100%" alt="1-wave 2.0.21 desktop About Version 2.0.21"></td>
+<td width="50%" valign="top" align="center">
 </tr>
 </table>
+
+## What's new in 2.0.21
+
+- **Readable everywhere.** Controls, Up next, Studio and the player's menus showed white text on white cards in the Light, Cream and Mist themes. They are clear again on every system.
+- **Player.** Slimmer glass pills on phones, a dislike button on Windows and Linux, and a title bar that matches the player.
 
 ## What's new in 2.0.20
 
