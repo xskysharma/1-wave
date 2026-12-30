@@ -262,8 +262,8 @@ private fun TvShell(app: Bbm) {
         // Under the player and the search nothing takes the remote, not even when what it was on up there has just gone.
         .focusProperties { onEnter = { if (nav.open && app.player.queue.value.current != null || nav.spot) cancelFocusChange() } }.focusGroup()) {
         // Each part follows only what concerns it: a step of the remote or an opening rail builds nothing else anew.
-        // While the rail is open all that lies behind it, with the shade over it, is one finished picture on the chip: the rail then moves over that alone.
-        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = if (nav.railed) CompositingStrategy.Offscreen else CompositingStrategy.Auto }) { WashGround(); TvPage(app); TvHints(app); TvShade(app) }
+        // While the rail is open all that lies behind it, with the shade over it, is one finished picture on the chip: the rail then moves over that alone. Not before the remote is used: as the app opens the rail holds it for a moment, and such a picture would make the first one late.
+        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = if (nav.railed && !nav.waits) CompositingStrategy.Offscreen else CompositingStrategy.Auto }) { WashGround(); TvPage(app); TvHints(app); TvShade(app) }
         TvRail(app)
     }
 }
