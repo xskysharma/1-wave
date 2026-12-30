@@ -1,0 +1,33 @@
+<!-- Two low rows: the cover as high as the widget, everything else beside it. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_back"
+    android:clipToOutline="true" tools:ignore="UnusedAttribute">
+    <ImageView android:id="@+id/w_glow" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="centerCrop" android:src="@drawable/widget_back" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:src="@drawable/widget_edge" android:scaleType="fitXY" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:padding="10dp">
+        <ImageView android:id="@+id/w_art" android:layout_width="wrap_content" android:layout_height="match_parent" android:adjustViewBounds="true" android:background="@drawable/widget_art" android:clipToOutline="true" android:contentDescription="@null" android:scaleType="centerCrop" android:src="@drawable/ic_badge" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="14dp" android:gravity="center_vertical" android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="1-wave" android:textColor="#FFFFFFFF" android:textSize="16sp" />
+                    <TextView android:id="@+id/w_artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:text="Your music, one tap away" android:textColor="#CCFFFFFF" android:textSize="13sp" android:layout_marginTop="3dp" />
+                </LinearLayout>
+                <ImageButton android:id="@+id/w_like" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/widget_press" android:contentDescription="Like" android:scaleType="centerInside" android:src="@drawable/ic_heart" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/w_time" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="vertical">
+        <ProgressBar android:id="@+id/w_progress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="5dp" android:max="1000" android:maxHeight="5dp" android:minHeight="5dp" android:progressDrawable="@drawable/widget_line" />
+        <LinearLayout android:id="@+id/w_times" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp">
+            <Chronometer android:id="@+id/w_elapsed" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#CCFFFFFF" android:textSize="12sp" android:includeFontPadding="false" android:fontFeatureSettings="tnum" />
+            <TextView android:id="@+id/w_total" android:text="03:20" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#CCFFFFFF" android:textSize="12sp" android:includeFontPadding="false" android:fontFeatureSettings="tnum" />
+        </LinearLayout>
+    </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center">
+                <ImageButton android:id="@+id/w_back" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:background="@drawable/widget_press" android:contentDescription="Back 10 seconds" android:scaleType="centerInside" android:src="@drawable/widget_back10" />
+                <ImageButton android:id="@+id/w_prev" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:background="@drawable/widget_press" android:contentDescription="Previous" android:scaleType="centerInside" android:src="@drawable/ic_prev" />
+                <ImageButton android:id="@+id/w_play" android:layout_width="44dp" android:layout_height="44dp" android:background="@drawable/widget_play" android:contentDescription="Play" android:padding="10dp" android:scaleType="fitCenter" android:src="@drawable/ic_play" android:tint="#FF17131F" />
+                <ImageButton android:id="@+id/w_next" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:background="@drawable/widget_press" android:contentDescription="Next" android:scaleType="centerInside" android:src="@drawable/ic_next" />
+                <ImageButton android:id="@+id/w_ahead" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:background="@drawable/widget_press" android:contentDescription="Forward 10 seconds" android:scaleType="centerInside" android:src="@drawable/widget_ahead10" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

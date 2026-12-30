@@ -35,6 +35,18 @@ class PlayerTest {
         assertEquals(2, p.queue.value.index)
     }
 
+    @Test fun changesToTheQueuedSongsAreHeardAtOnce() = with { p, _, open ->
+        val l = List(6) { Track("$it", "$it", seconds = 200, source = Source.File) }; fun ids() = p.queue.value.tracks.joinToString("") { it.id }
+        p.add(l); p.playQueued(2); settle(); open(); settle()
+        p.arrangeQueued(listOf(0, 5, 1, 2, 3, 4)); assertEquals("051234", ids()); assertEquals("2", p.queue.value.current?.id)
+        // The song that plays is taken off the list: it plays on, and later changes still count.
+        p.arrangeQueued(listOf(0, 1, 2, 4, 5)); assertEquals("051234", ids()); assertEquals("2", p.queue.value.current?.id)
+        p.arrangeQueued(listOf(0, 1, 2, 4)); assertEquals("05124", ids()); assertEquals("2", p.queue.value.current?.id)
+        // Another list plays: it is left alone.
+        p.play(listOf(a, b)); p.arrangeQueued(listOf(3, 2, 1, 0)); assertEquals("ab", ids())
+        p.play(l, 0, QUEUED); p.arrangeQueued(listOf(0)); assertEquals("012345", ids())
+    }
+
     @Test fun prematureEndRetriesSameSongThenWaitsForUser() = with { p, e, open ->
         p.play(listOf(a, b)); settle(); open(); settle()
         e.at = 41_000; e.on = false; p.ended(); settle(); open(); settle()

@@ -37,5 +37,4 @@ class LiveTest {
     @Test fun lossless() = runBlocking { for (p in Concerts.Pick.entries) { val s = Concerts.shelf(p, 4); println(s); assertTrue(p.name, s.entries.isNotEmpty()) }; val c = Concerts.open((Concerts.shelf(Concerts.Pick.Loved, 1).entries[0] as Tile).card); println("${c.card} ${c.facts}"); c.tracks.take(3).forEach(::println); assertTrue(c.tracks[0].lossless); println(Concerts.search("grateful dead").take(2)) }
     @Test fun radio() = runBlocking { val l = Radio.lossless(); println(l.size); l.take(5).forEach(::println); assertTrue(l.all { it.lossless }); println(Radio.near("IN").take(3)) }
     @Test fun headphones() = runBlocking { val all = AutoEq.all(); println(all.size); assertTrue(all.size > 4000); for (n in listOf("Sony WH-1000XM4", "Apple AirPods Pro", "Samsung Galaxy Buds")) { val p = all.first { it.name.startsWith(n) }; println("$p ${AutoEq.load(p)}") } }
-    @Test fun import() = runBlocking { val f = Import.read("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x"); println("${f.name} ${f.wanted.size} ${f.wanted.take(2)}"); assertTrue(f.wanted.size > 20) }
 }

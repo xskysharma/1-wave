@@ -1,0 +1,5 @@
+<resources>
+    <string name="widget_about">The song playing now, with every control. Resize it from one cell to the whole page.</string>
+    <dimen name="widget_round">26dp</dimen>
+    <dimen name="widget_round_inner">18dp</dimen>
+</resources>

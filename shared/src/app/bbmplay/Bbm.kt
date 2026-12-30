@@ -25,6 +25,8 @@ enum class Form { Phone, Desk, Tv }
 interface Platform {
     fun orderKeys(keys: List<String>): IntArray? = null
     fun localFlac(path: String): String? = File(path).takeIf { it.isAbsolute && it.isFile }?.inputStream()?.use { flacDetails(it) }
+    /** One of the user's own files, for reading. */
+    fun openOwn(id: String): java.io.InputStream? = File(id).takeIf { it.isAbsolute && it.isFile }?.inputStream()
     val form: Form
     val version: String
     val dir: File
@@ -34,17 +36,22 @@ interface Platform {
     val hasVoice: Boolean get() = false
     /** Whether this device can blur what lies behind a pane. */
     val blurs: Boolean get() = true
+    /** The bent light at the rim of smoked glass, where the graphics chip can run a program of ours; null where it can't. */
+    fun lens(): app.bbmplay.ui.GlassLens? = null
     /** A device with little memory, such as a television with one gigabyte. */ val weak: Boolean get() = false
     /** A picture that will not change any more: the graphics chip may keep it, instead of being handed a new copy for every frame. */
     fun settled(b: androidx.compose.ui.graphics.ImageBitmap) = b
     fun font(weight: FontWeight): Font
-    fun interFont(): Font = font(FontWeight.Normal)
+    /** One weight of a font that travels with the app. */
+    fun face(family: AppFont, weight: FontWeight): Font = font(weight)
     fun engine(cache: SongCache, key: (Track) -> String): Engine
     fun metered(): Boolean = false
     fun open(url: String)
     fun share(title: String, text: String)
     fun copy(text: String)
     fun pickText(done: (String) -> Unit)
+    /** Any file, an archive too, opened only when it is read. */
+    fun pickFile(done: (Picked) -> Unit) = pickText { t -> done(Picked("Imported songs.txt") { t.byteInputStream() }) }
     fun saveText(name: String, text: String, done: (Boolean) -> Unit)
     fun pickFolder(done: (String) -> Unit) {}
     fun listen(done: (String) -> Unit) {}
@@ -74,6 +81,12 @@ interface Platform {
     /** The name of the file for this device in a release, or null when it updates another way. */
     fun updateFile(names: List<String>): String? = null
     fun tick() {}
+    /** Keeps the screen from going dark while [on]. */
+    fun awake(on: Boolean) {}
+    /** Gives a picture away: to other apps on a phone, into a file on a computer. */
+    fun sharePicture(name: String, picture: androidx.compose.ui.graphics.ImageBitmap, done: (Boolean) -> Unit) = done(false)
+    /** Puts a picture where it can be pasted; false where that isn't possible. */
+    fun copyPicture(picture: androidx.compose.ui.graphics.ImageBitmap): Boolean = false
     /** The app's mark, as a picture. */
     fun badge(): androidx.compose.ui.graphics.ImageBitmap
     /** A player of its own over the lock screen: whether there is one, whether the system lets it open, and the way to that permission. */
@@ -92,9 +105,10 @@ interface Platform {
 /** The app's parts, once per process. */
 class Bbm(val platform: Platform) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, e -> e.printStackTrace() })
-    init { Net.cacheDir = platform.cache }
+    init { Net.cacheDir = platform.cache; Net.configureProxy(platform.secret("proxy")?.let(ProxyAddress::read)) }
     /** Only what lies behind is painted more simply: from the start on a weak device, later on when pictures are seen to come too late. */ var light by mutableStateOf(platform.weak)
     val library = Library(platform.dir, scope)
+    val faces = app.bbmplay.data.Faces(java.io.File(platform.cache, "faces.json"))
     private var serverFor: Triple<String, String, String>? = null; private var serverNow: Server? = null
     fun server(): Server? {
         val s = library.data.value.settings; val p = platform.secret("server") ?: return null; if (s.serverHost.isBlank()) return null
@@ -102,17 +116,27 @@ class Bbm(val platform: Platform) {
         return serverNow
     }
     val songs = SongCache(File(platform.cache, "songs"), scope) { library.data.value.settings.cacheMb.toLong() shl 20 }
-    val streams = Streams(library, songs, platform::metered, platform::second, ::server)
+    val streams = Streams(library, songs, platform::metered, platform::second, ::server).also { songs.renew = it::renewed }
     val engine = platform.engine(songs, streams::key)
     val player = Player(engine, scope, library, streams::of)
     val downloads = Downloads(this)
+    val importer = Importer(scope, File(platform.dir, "import.json"), library, YtMusic::candidates, YtMusic::track, ::wholeList, ::ownFlac)
+    private suspend fun wholeList(card: Card, found: (Int) -> Unit): app.bbmplay.data.Collection {
+        val c = YtMusic.collection(card); val all = c.tracks.toMutableList(); val seen = HashSet<String>(); var n = c.next
+        while (all.size < PlaylistFiles.LIMIT) { val token = n ?: break; if (!seen.add(token)) break; found(all.size); val (more, next) = YtMusic.collectionMore(token); all += more; n = next; if (more.isEmpty()) break }
+        return c.copy(tracks = all, next = n)
+    }
+    private suspend fun ownFlac(): (Import.Wanted) -> Track? {
+        val local = withContext(Dispatchers.IO) { platform.ownMusic(library.data.value.settings).filter { it.flac || it.id.endsWith(".flac", true) }.groupBy { Import.matchKey(it.title, it.artist) } }
+        return { w -> local[Import.matchKey(w.title, w.artist)]?.firstNotNullOfOrNull { t -> if (w.seconds > 0 && t.seconds > 0 && kotlin.math.abs(w.seconds - t.seconds) > 4) null else platform.localFlac(t.id)?.let { t.copy(quality = it) } } }
+    }
     /** The window has come in once; and it is on its way out. */
     /** Where the cover of the player stands on the screen: the floating window grows out of it. */
     var coverAt by mutableStateOf<IntArray?>(null)
     var opened = false; var leaving by mutableStateOf(false)
     val updates = Updates(this)
     /** How often the little face has thrown a kiss, and from where. */
-    var kissHeld = false; var kisses by mutableIntStateOf(0); var kissFrom: androidx.compose.ui.geometry.Offset? = null
+    var kisses by mutableIntStateOf(0); var kissFrom: androidx.compose.ui.geometry.Offset? = null
     /** Likes a song or takes the like back; a new like earns a kiss. */
     fun like(t: Track, from: androidx.compose.ui.geometry.Offset? = null) { val new = library.data.value.liked.none { it.id == t.id }; library.like(t); if (new && library.data.value.settings.kiss) { kissFrom = from; kisses++ } }
     val nav = Nav()
@@ -254,10 +278,20 @@ class Bbm(val platform: Platform) {
         }
     }
     val verse = Verse(this)
+    val extras = Extras(this)
 
     init {
         library.data.value.settings.let { YtMusic.region = it.region ?: platform.country; YtMusic.language = it.language ?: platform.language }
         scope.launch { delay(3000); downloads.resume() }
+        // The song that was playing last is looked up before anybody presses play; the first search of a session takes longest.
+        scope.launch { delay(1500); val t = player.queue.value.current; if (t?.source == Source.YouTube && !player.state.value.playing) try { streams.of(t) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Play asks again and says why. */ } }
+        scope.launch { library.unsaved.collect { if (it) say("Your library couldn't be saved. Check the free space on this device") } }
+        // Words are fetched while the song begins, and those of the next one before it does: opening them never waits for the network.
+        scope.launch { player.queue.map { q -> q.current to q.upNext.firstOrNull() }.distinctUntilChangedBy { (a, b) -> a?.id to b?.id }.collectLatest { (now, next) ->
+            if (now == null) return@collectLatest
+            player.state.first { it.playing && !it.waiting }
+            for ((t, pause) in listOf(now to 300L, next to 8000L)) { delay(pause); if (t != null && !t.live && t.source in listOf(Source.YouTube, Source.Server)) try { words(t) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* The page of the words asks again. */ } }
+        } }
         scope.launch {
             yield() // Let startup restore the current download before checking for a new one.
             while (true) {
@@ -295,6 +329,7 @@ suspend fun Bbm.words(t: Track): Lyrics? {
             catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         if (local != null) return local
     }
+    if (t.source == Source.File && t.flac) withContext(Dispatchers.IO) { LyricsFinder.beside(t) ?: runCatching { platform.openOwn(t.id)?.use { FlacFile.read(it) }?.lyrics?.let(LyricsFinder::inside) }.getOrNull() }?.let { return it }
     if (t.seconds in 1..3600 || t.live) return LyricsFinder.find(t)
     // Media3 getters are confined to the application looper, even on a cache miss.
     repeat(6) {
@@ -319,7 +354,8 @@ fun Bbm.continueListening() {
 /** The line being sung, for places outside the app: lock screen, notification, taskbar. Null when the song has no timed words. */
 class Verse(app: Bbm) { private val _line = MutableStateFlow<String?>(null); val line: StateFlow<String?> = _line
     init { if (app.platform.form != Form.Tv) app.scope.launch { combine(app.player.queue.map { it.current }.distinctUntilChangedBy { it?.id }, app.library.data.map { it.settings.lockLyrics }.distinctUntilChanged()) { t, on -> t.takeIf { on } }.collectLatest { t -> _line.value = null; if (t == null || t.live) return@collectLatest
-        app.player.state.first { it.playing }; val l = try { app.words(t) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }?.takeIf { it.synced } ?: return@collectLatest
+        app.player.state.first { it.playing }; suspend fun timed() = try { app.words(t) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }?.takeIf { it.synced }
+        val l = timed() ?: run { LyricsFinder.better.first { it == t.id }; timed() } ?: return@collectLatest
         val foreign = Latin.reads(l)
         while (true) { val at = app.player.positionMs + app.library.data.value.settings.lyricsOffset + 200; _line.value = l.lines.lastOrNull { it.start <= at }?.text.orEmpty().let { if (!foreign || app.library.data.value.settings.letters == Letters.Own) it else Latin.of(it) }; delay(if (app.player.state.value.playing) 250 else 900) } } } } }
 
@@ -334,6 +370,8 @@ sealed interface Page {
     data object Licences : Page
     data object About : Page
     data class ImportPage(val link: String = "") : Page
+    /** One song of an import, to be found by hand. */
+    data class ImportSong(val want: Import.Wanted) : Page
 }
 val Tabs = listOf(Page.Home, Page.Explore, Page.Mine)
 
@@ -342,6 +380,8 @@ class Nav {
     class Entry(val page: Page, val found: Boolean = false) { val key = "${page::class.simpleName}-${System.nanoTime()}" }
     private val stacks = Tabs.associateWith { mutableStateListOf(Entry(it)) }
     var tab by mutableStateOf<Page>(Page.Home); private set
+    /** In a window: where Up and Down begin on a page as long as nothing on it has the keys. */
+    var begin: (() -> Boolean)? = null
     /** What the keys of a keyboard do everywhere in the app. */
     var keys: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null
     var forward by mutableStateOf(true); private set
@@ -439,7 +479,9 @@ class Downloads(private val app: Bbm) {
     /** All of it together, the finished ones of this round included. */
     private var round = 0; val share: Float get() { val n = round + jobs.size; return if (n == 0) 1f else (round + jobs.sumOf { it.progress.toDouble() }.toFloat()) / n }
     fun has(id: String) = app.library.data.value.downloads.containsKey(id)
-    fun add(l: List<Track>) {
+    fun add(all: List<Track>) {
+        val l = all.filter { it.rights?.save != false }
+        if (l.isEmpty() && all.isNotEmpty()) { app.say("This may be played here, but not downloaded"); return }
         val new = l.filter { !it.live && it.source != Source.File && !has(it.id) && jobs.none { j -> j.track.id == it.id && j.failed == null } }.distinctBy { it.id }
         if (new.isEmpty()) { app.say("Already on this device"); return }
         if (jobs.isEmpty()) round = 0

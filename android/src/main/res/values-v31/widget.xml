@@ -1,0 +1,5 @@
+<resources>
+    <!-- The launcher's own corners, so the widget sits in line with everything beside it. -->
+    <dimen name="widget_round">@android:dimen/system_app_widget_background_radius</dimen>
+    <dimen name="widget_round_inner">@android:dimen/system_app_widget_inner_radius</dimen>
+</resources>

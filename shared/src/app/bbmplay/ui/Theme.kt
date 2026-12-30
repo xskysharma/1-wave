@@ -52,9 +52,12 @@ val Violet = Tones(Color(0xFF1A0E2B), Color(0xFFB145FB), Color(0xFF5A4BE8), Colo
 @Immutable
 data class Paint(
     val dark: Boolean, val ground: Color, val panel: Color, val high: Color, val text: Color, val soft: Color, val faint: Color, val line: Color, val accent: Color, val onAccent: Color, val glow: Color, val second: Color, /** True black: nothing behind the page is lit. */ val pure: Boolean = false, /** The names of singers. */ val name: Color = text,
+    /** The accent at full strength, for buttons and what is chosen; [onFill] lies on it. */ val fill: Color = accent, val onFill: Color = onAccent, /** The one colour of cards. */ val card: Color = panel,
 ) { val warm get() = Brush.linearGradient(listOf(glow, second)) }
 /** The colours the page wears now, for what lies outside of it: the title bar of the window. */
 object Chrome { var paint by mutableStateOf<Paint?>(null); var wash by mutableStateOf<Wash?>(null) }
+/** While the player fills the window, the title bar is as dark as the player. */
+@Composable private fun ChromeOf(app: Bbm, p: Paint) { val q by app.player.queue.collectAsState(); val shown = if (app.nav.open && q.current != null) staged(p) else p; SideEffect { Chrome.paint = shown } }
 val LocalPaint = compositionLocalOf<Paint> { error("no paint") }
 val paint: Paint @Composable @ReadOnlyComposable get() = LocalPaint.current
 
@@ -112,14 +115,15 @@ fun resolveArt(app: Bbm, art: String?, size: Int): String? = when { art == null 
 
 /** What a page looks like in these colours. Calm grounds with a breath of the song's colour; the colour itself lives in one place at a time.
  *  Everything that is read is measured against the least favourable ground it can lie on: the light behind the page, a pane, a row under the hand. */
-fun paintOf(dark: Boolean, black: Boolean, tv: Boolean, light: Color, other: Color, deep: Color, acc: Color): Paint {
+fun paintOf(dark: Boolean, black: Boolean, tv: Boolean, light: Color, other: Color, deep: Color, acc: Color, paper: Paper = Paper.Day): Paint {
     // On a light page a nearly black colour would be a stain and not a light.
     val glow = if (dark) light else lift(light); val second = if (dark) other else lift(other)
-    val ground = if (!dark) lerp(Color(0xFFEBEFF1), glow, 0.05f) else if (black) Color.Black else if (tv) lerp(Color(0xFF07080A), deep, 0.12f) else lerp(Color(0xFF0D0E11), deep, 0.20f)
-    val text = if (dark) Color(0xFFF5F5F7) else Color(0xFF14161A); val high = if (dark) lerp(lerp(ground, Color.White, if (black) 0.20f else if (tv) 0.14f else 0.115f), glow, 0.02f) else lerp(Color.White, glow, 0.03f)
+    val ground = if (!dark) lerp(paper.ground, glow, 0.05f) else if (black) Color.Black else if (tv) lerp(Color(0xFF07080A), deep, 0.12f) else lerp(Color(0xFF0D0E11), deep, 0.20f)
+    val text = if (dark) Color(0xFFF5F5F7) else paper.ink; val high = if (dark) lerp(lerp(ground, Color.White, if (black) 0.20f else if (tv) 0.14f else 0.115f), glow, 0.02f) else lerp(paper.card, glow, 0.03f)
     val hard = hardest(grounds(dark, black, ground, high, text, glow, second), dark); val accent = readable(if (dark) acc else glow, hard)
-    return Paint(dark, ground, if (dark) lerp(lerp(ground, Color.White, if (black) 0.165f else 0.065f), glow, 0.012f) else Color(0xFFFDFEFE), high, text, readable(if (black) Color(0xFFCDD0D6) else if (dark) Color(0xFFB4B7BE) else Color(0xFF555B64), hard), readable(if (black) Color(0xFFA9ADB5) else if (dark) Color(0xFF8D9199) else Color(0xFF636973), hard, 3.4f),
-        if (dark) Color.White.copy(if (black) 0.17f else 0.10f) else Color(0xFF14161A).copy(0.09f), accent, if (accent.luminance() > 0.36f) Color(0xFF14110F) else Color.White, glow, second, black, readable(lerp(text, accent, if (dark) 0.30f else 0.45f), hard, 5f)) }
+    return Paint(dark, ground, if (dark) lerp(lerp(ground, Color.White, if (black) 0.165f else 0.065f), glow, 0.012f) else paper.card, high, text, readable(if (black) Color(0xFFCDD0D6) else if (dark) Color(0xFFB4B7BE) else paper.soft, hard), readable(if (black) Color(0xFFA9ADB5) else if (dark) Color(0xFF8D9199) else paper.faint, hard, 3.4f),
+        if (dark) Color.White.copy(if (black) 0.17f else 0.10f) else paper.ink.copy(0.10f), accent, if (accent.luminance() > 0.36f) Color(0xFF14110F) else Color.White, glow, second, black, readable(lerp(text, accent, if (dark) 0.30f else 0.45f), hard, 5f),
+        card = if (dark) lerp(ground, Color.White, if (black) 0.085f else 0.075f) else paper.card) }
 /** Every ground that words can lie on: the page, its lights at their brightest, panes, and the row that is pointed at. */
 fun grounds(dark: Boolean, black: Boolean, ground: Color, high: Color, text: Color, glow: Color, second: Color): List<Color> { val a = if (black) 0f else if (dark) 0.34f else 0.42f; val l = listOf(ground, high, lerp(ground, glow, a), lerp(ground, second, a * 0.62f)); return l + l.map { lerp(it, text, 0.085f) } }
 private fun hardest(l: List<Color>, dark: Boolean) = if (dark) l.maxBy { it.luminance() } else l.minBy { it.luminance() }
@@ -129,33 +133,21 @@ fun calm(c: Color, most: Float = 0.20f): Color { var x = c; repeat(24) { if (x.l
 
 @Composable
 internal fun appTypeface(app: Bbm, family: AppFont): FontFamily = remember(app, family) {
-    when (family) {
-        AppFont.Wave -> FontFamily(listOf(400, 500, 600, 700, 800).map { app.platform.font(FontWeight(it)) })
-        AppFont.Inter -> FontFamily(app.platform.interFont())
-        AppFont.Sans -> FontFamily.SansSerif
-        AppFont.Serif -> FontFamily.Serif
-        AppFont.Mono -> FontFamily.Monospace
-    }
+    // Bundled in five real weights. Android's own names for serif and monospace are redirected to the system font by several makers.
+    if (family == AppFont.Sans) FontFamily.SansSerif
+    else FontFamily(listOf(400, 500, 600, 700, 800).map { app.platform.face(family, FontWeight(it)) })
 }
 
 @Composable
 fun BbmTheme(app: Bbm, form: Form, wide: Boolean, tones: Tones?, still: Boolean = false, low: Boolean = false, large: Float = 1f, content: @Composable () -> Unit) {
     // Only the settings: the library itself changes every few seconds.
     val s by remember { app.library.data.map { it.settings }.distinctUntilChanged() }.collectAsState(app.library.data.value.settings)
-    val dark = when (s.look) { Look.System -> form == Form.Tv || isSystemInDarkTheme(); Look.Light -> false; else -> true }
-    // Keep the chrome neutral. Cover colours stay in the artwork and full-screen stage.
-    val black = s.look == Look.Black
-    val p = remember(dark, black, form, s.accent) {
-        val glow = if (dark) Color(0xFF49494D) else Color.White
-        val shade = if (dark) Color(0xFF232326) else Color(0xFFD6D6DB)
-        val base = paintOf(dark, black, form == Form.Tv, glow, shade, Color.Black, glow)
-        val accent = s.accent?.let { readable(Color(it), base.ground) } ?: base.text
-        base.copy(accent = accent, onAccent = if (accent.luminance() > .36f) Color.Black else Color.White, name = base.text)
-    }
+    val night = s.look.night(form == Form.Tv || isSystemInDarkTheme())
+    val p = remember(night, form, s.look, s.accent) { themePaint(s.look, night, form == Form.Tv, s.accent) }
     val fonts = appTypeface(app, s.appFont)
     // The same object while the colours are the same: a new one would paint the whole window anew.
     val scheme = remember(p) { (if (p.dark) darkColorScheme() else lightColorScheme()).copy(primary = p.accent, onPrimary = p.onAccent, background = p.ground, onBackground = p.text, surface = p.panel, onSurface = p.text, onSurfaceVariant = p.soft, surfaceContainer = p.panel, surfaceContainerHigh = p.high) }
-    SideEffect { Chrome.paint = p }
+    ChromeOf(app, p)
     val base = LocalDensity.current
     val zoom = large * when (form) { Form.Tv -> 0.94f; else -> 1f }
     // Material surfaces may override LocalTextStyle, including inside a sheet or dialog.

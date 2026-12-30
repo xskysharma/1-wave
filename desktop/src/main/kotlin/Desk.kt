@@ -1,8 +1,9 @@
 package app.bbmplay
 
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.text.platform.Font
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.*
 import app.bbmplay.audio.*
 import app.bbmplay.data.*
 import kotlinx.coroutines.*
@@ -29,12 +30,14 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
         val ffmpeg: String = parts?.let { File(it, if (windows) "ffmpeg.exe" else "ffmpeg") }?.takeIf { it.exists() }?.path ?: "ffmpeg"
     }
     override val form get() = Form.Desk
+    override fun lens() = bend()
     override fun settled(b: androidx.compose.ui.graphics.ImageBitmap) = b.also { it.asSkiaBitmap().setImmutable() }
     override val version: String = System.getProperty("bbmplay.version") ?: "2.0.11"
     override val country: String get() = java.util.Locale.getDefault().country.ifEmpty { "US" }
     override val language: String get() = java.util.Locale.getDefault().language.ifEmpty { "en" }
     var window: Frame? = null
-    override fun interFont() = Font("font/inter.ttf", FontWeight.Normal)
+    override fun face(family: app.bbmplay.data.AppFont, weight: FontWeight) = family.file?.let { Font("font/${it}_${weight.weight}.ttf", weight) }
+        ?: Font("font/inter.ttf", weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
     override fun font(weight: FontWeight) = Font("font/figtree_${weight.weight}.ttf", weight)
     override fun engine(cache: SongCache, key: (Track) -> String): Engine = FfmpegEngine(ffmpeg, cache, key)
     override fun open(url: String) { runCatching { if (windows) ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start() else ProcessBuilder("xdg-open", url).start() } }
@@ -45,9 +48,13 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     override fun badge() = Badge
     override fun share(title: String, text: String) { copy(text.lines().last()); said?.invoke("Link copied") }
     var said: ((String) -> Unit)? = null
+    private fun png(b: androidx.compose.ui.graphics.ImageBitmap) = org.jetbrains.skia.Image.makeFromBitmap(b.asSkiaBitmap()).encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes
+    override fun sharePicture(name: String, picture: androidx.compose.ui.graphics.ImageBitmap, done: (Boolean) -> Unit) { val f = ask("Save", FileDialog.SAVE, name) ?: return; done(runCatching { f.writeBytes(png(picture)) }.isSuccess) }
+    override fun copyPicture(picture: androidx.compose.ui.graphics.ImageBitmap) = runCatching { val i = javax.imageio.ImageIO.read(png(picture).inputStream()); Toolkit.getDefaultToolkit().systemClipboard.setContents(object : java.awt.datatransfer.Transferable { override fun getTransferDataFlavors() = arrayOf(java.awt.datatransfer.DataFlavor.imageFlavor); override fun isDataFlavorSupported(f: java.awt.datatransfer.DataFlavor) = f == java.awt.datatransfer.DataFlavor.imageFlavor; override fun getTransferData(f: java.awt.datatransfer.DataFlavor): Any = if (isDataFlavorSupported(f)) i else throw java.awt.datatransfer.UnsupportedFlavorException(f) }, null) }.isSuccess
     override fun copy(text: String) { runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) } }
     private fun ask(title: String, mode: Int, name: String? = null): File? { val d = FileDialog(window, title, mode); d.file = name; d.isVisible = true; return d.file?.let { File(d.directory, it) } }
     override fun pickText(done: (String) -> Unit) { ask("Open", FileDialog.LOAD)?.let { f -> if (f.length() < 64 shl 20) runCatching { f.readText() }.onSuccess(done) } }
+    override fun pickFile(done: (Picked) -> Unit) { ask("Open", FileDialog.LOAD)?.let { f -> done(Picked(f.name) { f.inputStream() }) } }
     override fun saveText(name: String, text: String, done: (Boolean) -> Unit) { val f = ask("Save", FileDialog.SAVE, name) ?: return; done(runCatching { f.writeText(text) }.isSuccess) }
     /** The system's own window for choosing a folder; the plain one of Java only where there is no other. */
     override fun pickFolder(done: (String) -> Unit) { val w = window; val hand = if (windows && w != null) com.sun.jna.Native.getComponentPointer(w) else null
@@ -62,7 +69,7 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     override suspend fun ownMusic(folders: List<String>): List<Track> = scanMusic(folders, true)
     override suspend fun scanMusic(folders: List<String>, includeDefault: Boolean): List<Track> { val l = withContext(Dispatchers.IO) { beside.clear(); ((if (includeDefault) listOf(music()) else emptyList()) + folders.map(::File)).distinct().filter { it.isDirectory }.flatMap { r -> r.walkTopDown().maxDepth(12).onEnter { !it.name.startsWith(".") }.filter { it.isFile && it.extension.lowercase() in Formats.all }.take(50_000).toList() }.distinctBy { it.path }.map(::found) }; return files.read(l, "own.json") }
     private val beside = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private fun found(f: File) = OwnFiles.Found(f.path, f.name, f.lastModified(), { f.path }, beside.getOrPut(f.parent) { f.parentFile.listFiles { x -> x.extension.lowercase() in listOf("jpg", "jpeg", "png") }?.minByOrNull { if (Regex("cover|folder|front", RegexOption.IGNORE_CASE).containsMatchIn(it.name)) 0 else 1 }?.toURI()?.toString().orEmpty() }.ifEmpty { null })
+    private fun found(f: File) = OwnFiles.Found(f.path, f.name, f.lastModified(), { f.path }, beside.getOrPut(f.parent) { f.parentFile.listFiles { x -> x.extension.lowercase() in listOf("jpg", "jpeg", "png") }?.minByOrNull { if (Regex("cover|folder|front", RegexOption.IGNORE_CASE).containsMatchIn(it.name)) 0 else 1 }?.toURI()?.toString().orEmpty() }.ifEmpty { null }, open = { f.inputStream() })
     internal fun read(f: File): Track = files.one(found(f))
 
     private fun place(id: String) = if (id.isEmpty()) File(music(), "1-wave") else File(id)
@@ -96,12 +103,23 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     private val once = Mutex()
     override suspend fun second(id: String): List<Stream> = withContext(Dispatchers.IO) {
         val exe = once.withLock { reader() } ?: return@withContext emptyList()
-        val p = ProcessBuilder(exe.path, "--dump-single-json", "--no-playlist", "--no-warnings", "https://www.youtube.com/watch?v=$id").redirectError(ProcessBuilder.Redirect.DISCARD).start()
-        val out = try { runInterruptible { p.inputStream.bufferedReader().readText() } } finally { p.destroy() }
-        parseReader(out)
+        val p = ProcessBuilder(exe.path, "--dump-single-json", "--no-playlist", "--no-warnings", "--socket-timeout", "10", "https://www.youtube.com/watch?v=$id").redirectError(ProcessBuilder.Redirect.DISCARD).apply { Net.proxy?.let { x -> listOf("http_proxy", "https_proxy").forEach { k -> environment()[k] = x.full } } }.start()
+        parseReader(said(p))
     }
+    /** What a program says. A read from it can't be interrupted, so giving up ends the program, with all that it has started. */
+    internal suspend fun said(p: Process): String = withContext(Dispatchers.IO) { suspendCancellableCoroutine { c ->
+        c.invokeOnCancellation { runCatching { p.descendants().forEach { it.destroyForcibly() } }; p.destroyForcibly() }
+        c.resumeWith(runCatching { p.inputStream.bufferedReader().use { it.readText() } })
+    } }
+    private var renewing: Job? = null
+    /** The reader that is here is used at once; a newer one is fetched beside it, for the next time. */
     private fun reader(): File? {
-        val f = File(dir, "reader/" + if (windows) "yt-dlp.exe" else "yt-dlp"); if (f.exists() && System.currentTimeMillis() - f.lastModified() < 7 * 86_400_000L) return f
+        val f = File(dir, "reader/" + if (windows) "yt-dlp.exe" else "yt-dlp")
+        if (!f.exists()) return fetchReader(f)
+        if (System.currentTimeMillis() - f.lastModified() >= 7 * 86_400_000L && renewing?.isActive != true) renewing = CoroutineScope(Dispatchers.IO).launch { delay(20_000); once.withLock { fetchReader(f) } }
+        return f
+    }
+    private fun fetchReader(f: File): File? {
         val arm = System.getProperty("os.arch") in listOf("aarch64", "arm64"); val name = if (windows) (if (arm) "yt-dlp_arm64.exe" else "yt-dlp.exe") else if (arm) "yt-dlp_linux_aarch64" else "yt-dlp_linux"; val at = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/"
         return runCatching {
             fun get(u: String) = Net.media.newCall(Net.request(u)).execute().use { r -> if (!r.isSuccessful) throw HttpError(r.code, u); r.body.bytes() }
@@ -166,3 +184,8 @@ internal object LocalOrder {
         }.getOrNull()
     }
 }
+
+/** The lens of the smoked glass, as a program for Skia. */
+internal fun bend(): app.bbmplay.ui.GlassLens? = runCatching { org.jetbrains.skia.RuntimeEffect.makeForShader(app.bbmplay.ui.Smoke.LENS) }.getOrNull()?.let { program ->
+    app.bbmplay.ui.GlassLens { w, h, edge, depth, through, corner, bright, base -> val b = org.jetbrains.skia.RuntimeShaderBuilder(program); b.uniform("size", w, h); b.uniform("edge", edge); b.uniform("depth", depth); b.uniform("through", through); b.uniform("corner", corner); b.uniform("bright", bright); b.uniform("base", base)
+        org.jetbrains.skia.ImageFilter.makeRuntimeShader(b, "content", null).asComposeRenderEffect() } }

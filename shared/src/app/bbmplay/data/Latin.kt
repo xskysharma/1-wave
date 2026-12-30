@@ -22,10 +22,13 @@ object Latin {
     private fun punjabi(c: Char) = c in '\u0A05'..'\u0A39' || c in '\u0A59'..'\u0A5E'
     private fun indic(s: String) = s.any { it in '\u0904'..'\u0939' || it in '\u0958'..'\u095F' || punjabi(it) }
     /** Arabic letters alone say little: Arabic and Persian stay as they are. Ask for the whole song, as one short line can lack the signs of Urdu. */
-    fun reads(s: String) = indic(s) || Urdu.letters(s) && Urdu.reads(sequenceOf(s))
-    fun reads(l: Lyrics) = l.lines.any { indic(it.text) } || l.lines.any { Urdu.letters(it.text) } && Urdu.reads(l.lines.asSequence().map { it.text })
+    fun reads(s: String) = indic(s) || Urdu.letters(s) && Urdu.reads(sequenceOf(s)) || Scripts.reads(s)
+    fun reads(l: Lyrics) = native(l) || Scripts.reads(l)
+    private fun native(l: Lyrics) = l.lines.any { indic(it.text) } || l.lines.any { Urdu.letters(it.text) } && Urdu.reads(l.lines.asSequence().map { it.text })
+    /** What the Latin letters are called: people say Hinglish only for the languages next to Hindi. */
+    fun said(l: Lyrics) = if (native(l)) "Hinglish" else "Latin"
     /** The name of the script in its own letters. */
-    fun own(l: Lyrics) = if (l.lines.any { x -> x.text.any(::punjabi) }) "ਪੰਜਾਬੀ" else if (l.lines.any { indic(it.text) }) "हिन्दी" else Urdu.own(l.lines.asSequence().map { it.text })
+    fun own(l: Lyrics) = if (!native(l)) Scripts.own(l) else if (l.lines.any { x -> x.text.any(::punjabi) }) "ਪੰਜਾਬੀ" else if (l.lines.any { indic(it.text) }) "हिन्दी" else Urdu.own(l.lines.asSequence().map { it.text })
     private fun plain(s: String) = one(s).joinToString("") { it.c.toString() }
 
     /** One sign in the common table, and how far the text had come after it. */
@@ -40,7 +43,7 @@ object Latin {
     private const val SILENT = "·"
 
     /** The text in Latin letters, and for every place in [s] the place in the result: the light that runs through a line needs it. */
-    fun trace(s: String): Pair<String, IntArray> { val l = one(s); val o = StringBuilder(); val at = IntArray(s.length + 1); var i = 0; val urdu = if (Urdu.letters(s)) Urdu.pieces(s) else emptyList(); var u = 0
+    fun trace(s: String): Pair<String, IntArray> { if (!indic(s) && !Urdu.letters(s)) return Scripts.trace(s); val l = one(s); val o = StringBuilder(); val at = IntArray(s.length + 1); var i = 0; val urdu = if (Urdu.letters(s)) Urdu.pieces(s) else emptyList(); var u = 0
         fun mark(from: Int, to: Int, start: Int) { for (k in from + 1..to) at[k] = start + (o.length - start) * (k - from) / (to - from) }
         while (i < l.size) { val c = l[i].c
             if (u < urdu.size && l[i].from >= urdu[u].from) { val x = urdu[u++]; val b = o.length; o.append(x.text); mark(x.from, x.to, b); while (i < l.size && l[i].from < x.to) i++; continue }
@@ -90,5 +93,5 @@ object Latin {
     fun of(s: String) = trace(s).first
     /** The same lyrics in Latin letters; every word keeps its time. */
     fun of(l: Lyrics) = if (reads(l)) l.copy(lines = l.lines.map(::of)) else l
-    fun of(l: Line): Line { if (!indic(l.text) && !Urdu.letters(l.text)) return l; if (l.words.isEmpty()) return l.copy(text = of(l.text)); val (t, at) = trace(l.words.joinToString("") { it.text }); var n = 0; return l.copy(text = t.trim(), words = l.words.map { w -> val a = at[n]; n += w.text.length; w.copy(text = t.substring(a, at[n])) }) }
+    fun of(l: Line): Line { if (!reads(l.text) && !Urdu.letters(l.text)) return l; if (l.words.isEmpty()) return l.copy(text = of(l.text)); val (t, at) = trace(l.words.joinToString("") { it.text }); var n = 0; return l.copy(text = t.trim(), words = l.words.map { w -> val a = at[n]; n += w.text.length; w.copy(text = t.substring(a, at[n])) }) }
 }

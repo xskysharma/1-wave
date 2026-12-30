@@ -1,0 +1,18 @@
+<!-- One row high: everything in a line. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_back"
+    android:clipToOutline="true" tools:ignore="UnusedAttribute">
+    <ImageView android:id="@+id/w_glow" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="centerCrop" android:src="@drawable/widget_back" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:src="@drawable/widget_edge" android:scaleType="fitXY" />
+    <LinearLayout android:id="@+id/w_row" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:paddingHorizontal="8dp" android:paddingVertical="5dp">
+        <ImageView android:id="@+id/w_art" android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginEnd="12dp" android:adjustViewBounds="true" android:background="@drawable/widget_art" android:clipToOutline="true" android:contentDescription="@null" android:scaleType="centerCrop" android:src="@drawable/ic_badge" />
+        <LinearLayout android:id="@+id/w_words" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="4dp" android:orientation="vertical">
+            <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="1-wave" android:textColor="#FFFFFFFF" android:textSize="15sp" />
+            <TextView android:id="@+id/w_artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:text="Your music, one tap away" android:textColor="#CCFFFFFF" android:textSize="13sp" android:layout_marginTop="2dp" />
+        </LinearLayout>
+        <ImageButton android:id="@+id/w_like" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/widget_press" android:contentDescription="Like" android:scaleType="centerInside" android:src="@drawable/ic_heart" />
+        <ImageButton android:id="@+id/w_prev" android:layout_width="40dp" android:layout_height="match_parent" android:background="@drawable/widget_press" android:contentDescription="Previous" android:scaleType="centerInside" android:src="@drawable/ic_prev" />
+        <ImageButton android:id="@+id/w_play" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/widget_play" android:contentDescription="Play" android:padding="9dp" android:scaleType="fitCenter" android:src="@drawable/ic_play" android:tint="#FF17131F" />
+        <ImageButton android:id="@+id/w_next" android:layout_width="40dp" android:layout_height="match_parent" android:background="@drawable/widget_press" android:contentDescription="Next" android:scaleType="centerInside" android:src="@drawable/ic_next" />
+    </LinearLayout>
+</FrameLayout>

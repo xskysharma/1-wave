@@ -1,1 +1,6 @@
-<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:minWidth="250dp" android:minHeight="132dp" android:targetCellWidth="4" android:targetCellHeight="2" android:minResizeHeight="122dp" android:minResizeWidth="224dp" android:resizeMode="horizontal|vertical" android:updatePeriodMillis="0" android:initialLayout="@layout/widget" android:previewLayout="@layout/widget" android:widgetCategory="home_screen" />
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_about"
+    android:initialLayout="@layout/widget" android:previewLayout="@layout/widget"
+    android:minWidth="250dp" android:minHeight="110dp" android:targetCellWidth="4" android:targetCellHeight="2"
+    android:minResizeWidth="48dp" android:minResizeHeight="40dp" android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0" android:widgetCategory="home_screen" />

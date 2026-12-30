@@ -76,10 +76,16 @@ fun Modifier.rising(r: Rise) = graphicsLayer { if (r.on) { val q = r.q; val b = 
 
 /** The two edges of a highlight that slides from place to place. */
 class Stretch(private val a: State<Float>, private val b: State<Float>) { val from get() = min(a.value, b.value); val to get() = max(a.value, b.value) }
-@Composable fun rememberStretch(at: Float): Stretch {
-    val a = remember { Animatable(at) }; val b = remember { Animatable(at) }; val still = LocalStill.current
-    LaunchedEffect(at) { if (still) { a.snapTo(at); b.snapTo(at) } else { val up = at > b.value; launch { a.animateTo(at, if (up) Springs.trail else Springs.lead) }; launch { b.animateTo(at, if (up) Springs.lead else Springs.trail) } } }
-    return remember { Stretch(a.asState(), b.asState()) }
+/** [tight]: a finger carries it. The springs run on from picture to picture while the goal moves; one started anew for every touch point would stand still until the finger rests. */
+@Composable fun rememberStretch(at: Float, tight: Boolean = false): Stretch {
+    val a = remember { mutableFloatStateOf(at) }; val b = remember { mutableFloatStateOf(at) }; val goal by rememberUpdatedState(at); val held by rememberUpdatedState(tight); val still = LocalStill.current
+    LaunchedEffect(still) { val speed = FloatArray(2); val calm = still || coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+        snapshotFlow { goal }.collect { if (calm) { a.floatValue = goal; b.floatValue = goal } else { var last = withFrameNanos { it }; val edges = arrayOf(a, b)
+            while (edges.withIndex().any { (i, e) -> abs(e.floatValue - goal) > 0.0008f || abs(speed[i]) > 0.01f }) withFrameNanos { now -> var left = ((now - last) / 1e9f).coerceIn(0f, 0.05f); last = now; val x = floatArrayOf(a.floatValue, b.floatValue); val up = goal > x[1]
+                while (left > 0f) { val dt = min(left, 0.002f); left -= dt; for (i in 0..1) { val s = if ((i == 1) == up) Springs.lead else Springs.trail; val k = s.stiffness * if (held) 2.6f else 1f; speed[i] += ((goal - x[i]) * k - 2 * s.dampingRatio * sqrt(k) * speed[i]) * dt; x[i] += speed[i] * dt } }
+                a.floatValue = x[0]; b.floatValue = x[1] }
+            a.floatValue = goal; b.floatValue = goal; speed.fill(0f) } } }
+    return remember { Stretch(a, b) }
 }
 
 /** One of a few, side by side in a tray; a knob slides to the chosen one. */

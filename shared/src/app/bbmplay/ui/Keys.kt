@@ -20,7 +20,10 @@ import app.bbmplay.data.*
 import kotlinx.coroutines.launch
 
 /** A round key of frosted glass with a body: a soft shadow below, light along the upper rim, a gleam that has gone through it at the foot. [lit] is the same key in bright glass. */
-fun Modifier.gem(lit: Float = 0f): Modifier = drawBehind { val r = size.minDimension / 2; val c = center; val px = 1.dp.toPx()
+@Composable fun Modifier.gem(lit: Float = 0f): Modifier = if (paint.dark) glassKey(lit) else background(paint.key(lit), CircleShape)
+/** The same key on a light page: flat, in the colour of that page. Clear glass turns grey there. */
+private fun Paint.key(lit: Float) = lerp(card, text, 0.07f + 0.11f * lit)
+private fun Modifier.glassKey(lit: Float): Modifier = drawBehind { val r = size.minDimension / 2; val c = center; val px = 1.dp.toPx()
     for (i in 4 downTo 1) drawCircle(Color.Black.copy(0.065f), r + i * 1.1f * px, Offset(c.x, c.y + (1.4f + i * 1.3f) * px))
     drawCircle(Brush.verticalGradient(listOf(lerp(Color.White.copy(0.26f), Color.White, lit), lerp(Color.White.copy(0.09f), Color(0xFFDCDDE6), lit)), c.y - r, c.y + r), r, c)
     drawCircle(Brush.radialGradient(0f to Color.White.copy(0.30f + 0.5f * lit), 1f to Color.Transparent, center = Offset(c.x - r * 0.25f, c.y - r * 0.75f), radius = r * 1.15f), r, c)
@@ -64,9 +67,9 @@ fun Modifier.gem(lit: Float = 0f): Modifier = drawBehind { val r = size.minDimen
 
 /** The three faces of the player, always in sight at the top: the picture, the words, and what comes next. */
 @Composable fun Faces(modifier: Modifier = Modifier) { val nav = LocalApp.current.nav; val l = listOf("cover" to "Player", "lyrics" to "Lyrics", "queue" to "Up next"); val at = when (nav.side) { "lyrics" -> 1; "queue" -> 2; else -> 0 }
-    Glider(3, at, modifier.widthIn(max = 390.dp).fillMaxWidth().height(52.dp).glass(CircleShape, lift = 7.dp, navigation = true).padding(2.dp), name = { l[it].second }, onPick = { nav.side = l[it].first }) { i, c -> T(l[i].second, Type.small.copy(fontSize = 13.sp, fontWeight = if (i == at) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium), color = c) } }
+    Box(modifier.widthIn(max = 390.dp).fillMaxWidth().height(48.dp)) { OnSmoke { SmokePane(words = true); Glider(3, at, Modifier.fillMaxSize().padding(3.5.dp), glass = true, name = { l[it].second }, onPick = { nav.side = l[it].first }) { i, c -> T(l[i].second, Type.small.copy(fontSize = 13.sp, fontWeight = if (i == at) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium), color = c) } } } }
 
-internal fun Modifier.playerGlass(): Modifier = shadow(9.dp, CircleShape, clip = false)
+@Composable internal fun Modifier.playerGlass(): Modifier = if (!paint.dark) this else shadow(9.dp, CircleShape, clip = false)
     .clip(CircleShape)
     .background(Color.Black.copy(.24f))
     .background(Brush.verticalGradient(listOf(Color.White.copy(.21f), Color.White.copy(.075f), Color.White.copy(.12f))))

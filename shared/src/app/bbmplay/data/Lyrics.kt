@@ -1,12 +1,13 @@
 package app.bbmplay.data
 
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import java.io.IOException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /** Lyrics from LRCLIB, an open library: word by word where somebody timed the words, else line by line. */
 object LyricsFinder {
@@ -41,58 +42,74 @@ object LyricsFinder {
             if (prior != null && (prior.lyrics.synced || System.nanoTime() - prior.time < 600_000_000_000L))
                 return@forSong prior.lyrics
             val saved = prior?.lyrics ?: stored(key)?.takeIf { it.lines.any { line -> line.text.isNotBlank() } }
+            fun lasts(l: Lyrics) = l !== saved && (t.seconds in 1..3600 || t.source == Source.YouTube)
             val result = if (saved?.synced == true) saved else withContext(Dispatchers.Default) {
-                resolve(t, saved, ::ask, ::spare)
+                val slow = System.nanoTime() - troubled < 120_000_000_000L
+                resolve(t, saved, ::ask, if (slow) 0L else 1200L, if (slow) 700L else 2500L, late = { late ->
+                    // The timed words came after plain ones were shown already: whoever shows them is told.
+                    if (lasts(late)) { store(key, late); synchronized(kept) { kept[key] = Hit(late, System.nanoTime()) } }
+                    _better.tryEmit(t.id)
+                }, alternate = ::spare)
             }
             if (result != null) {
                 currentCoroutineContext().ensureActive()
                 if (t.seconds in 1..3600 || t.source == Source.YouTube) {
-                    if (result !== saved) store(key, result)
-                    synchronized(kept) { kept[key] = Hit(result, System.nanoTime()) }
+                    // What came late may have been faster than this line.
+                    val fresh = synchronized(kept) { val k = kept[key]; if (k?.lyrics?.synced == true && !result.synced) false else { kept[key] = Hit(result, System.nanoTime()); true } }
+                    if (fresh && lasts(result)) store(key, result)
                 }
             }
             result
         }
     }
+    private val _better = MutableSharedFlow<String>(extraBufferCapacity = 8, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    /** Songs whose words have just become better than those that were handed out. */
+    val better: SharedFlow<String> = _better
+    private val behind = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** When the library last failed to answer: for a while nobody waits for it before asking elsewhere. */
+    @Volatile private var troubled = System.nanoTime() - 3_600_000_000_000L
 
+    /**
+     * The library is asked first; after [hedge] ms without words the other sources are asked beside it. Plain words are shown
+     * as soon as there are any and the library has had its [grace]; timed ones that arrive later go to [late].
+     */
     internal suspend fun resolve(
         t: Track, saved: Lyrics?, request: suspend (String) -> JsonElement?,
-        alternate: suspend (Track) -> Lyrics?
+        hedge: Long = 1200L, grace: Long = 2500L, late: suspend (Lyrics) -> Unit = {}, alternate: suspend (Track) -> Lyrics?
     ): Lyrics? {
-        var usable = saved
-        var failure: Exception? = null
+        val plain = MutableStateFlow(saved)
+        val main = behind.async { withTimeoutOrNull(20_000L) { search(t, request) { plain.value = it } } }
+        var keep = false
         try {
-            val result = withTimeoutOrNull(if (saved == null) 7000L else 1800L) {
-                search(t, request) { usable = it }
+            var fault: Exception? = null
+            suspend fun first(): Lyrics? = try { main.await() } catch (e: CancellationException) { currentCoroutineContext().ensureActive(); null } catch (e: Exception) { fault = e; null }
+            /** Hands out plain words and lets the search for timed ones run on behind them. */
+            fun meanwhile(l: Lyrics): Lyrics { if (main.isActive) { keep = true; behind.launch { val x = runCatching { main.await() }.getOrNull(); if (x?.synced == true) late(x) } }; return l }
+            if (saved != null) { withTimeoutOrNull(1800L) { first() ?: saved }?.let { return it }; return meanwhile(saved) }
+            val begun = System.nanoTime()
+            withTimeoutOrNull(hedge) { listOf(first()) }?.first()?.let { return it }
+            plain.value?.let { if (!main.isActive) return it }
+            return coroutineScope {
+                val other = async { try { if (plain.value != null) null else withTimeoutOrNull(9000L) { alternate(t) } } catch (e: Exception) { currentCoroutineContext().ensureActive(); null } }
+                // Whoever has words first; the library's own count more, so they get a moment longer.
+                val soon = withTimeoutOrNull((grace - (System.nanoTime() - begun) / 1_000_000).coerceAtLeast(0L)) { first() }
+                val got = soon ?: plain.value ?: race(0L, listOf(
+                    suspend { other.await() },
+                    suspend { withTimeoutOrNull(12_000L) { first() ?: plain.value } }))
+                other.cancel()
+                when { got == null -> plain.value ?: fault?.let { throw it }; got.synced -> got; else -> meanwhile(got) }
             }
-            if (result != null) return result
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            failure = e
-        }
-        usable?.let { return it }
-        currentCoroutineContext().ensureActive()
-        return withTimeoutOrNull(8000L) { alternate(t) } ?: failure?.let { throw it }
+        } finally { if (!keep) main.cancel() }
     }
     /** When the library has nothing or doesn't answer: the words that YouTube Music shows, without times. */
     private suspend fun spare(t: Track): Lyrics? {
         if (t.source != Source.YouTube) return null
-        val native = withTimeoutOrNull(4400L) {
-            try { YtMusic.lyrics(t.id) }
-            catch (e: CancellationException) { throw e }
-            catch (_: Exception) { null }
-        }
-        textLyrics(native, "YouTube Music")?.let { return it }
         // Only public track metadata, never a file path, server URL or listening history.
         val artist = t.artists.firstOrNull()?.name?.removeSuffix(" - Topic")?.trim().orEmpty()
         val song = clean(t.title)
-        if (artist.isEmpty() || song.isBlank()) return null
-        fun segment(value: String) = Net.enc(value).replace("+", "%20")
-        return try {
-            val result = ask("https://api.lyrics.ovh/v1/${segment(artist)}/${segment(song)}")
-            textLyrics(result["lyrics"].str, "Lyrics.ovh")
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        return race(2000L, listOfNotNull(
+            suspend { withTimeoutOrNull(6000L) { textLyrics(YtMusic.lyrics(t.id), "YouTube Music") } },
+            if (artist.isEmpty() || song.isBlank()) null else suspend { textLyrics(ask("https://api.lyrics.ovh/v1/${Net.enc(artist)}/${Net.enc(song)}")["lyrics"].str, "Lyrics.ovh") }))
     }
 
     internal fun textLyrics(value: String?, source: String): Lyrics? {
@@ -108,7 +125,7 @@ object LyricsFinder {
     private suspend fun stored(key: String): Lyrics? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { place(key)?.takeIf { it.length() > 0 }?.let { f -> json.decodeFromString<Lyrics>(f.readText()).also { f.setLastModified(System.currentTimeMillis()) } } }.getOrNull() }
     private suspend fun store(key: String, l: Lyrics) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { val f = place(key) ?: return@runCatching; f.parentFile!!.mkdirs(); val w = java.io.File(f.path + ".new"); w.writeText(json.encodeToString(l)); w.renameTo(f); val all = f.parentFile!!.listFiles().orEmpty(); if (all.size > 3000) all.sortedBy { it.lastModified() }.take(500).forEach { it.delete() } } } }
     /** An .lrc file next to the user's own song comes first. */
-    private fun beside(t: Track): Lyrics? {
+    internal fun beside(t: Track): Lyrics? {
         val file = java.io.File(t.id)
         if (!file.isAbsolute) return null
         for (ext in listOf("lrc", "LRC", "lyrics.txt", "txt")) {
@@ -121,31 +138,19 @@ object LyricsFinder {
         }
         return null
     }
+    /** Words from inside the user's own file. */
+    internal fun inside(text: String): Lyrics? { val timed = runCatching { lrc(text) }.getOrNull().orEmpty(); return if (timed.isNotEmpty()) Lyrics(timed, true, timed.any { it.words.isNotEmpty() }, "Your file") else textLyrics(text, "Your file") }
     // Cancel the underlying request even if its response body has stalled.
     private suspend fun ask(url: String): JsonElement? {
-        val text = suspendCancellableCoroutine<String?> { pending ->
-            val call = Net.client.newCall(Net.request(url))
-            call.timeout().timeout(4, java.util.concurrent.TimeUnit.SECONDS)
-            pending.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : okhttp3.Callback {
-                override fun onFailure(call: okhttp3.Call, e: IOException) = pending.resumeWithException(e)
-                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
-                    val body = try {
-                        response.use {
-                            when {
-                                it.isSuccessful -> { val source = it.body.source(); if (source.request(4_194_305L)) null else it.body.string() }
-                                it.code in 400..499 && it.code != 429 -> null
-                                else -> throw HttpError(it.code, url)
-                            }
-                        }
-                    } catch (e: Exception) {
-                        pending.resumeWithException(e)
-                        return
-                    }
-                    pending.resume(body)
-                }
-            })
-        }
+        val library = url.startsWith(HOST)
+        val text = try { Net.client.fetch(Net.request(url), 6) {
+            when {
+                it.isSuccessful -> { val source = it.body.source(); if (source.request(4_194_305L)) null else it.body.string() }
+                it.code in 400..499 && it.code != 429 -> null
+                else -> throw HttpError(it.code, url)
+            }
+        } } catch (e: IOException) { currentCoroutineContext().ensureActive(); if (library) troubled = System.nanoTime(); throw e }
+        if (library) troubled = System.nanoTime() - 3_600_000_000_000L
         return text?.let { json.parseToJsonElement(it) }
     }
 
@@ -155,31 +160,26 @@ object LyricsFinder {
         val artist = names.firstOrNull().orEmpty()
         val seconds = t.seconds.takeIf { it in 1..3600 }
         if (title.isBlank()) return null
-        val exact = if (artist.isEmpty()) null else request(
-            "$HOST/get?artist_name=${Net.enc(artist)}&track_name=${Net.enc(title)}" +
-                (t.album?.name?.takeIf { it.isNotBlank() }?.let { "&album_name=${Net.enc(it)}" } ?: "") +
-                (seconds?.let { "&duration=$it" } ?: "")
-        )
-        best(listOfNotNull(exact), seconds)?.let { return it }
         fun asPlain(l: Lyrics) = if (!l.synced) l else Lyrics(l.lines.map { Line(0, 0, it.text) }, false, false, l.source)
-        var plain = read(exact)?.let(::asPlain)
-        plain?.let(found)
+        // The best plain words so far: those of the exact song before those that a search found.
+        var plain: Lyrics? = null; var rank = Int.MAX_VALUE
+        fun heard(place: Int, l: Lyrics?) { if (l != null) synchronized(this) { if (place < rank) { rank = place; plain = asPlain(l); found(plain!!) } } }
+        val exact: (suspend () -> Lyrics?)? = if (artist.isEmpty()) null else suspend {
+            val e = request("$HOST/get?artist_name=${Net.enc(artist)}&track_name=${Net.enc(title)}" +
+                (t.album?.name?.takeIf { it.isNotBlank() }?.let { "&album_name=${Net.enc(it)}" } ?: "") + (seconds?.let { "&duration=$it" } ?: ""))
+            best(listOfNotNull(e), seconds) ?: null.also { heard(0, read(e)) }
+        }
         val ways = buildList {
             names.take(3).forEach { add("track_name=${Net.enc(title)}&artist_name=${Net.enc(it)}") }
             val labels = parts(t.title)
             if (labels.size > 1) add("q=${Net.enc(labels.take(2).joinToString(" "))}")
             add("q=${Net.enc("$title $artist".trim())}")
-        }.distinct()
-        for (w in ways) {
-            currentCoroutineContext().ensureActive()
+        }.distinct().mapIndexed { i, w -> suspend {
             val matches = request("$HOST/search?$w").list.filter { same(t, it) }
-            best(matches, seconds)?.let { return it }
-            if (plain == null) {
-                plain = matches.firstNotNullOfOrNull { read(it) }?.let(::asPlain)
-                plain?.let(found)
-            }
-        }
-        return plain
+            best(matches, seconds) ?: null.also { heard(i + 1, matches.firstNotNullOfOrNull { read(it) }) }
+        } }
+        // One question after the other while answers come; beside each other as soon as one takes long.
+        return try { race(900L, listOfNotNull(exact) + ways) } catch (e: IOException) { currentCoroutineContext().ensureActive(); plain ?: throw e } ?: plain
     }
     /** Timed words of a version as long as this one, the closest first. */
     private fun best(l: kotlin.collections.Collection<kotlinx.serialization.json.JsonElement>, long: Int?): Lyrics? { fun off(e: kotlinx.serialization.json.JsonElement) = if (long == null) 0 else kotlin.math.abs((e["duration"].str?.toDoubleOrNull()?.toInt() ?: -99) - long)

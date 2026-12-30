@@ -35,6 +35,8 @@ data class SoundSettings(
     val speed: Float = 1f,
     val pitch: Float = 1f,
     val crossfade: Int = 0,
+    /** Songs run into each other where they fit best, see [Automix]. */
+    val automix: Boolean = false,
     val skipSilence: Boolean = false,
     /** Sends lossless files to the output untouched. */
     val pure: Boolean = false,

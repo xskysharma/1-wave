@@ -28,18 +28,18 @@ import app.bbmplay.ui.Chrome
 
 /** The app's own title bar. It wears the colours of the page below, whatever the theme. */
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-@Composable internal fun WindowScope.WaveTitle(state: WindowState, title: String, dark: Boolean, close: () -> Unit) {
+@Composable internal fun WindowScope.WaveTitle(state: WindowState, title: String, dark: Boolean, font: androidx.compose.ui.text.font.FontFamily? = null, close: () -> Unit) {
     val large = state.placement == WindowPlacement.Maximized; val toggle = { state.placement = if (state.placement == WindowPlacement.Maximized) WindowPlacement.Floating else WindowPlacement.Maximized }
-    TitleRow(title, dark, LocalWindowInfo.current.isWindowFocused, large, { state.isMinimized = true }, toggle, close) { name ->
+    TitleRow(title, dark, LocalWindowInfo.current.isWindowFocused, large, { state.isMinimized = true }, toggle, close, font) { name ->
         WindowDraggableArea(Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize().pointerInput(state) { awaitEachGesture { val down = awaitFirstDown(requireUnconsumed = false)
             if (down.type == PointerType.Mouse && (currentEvent.awtEventOrNull as? java.awt.event.MouseEvent)?.let { it.button == java.awt.event.MouseEvent.BUTTON1 && it.clickCount == 2 } == true) toggle() } }, contentAlignment = Alignment.Center) { name() } } } }
 
 /** The bar without its window. [middle] is what the window is dragged by. */
-@Composable internal fun TitleRow(title: String, dark: Boolean, active: Boolean, large: Boolean, minimise: () -> Unit, resize: () -> Unit, close: () -> Unit, middle: @Composable (@Composable () -> Unit) -> Unit) {
+@Composable internal fun TitleRow(title: String, dark: Boolean, active: Boolean, large: Boolean, minimise: () -> Unit, resize: () -> Unit, close: () -> Unit, font: androidx.compose.ui.text.font.FontFamily? = null, middle: @Composable (@Composable () -> Unit) -> Unit) {
     val page = Chrome.paint; val ground = page?.ground ?: if (dark) Color(0xFF0D0E11) else Color(0xFFEBEFF1); val ink = page?.text ?: if (dark) Color(0xFFF5F5F7) else Color(0xFF14161A)
     val word by animateFloatAsState(if (active) 0.86f else 0.45f, tween(160), label = "title")
     Row(Modifier.fillMaxWidth().height(40.dp).then(Chrome.wash?.takeIf { it.ground == ground }?.let { w -> Modifier.background(remember(w) { w.rim() }) } ?: Modifier.background(ground)), verticalAlignment = Alignment.CenterVertically) { Spacer(Modifier.width(Keys))
-        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { middle { BasicText(title, style = TextStyle(color = ink.copy(word), fontSize = 13.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { middle { BasicText(title, style = TextStyle(color = ink.copy(word), fontSize = 13.sp, fontFamily = font, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis) } }
         WindowKeys(ground, ink, active, large, minimise, resize, close) } }
 
 private val Keys = 102.dp

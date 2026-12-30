@@ -25,6 +25,7 @@ import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -145,7 +146,7 @@ fun main(args: Array<String>) {
             val closeWindow: () -> Unit = { quit() }
         val custom = remember { life == 0 && System.getenv("ONEWAVE_NATIVE_FRAME") != "1" && !System.getProperty("os.name").startsWith("Mac") }
         Window(closeWindow, st, shown, title, Mark, undecorated = custom, onKeyEvent = { app.nav.keys?.invoke(it) == true }) {
-                val look by remember { app.library.data.map { it.settings.look }.distinctUntilChanged() }.collectAsState(app.library.data.value.settings.look); val night = when (look) { Look.System -> androidx.compose.foundation.isSystemInDarkTheme(); Look.Light -> false; else -> true }
+                val look by remember { app.library.data.map { it.settings.look }.distinctUntilChanged() }.collectAsState(app.library.data.value.settings.look); val night = look.night(androidx.compose.foundation.isSystemInDarkTheme()); val frame = remember(look, night) { themePaint(look, night, false, null) }
                 if (!custom) LaunchedEffect(night) { bar(window, night) }
                 LaunchedEffect(Unit) {
                     if (starting != null) {
@@ -156,9 +157,9 @@ fun main(args: Array<String>) {
                 LaunchedEffect(Unit) { desk.window = window; MediaKeys.raise = { front() }; MediaKeys.quit = { quit() }; if (life == 0 && ends == 0) MediaKeys.panel(app, window); window.minimumSize = java.awt.Dimension(420, 560); while (true) { val t = withContext(Dispatchers.IO) { if (word.exists()) runCatching { word.readText() }.getOrDefault("").also { word.delete() } else null }; if (t != null) { front(); if (t.isNotBlank() && t != "show") app.link(t) }; delay(700) } }
                 // As on a phone: where pictures keep coming too late while the player is open, only what lies behind is painted more simply.
                 LaunchedEffect(Unit) { snapshotFlow { shown && app.nav.open && playing && !st.isMinimized }.collectLatest { on -> if (on && !app.light) { delay(1500); var last = withFrameNanos { it }; var n = 0; var late = 0; while (!app.light) withFrameNanos { t -> n++; if (t - last > 34_000_000) late++; last = t; if (n >= 180) { if (late >= 45) app.light = true; n = 0; late = 0 } } } } }
-                CompositionLocalProvider(androidx.compose.ui.platform.LocalPlatformPrefetchScheduler provides Ahead, LocalAwake provides (shown && !st.isMinimized)) {
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalPlatformPrefetchScheduler provides Ahead, LocalAwake provides (shown && !st.isMinimized), LocalPaint provides frame) {
                 Column(Modifier.fillMaxSize()) {
-                    if (custom && st.placement != WindowPlacement.Fullscreen) WaveTitle(st, title, night, closeWindow)
+                    if (custom && st.placement != WindowPlacement.Fullscreen) WaveTitle(st, title, night, appTypeface(app, app.library.data.collectAsState().value.settings.appFont), closeWindow)
                     Box(Modifier.fillMaxWidth().weight(1f)) { BbmApp(app) }
                 }
             }

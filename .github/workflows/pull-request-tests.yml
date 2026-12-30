@@ -44,4 +44,4 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: bash gradlew --no-daemon --max-workers=2 -Pdesktop :desktop:test --tests app.bbmplay.SoundTest
+      - run: bash gradlew --no-daemon --max-workers=2 -Pdesktop :desktop:test --tests app.bbmplay.SoundTest --tests app.bbmplay.SettingsTest

@@ -2,6 +2,10 @@ package app.bbmplay.data
 
 import app.bbmplay.audio.Stream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -15,14 +19,18 @@ import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import java.io.File
 
+/** This song will not play however often it is asked for: it is private, gone, or not for this country. Waiting for a better line is no use. */
+class Unplayable(message: String) : java.io.IOException(message)
+
 /** Finds the sound behind a song: what is on the device first, then YouTube, then the second reader. */
-class Streams(private val library: Library, private val cache: SongCache, private val metered: () -> Boolean, private val second: (suspend (String) -> List<Stream>)?, private val server: () -> Server?) {
+class Streams(private val library: Library, private val cache: SongCache, private val metered: () -> Boolean, private val second: (suspend (String) -> List<Stream>)?, private val server: () -> Server?, private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO), private val patience: Long = 7000L, private val reader: (suspend (String) -> List<Stream>)? = null) {
     private object Bridge : Downloader() {
+        private val net by lazy { Net.client.newBuilder().callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build() }
         override fun execute(q: org.schabi.newpipe.extractor.downloader.Request): Response {
             val data = q.dataToSend(); val m = q.httpMethod()
             val b = okhttp3.Request.Builder().url(q.url()).method(m, data?.toRequestBody() ?: if (m == "POST") ByteArray(0).toRequestBody() else null).header("User-Agent", Net.BROWSER)
             for ((k, v) in q.headers()) { b.removeHeader(k); v.forEach { b.addHeader(k, it) } }
-            Net.client.newCall(b.build()).execute().use { r -> if (r.code == 429) throw ReCaptchaException("Too many requests", q.url()); return Response(r.code, r.message, r.headers.toMultimap(), r.body.string(), r.request.url.toString()) }
+            net.newCall(b.build()).execute().use { r -> if (r.code == 429) throw ReCaptchaException("Too many requests", q.url()); return Response(r.code, r.message, r.headers.toMultimap(), r.body.string(), r.request.url.toString()) }
         }
     }
     private val found = object : LinkedHashMap<String, Pair<Long, List<Stream>>>(32, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Long, List<Stream>>>?) = size > 60 }
@@ -37,7 +45,7 @@ class Streams(private val library: Library, private val cache: SongCache, privat
             Source.File -> return Stream(t.id, t.quality ?: "File")
             Source.Radio -> return Stream(t.id, t.quality ?: "Radio", hls = ".m3u8" in t.id)
             Source.Archive -> return cache.finished(t.id)?.let { Stream(it.path, t.quality.orEmpty()) } ?: Stream(t.id, t.quality.orEmpty())
-            Source.Server -> return Stream((server() ?: throw java.io.IOException("Your music server isn't set up")).stream(t.id), t.quality.orEmpty())
+            Source.Server -> return Stream((server() ?: throw Unplayable("Your music server isn't set up")).stream(t.id), t.quality.orEmpty())
             Source.YouTube -> Unit
         }
         val s = library.data.value.settings; val q = if (metered()) s.mobile else s.quality
@@ -48,14 +56,44 @@ class Streams(private val library: Library, private val cache: SongCache, privat
     /** Every version of the sound that YouTube has. */
     internal fun forgetOptions(id: String) { synchronized(found) { found.remove(id) } }
 
+    /** A search under way. Whoever wants the same song waits for the same search. */
+    private class Search(val fresh: Boolean) { lateinit var job: Deferred<List<Stream>>; var waiting = 0 }
+    private val searches = HashMap<String, Search>()
+    /** Left by everybody, but nearly there: a song that was only just skipped, or one made ready that is now tapped. */
+    private var left: Search? = null
+
     suspend fun options(id: String, again: Boolean = false): List<Stream> {
         if (!again) synchronized(found) { found[id] }?.let { (at, l) -> if (System.currentTimeMillis() - at < 3 * 3600_000L) return l }
-        var first: Exception? = null
-        val l = try { newPipe(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { first = e; emptyList() }
-            .ifEmpty { try { second?.invoke(id).orEmpty() } catch (e: CancellationException) { throw e } catch (e: Exception) { throw java.io.IOException(plain(first ?: e)) } }
-        if (l.isEmpty()) throw java.io.IOException(plain(first))
-        synchronized(found) { found[id] = System.currentTimeMillis() to l }
-        return l
+        val s = synchronized(searches) {
+            (searches[id]?.takeIf { it.job.isActive && (it.fresh || !again) } ?: Search(again).also { n ->
+                searches[id] = n
+                n.job = scope.async { look(id).also { l -> synchronized(found) { found[id] = System.currentTimeMillis() to l } } }
+                n.job.invokeOnCompletion { synchronized(searches) { if (searches[id] === n) searches.remove(id); if (left === n) left = null } }
+            }).also { it.waiting++; if (left === it) left = null }
+        }
+        try { return s.job.await() } finally { synchronized(searches) {
+            // Skipping through a queue must not leave a trail of searches: one may finish by itself, the one before it stops.
+            if (--s.waiting == 0 && s.job.isActive) { left?.job?.cancel(); left = s }
+        } }
+    }
+    /** The second reader sets out when the first has failed, or has said nothing for a while. */
+    private suspend fun look(id: String): List<Stream> {
+        var dead: Exception? = null
+        // It holds a thread while it reads and can't be called back: on its own feet nobody has to wait for it.
+        val first = scope.async { reader?.invoke(id) ?: newPipe(id) }
+        val l = try { race(patience, listOf(
+            suspend { try { first.await().ifEmpty { null } } catch (e: CancellationException) { throw e } catch (e: Exception) { if (offline(e)) dead = e; throw e } },
+            suspend { if (dead != null) null else second?.invoke(id)?.ifEmpty { null } })) }
+        catch (e: CancellationException) { throw e } catch (e: Exception) { throw if (offline(e)) java.io.IOException(plain(e)) else Unplayable(plain(e)) }
+        finally { first.cancel() }
+        return l ?: throw Unplayable(plain(null))
+    }
+    /** A link for a song that is being fetched, when its old one has run out half way. It has to lead to the very same file. */
+    suspend fun renewed(key: String): Stream? {
+        val p = key.split(':'); val own = p[0] == "dl"; if (p.size != (if (own) 4 else 2) || p.any { it.isEmpty() }) return null
+        val q = if (own) null else Quality.entries.firstOrNull { it.name == p[1] } ?: return null
+        val l = options(if (own) p[1] else p[0], again = true)
+        return if (q != null) choose(l, q) else l.firstOrNull { it.codec == p[2] && "${it.kbps}" == p[3] }
     }
     private suspend fun newPipe(id: String): List<Stream> = withContext(Dispatchers.IO) {
         if (!ready) { NewPipe.init(Bridge, org.schabi.newpipe.extractor.localization.Localization(YtMusic.language), org.schabi.newpipe.extractor.localization.ContentCountry(YtMusic.region)); ready = true }
@@ -65,6 +103,8 @@ class Streams(private val library: Library, private val cache: SongCache, privat
             .ifEmpty { info.hlsUrl?.takeIf { it.isNotEmpty() }?.let { listOf(Stream(it, "AAC", hls = true)) }.orEmpty() }
     }
     companion object {
+        /** Nothing is wrong with the song: the line is. */
+        fun offline(e: Throwable?) = generateSequence(e) { it.cause }.take(8).any { it is java.net.UnknownHostException || it is java.net.SocketException || it is java.io.InterruptedIOException || it is javax.net.ssl.SSLException }
         const val KEPT = "Kept on this device"
         fun choose(l: List<Stream>, q: Quality): Stream = when (q) {
             // Opus holds more of the music than AAC at the same rate.
@@ -80,7 +120,7 @@ class Streams(private val library: Library, private val cache: SongCache, privat
                 "country" in m || "region" in m -> "This song isn't released in your country"
                 "age" in m.lowercase() && "restrict" in m.lowercase() -> "YouTube asks for an account for this one"
                 "private" in m.lowercase() -> "This song is private"
-                e is java.net.UnknownHostException || "Unable to resolve" in m || "timeout" in m.lowercase() -> "No connection. Downloads still play"
+                offline(e) || "Unable to resolve" in m || "timeout" in m.lowercase() -> "No connection. Downloads still play"
                 "unavailable" in m.lowercase() -> "This song is no longer on YouTube"
                 else -> "This song can't be played right now"
             } }
@@ -90,4 +130,4 @@ class Streams(private val library: Library, private val cache: SongCache, privat
 
 /** What yt-dlp says about a song's sound. */
 fun parseReader(out: String): List<Stream> { val d = runCatching { json.parseToJsonElement(out.lineSequence().last { it.startsWith("{") }) }.getOrNull() ?: return emptyList()
-    return d["formats"].list.filter { it["vcodec"].str == "none" && it["acodec"].str !in listOf(null, "none") && it["protocol"].str in listOf("https", "http") }.map { f -> Stream(f["url"].str!!, if (f["acodec"].str!!.contains("opus")) "Opus" else "AAC", f["abr"].str?.toDoubleOrNull()?.toInt() ?: 0, headers = (f["http_headers"] as? kotlinx.serialization.json.JsonObject)?.mapNotNull { (k, v) -> v.str?.let { k to it } }?.toMap().orEmpty()) } }
+    return d["formats"].list.filter { it["vcodec"].str == "none" && it["acodec"].str !in listOf(null, "none") && it["protocol"].str in listOf("https", "http") }.mapNotNull { f -> Stream(f["url"].str ?: return@mapNotNull null, if (f["acodec"].str!!.contains("opus")) "Opus" else "AAC", f["abr"].str?.toDoubleOrNull()?.toInt() ?: 0, headers = (f["http_headers"] as? kotlinx.serialization.json.JsonObject)?.mapNotNull { (k, v) -> v.str?.let { k to it } }?.toMap().orEmpty()) } }

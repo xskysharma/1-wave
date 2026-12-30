@@ -2,18 +2,20 @@
 
 <p align="center"><strong>All your music in one app, without ads and without an account.</strong><br>
 Android phones and tablets · Android TV · Windows 10 and 11 · Linux<br>
-Version 2.0.17 · Developed by Aakash Sharma</p>
+Version 2.0.21 · Developed by Aakash Sharma</p>
 
-## Download 1-wave 2.0.17
+## Download 1-wave 2.0.21
 
 | Device | File |
 | --- | --- |
-| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.17-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.17/1-wave-2.0.17-Android.apk) |
-| Android TV, Google TV, Fire TV | [1-wave-2.0.17-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.17/1-wave-2.0.17-Android-TV.apk) |
-| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.17-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.17/1-wave-2.0.17-Windows-x64-Setup.exe) |
-| Windows 11 on Snapdragon | [1-wave-2.0.17-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.17/1-wave-2.0.17-Windows-ARM64-Setup.exe) |
-| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.17-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.17/1-wave-2.0.17-Linux-x86_64.deb) |
-| Any other Linux | [1-wave-2.0.17-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.17/1-wave-2.0.17-Linux-x86_64.AppImage) |
+| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.21-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Android.apk) |
+| Android TV, Google TV, Fire TV | [1-wave-2.0.21-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Android-TV.apk) |
+| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.21-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Windows-x64-Setup.exe) |
+| Windows 11 on Snapdragon | [1-wave-2.0.21-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Windows-ARM64-Setup.exe) |
+| Windows 10 and 11 (Intel, AMD), no install | [1-wave-2.0.21-Windows-x64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Windows-x64-Portable.zip) | 
+| Windows 11 on Snapdragon, no install | [1-wave-2.0.21-Windows-ARM64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Windows-ARM64-Portable.zip) |
+| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.21-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Linux-x86_64.deb) |
+| Any other Linux | [1-wave-2.0.21-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.21/1-wave-2.0.21-Linux-x86_64.AppImage) |
 
 All releases: https://github.com/xskysharma/1-wave/releases
 
@@ -38,37 +40,43 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 </tr>
 </table>
 
-### 1-wave 2.0.17 on Windows and Linux
+### 1-wave 2.0.21 on Windows and Linux
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Home Good night</strong><br><br><img src="docs/images/desktop-home-2016.png" width="100%" alt="1-wave 2.0.16 desktop Home Good night"></td>
-<td width="50%" valign="top" align="center"><strong>Search Honey Singh</strong><br><br><img src="docs/images/desktop-search-2016.png" width="100%" alt="1-wave 2.0.16 desktop Search Honey Singh"></td>
+<td width="50%" valign="top" align="center"><strong>Home · 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185523.png" width="100%" alt="1-wave 2.0.21 desktop Home"></td>
+<td width="50%" valign="top" align="center"><strong>Search · 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185539.png" width="100%" alt="1-wave 2.0.21 desktop Search"></td>
 </tr>
 <tr>
-<td width="50%" valign="top" align="center"><strong>About Version 2.0.16</strong><br><br><img src="docs/images/desktop-about-2016.png" width="100%" alt="1-wave 2.0.16 desktop About Version 2.0.16"></td>
-<td width="50%" valign="top" align="center"></td>
+<td width="50%" valign="top" align="center"><strong>Lyrics · 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185622.png" width="100%" alt="1-wave 2.0.21 desktop Lyrics"></td><td width="50%" valign="top" align="center"><strong>Settings · 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185639.png" width="100%" alt="1-wave 2.0.21 desktop Settings"></td></tr><tr><td width="50%" valign="top" align="center"><strong>About Version 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185650.png" width="100%" alt="1-wave 2.0.21 desktop About Version 2.0.21"></td>
+<td width="50%" valign="top" align="center">
 </tr>
 </table>
 
-## What's new in 2.0.17
+## What's new in 2.0.21
 
-Double-tap the artwork to skip 10 seconds, fold the phone dock as you scroll, and organise local files by folder. Install the matching APK over your existing app to keep your library. On Windows, close 1-wave before running the installer.
+- **Readable everywhere.** Controls, Up next, Studio and the player's menus showed white text on white cards in the Light, Cream and Mist themes. They are clear again on every system.
+- **Player.** Slimmer glass pills on phones, a dislike button on Windows and Linux, and a title bar that matches the player.
 
-- **Play and navigate.** Double-tap the artwork, or double-click it with a mouse, to skip 10 seconds, with live radio in real time. The phone dock folds away as you scroll, and **Navigation glass** in Settings → Look adds a live blur behind the navigation bar and dock.
-- **Local files by folder.** In Local files, choose **Choose folder** on Android, Windows or Linux to add a whole folder, or several folders. **Manage → Folders** removes a folder from the app only, and you can browse by song, album, artist or folder, then use **Find missing details online** for artwork and tags.
-- **Select and queue.** Select songs, albums and playlists to play, queue or save as a playlist. Home puts Liked, the queue and downloads near the top, and pressing Back cancels edits to your artists.
-- **Desktop.** Windows and Linux have a featured album shelf when covers are available, and the layout adapts to wider windows and Now playing. The new Android widget shows progress with previous, play or pause, next, Like and 10-second skip controls.
-- **Fixes.** Fixes cover search, downloads, lyrics, updates and playback, including a steadier seek line and clock.
+## What's new in 2.0.20
+
+A new look on every device, player buttons within thumb reach, tidier playlists, and music that keeps going when a source is slow. Install the matching version over your existing app to keep your library. On Windows, close 1-wave before running the installer.
+
+- **New look.** One clear glass bar at the bottom of every page, the Cream and Mist themes, ten accent colours, five new fonts, a new phone Home and Explore, and glossy greeting, like and dislike faces.
+- **Player.** Every button at the bottom, also on flip phones and foldables, a larger volume control, speed presets with Reset, Automix, repeating a part of a song, and lyrics translation and cards.
+- **Playlists and library.** Playlist folders in a grid or list with delete and selection, copies combined, long queues that are easy to search and rearrange, import from five services, free FLAC albums and classical recordings, and a clearer In numbers.
+- **Windows, Linux and TV.** A calmer, more colourful layout, a Now playing panel you can close, a sidebar that can shrink, and a remote that reaches everything.
+- **Steadier.** Songs reconnect by themselves and start sooner, error 400 in some countries is fixed, lyrics arrive faster, and Settings are sorted into categories with search. The Android widget is redesigned and resizable.
 
 
 ## Music from everywhere
 
 - Songs, albums, artists, playlists, charts, new releases and moods from YouTube Music
 - Lossless concerts in FLAC, many in 24-bit, from the Internet Archive
+- Free albums in FLAC under Creative Commons licences, and free classical recordings from Wikimedia Commons, each with its licence and maker
 - 50,000 radio stations, some of them lossless
 - Music files on your device, and your own Navidrome or Subsonic server
-- Playlists brought over by link from Spotify, Apple Music, Deezer, Tidal, JioSaavn and YouTube
+- Playlists and liked songs brought over from Spotify, Apple Music and YouTube Music with the file each service gives its users, and public playlists by link from YouTube Music, Deezer, Tidal, JioSaavn and Gaana. No password needed; unsure matches are shown for checking
 
 ## Sound
 
@@ -85,6 +93,9 @@ Double-tap the artwork to skip 10 seconds, fold the phone dock as you scroll, an
 - Lyrics that follow the voice, with a search for every line
 - Endless stations, sleep timer, downloads with cover and lyrics inside the file
 - Android Auto, widget, small floating player, voice search
+- Automix that joins songs beat on beat, and a part of a song repeated for practice
+- Lyrics translated line by line, in Latin letters for many scripts, or shared as a picture
+- Liked songs downloaded by themselves, talking in music videos skipped (can be turned off), optional ListenBrainz history, HTTP and SOCKS5 proxy
 - Updates from inside the app, each checked before it is installed
 
 ## What to know
@@ -101,6 +112,8 @@ JDK 21 and, for Android, the Android SDK.
 ./gradlew :android:assemblePhoneRelease :android:assembleTvRelease
 ./gradlew -Pdesktop :desktop:run
 ```
+
+Skipped parts come from [SponsorBlock](https://sponsor.ajay.app), whose data is under CC BY-NC-SA 4.0.
 
 Licence: [GPL-3.0](LICENSE). The licences of the building blocks are in [licences/LICENCES.txt](licences/LICENCES.txt).
 

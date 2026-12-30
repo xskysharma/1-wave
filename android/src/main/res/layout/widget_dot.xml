@@ -1,0 +1,10 @@
+<!-- One cell: the cover and play. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_back"
+    android:clipToOutline="true" tools:ignore="UnusedAttribute">
+    <ImageView android:id="@+id/w_art" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="centerCrop" android:src="@drawable/ic_badge" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_shade" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
+        <ImageButton android:id="@+id/w_play" android:layout_width="44dp" android:layout_height="44dp" android:layout_gravity="center" android:background="@drawable/widget_play" android:contentDescription="Play" android:padding="10dp" android:scaleType="fitCenter" android:src="@drawable/ic_play" android:tint="#FF17131F" />
+    </FrameLayout>
+</FrameLayout>

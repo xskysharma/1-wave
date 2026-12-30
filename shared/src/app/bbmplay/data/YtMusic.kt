@@ -1,6 +1,8 @@
 package app.bbmplay.data
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -9,23 +11,57 @@ import kotlinx.serialization.json.*
 
 /** YouTube Music's catalogue, read without an account. */
 object YtMusic {
-    @Volatile var language = "en"
-    @Volatile var region = "US"; set(v) { if (v != field) visit = null; field = v }
+    @Volatile var language = "en"; set(v) { if (v != field) served = null; field = v }
+    @Volatile var region = "US"; set(v) { if (v != field) { visit = null; served = null }; field = v }
+    /** Country and language YouTube Music does answer, once it has refused the listener's own. */
+    @Volatile private var served: Pair<String, String>? = null
     /** Ties the parts of one page together. It lives until the app closes and is stored nowhere. */
     @Volatile private var visit: String? = null
     private const val HOST = "https://music.youtube.com"
+    /** The same catalogue under YouTube's main address, for networks that don't reach the first. */
+    private const val SPARE = "https://www.youtube.com"
+    @Volatile private var spareUntil = System.nanoTime()
 
-    private suspend fun ask(endpoint: String, query: String = "", market: String? = null, body: JsonObjectBuilder.() -> Unit): JsonElement = Net.json(
-        "$HOST/youtubei/v1/$endpoint?prettyPrint=false$query",
-        mapOf("User-Agent" to Net.BROWSER, "Origin" to HOST, "Referer" to "$HOST/"),
-        buildJsonObject {
+    private suspend fun ask(endpoint: String, query: String = "", market: String? = null, body: JsonObjectBuilder.(String) -> Unit): JsonElement {
+        if (market != null) return send(endpoint, query, market, language, false, body)
+        val own = served ?: (region to language)
+        return understood(own, visit != null, { served = it }) { (land, tongue), known -> send(endpoint, query, land, tongue, true, body, known) }
+    }
+
+    /**
+     * YouTube Music answers 400 to countries it isn't sold in and to languages it doesn't speak, whatever is asked. Then the
+     * same is asked as from the United States, and in English; what works is kept. No list of countries has to be right for that.
+     */
+    internal suspend fun <T> understood(own: Pair<String, String>, visited: Boolean, keep: (Pair<String, String>) -> Unit, send: suspend (Pair<String, String>, Boolean) -> T): T {
+        val refused = try { return send(own, visited) } catch (e: HttpError) { if (e.code != 400) throw e; e }
+        // The token of the visit may have aged: that alone is no reason to leave the country.
+        val ways = (if (visited) listOf(own) else emptyList()) + listOf("US" to own.second, own.first to "en", "US" to "en").filter { it != own }.distinct()
+        for (w in ways) try { return send(w, false).also { if (w != own) keep(w) } } catch (e: HttpError) { if (e.code != 400) throw e }
+        throw refused
+    }
+
+    private suspend fun send(endpoint: String, query: String, land: String, tongue: String, own: Boolean, body: JsonObjectBuilder.(String) -> Unit, known: Boolean = false): JsonElement {
+        val pass = visit.takeIf { own && known }
+        val text = buildJsonObject {
             putJsonObject("context") { putJsonObject("client") {
-                put("clientName", "WEB_REMIX"); put("clientVersion", "1.20261215.01.00"); put("hl", language); put("gl", market ?: region)
-                if (market == null) visit?.let { put("visitorData", it) }
+                put("clientName", "WEB_REMIX"); put("clientVersion", "1.20261215.01.00"); put("hl", tongue); put("gl", land)
+                pass?.let { put("visitorData", it) }
             } }
-            body()
-        }.toString(), tries = if (market == null) 5 else 1,
-    ).also { r -> if (market == null && visit == null) visit = r.at("responseContext", "visitorData").str }
+            body(land)
+        }.toString()
+        val headers = mapOf("User-Agent" to Net.BROWSER, "Origin" to HOST, "Referer" to "$HOST/")
+        suspend fun at(host: String, tries: Int, seconds: Long) = Net.json("$host/youtubei/v1/$endpoint?prettyPrint=false$query", headers, text, tries, seconds)
+        val r = if (!own) at(HOST, 1, 30)
+            else if (System.nanoTime() - spareUntil < 0) at(SPARE, 3, 20)
+            else try { at(HOST, 2, 12) } catch (e: CancellationException) { throw e } catch (e: java.io.IOException) {
+                currentCoroutineContext().ensureActive()
+                if (e is HttpError && e.code in 400..499 && e.code !in listOf(403, 429)) throw e
+                // An answer that asks for patience gets patience; only silence leads to the other address.
+                if (e is HttpError) at(HOST, 3, 20) else at(SPARE, 3, 20).also { spareUntil = System.nanoTime() + 300_000_000_000L }
+            }
+        if (own && (visit == null || !known)) visit = r.at("responseContext", "visitorData").str
+        return r
+    }
     private suspend fun browse(id: String, params: String? = null) = ask("browse") { put("browseId", id); params?.let { put("params", it) } }
     private suspend fun more(endpoint: String, token: String) = ask(endpoint, "&ctoken=${Net.enc(token)}&continuation=${Net.enc(token)}") { put("continuation", token) }
 
@@ -93,7 +129,7 @@ object YtMusic {
         shelves
     }
     suspend fun explore(): Feed = feed(browse("FEmusic_explore"))
-    suspend fun charts(): Feed = feed(ask("browse") { put("browseId", "FEmusic_charts"); putJsonObject("formData") { putJsonArray("selectedValues") { add(region) } } })
+    suspend fun charts(): Feed = feed(ask("browse") { put("browseId", "FEmusic_charts"); putJsonObject("formData") { putJsonArray("selectedValues") { add(it) } } })
     suspend fun newReleases(): Feed = feed(browse("FEmusic_new_releases"))
     suspend fun moods(): Feed = feed(browse("FEmusic_moods_and_genres"))
     suspend fun page(m: More): Feed = feed(browse(m.browse, m.params))
@@ -151,10 +187,15 @@ object YtMusic {
     /** The largest picture on offer; Google's own are asked for at a size that stays sharp. */
     fun art(e: JsonElement?, size: Int = 544): String? = (e.first("thumbnails").list.lastOrNull()["url"].str)?.let { sized(it, size) }
     fun sized(url: String, size: Int): String = when {
-        "googleusercontent.com" in url || "ggpht.com" in url -> url.replace(Regex("=[wsh]\\d+.*$"), "") + "=w$size-h$size-l${if (size < 800) 90 else 95}-rj"
+        // A square that was cut around the face stays one in every size.
+        "googleusercontent.com" in url || "ggpht.com" in url -> url.replace(Regex("=[wsh]\\d+.*$"), "") + "=w$size-h$size${if (faced(url)) "-p" else ""}-l${if (size < 800) 90 else 95}-rj"
         "i.ytimg.com" in url -> url.substringBefore('?')
         else -> if (url.startsWith("//")) "https:$url" else url
     }
+    private val cut = Regex("=w(\\d+)-h(\\d+)-p\\b")
+    private fun faced(url: String) = cut.find(url)?.let { it.groupValues[1] == it.groupValues[2] } == true
+    /** A singer's picture as a square around the face. Artist pages offer a wide banner, of which a circle would show a blurred strip. */
+    fun face(url: String): String = if (("googleusercontent.com" in url || "ggpht.com" in url) && !faced(url)) url.replace(Regex("=[wsh]\\d+.*$"), "") + "=w544-h544-p-l90-rj" else url
     private val clip = Regex("i\\.ytimg\\.com/vi(?:_webp)?/([\\w-]{11})/")
     /** Where a picture can be had at this size, the best first. A video's own is asked for in its wide form: the older one is small and has black bars. */
     fun ways(url: String, size: Int): List<String> { clip.find(url)?.groupValues?.get(1)?.let { id -> val at = "https://i.ytimg.com/vi/$id/"; return ((if (size <= 180) listOf("mqdefault") else if (size <= 720) listOf("hq720", "sddefault") else listOf("maxresdefault", "hq720", "sddefault")).map { "$at$it.jpg" } + sized(url, size) + "${at}hqdefault.jpg").distinct() }
@@ -250,31 +291,27 @@ object YtMusic {
         return Results(null, entries(c["contents"]), token(c))
     }
 
-    private fun flat(s: String) = s.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]|feat\\.?.*$|- .*$"), "").filter { it.isLetterOrDigit() }
+    private fun flat(s: String) = s.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]|\\bfeat\\b\\.?.*$|- .*$"), "").filter { it.isLetterOrDigit() }
     /** The official song behind a file that lacks its cover or its names. Only when title, singer and length all agree: no cover is better than a wrong one. */
     suspend fun sure(t: Track): Track? { val x = flat(t.title); if (x.length < 2 || t.seconds < 20) return null; val a = flat(t.artists.firstOrNull()?.name.orEmpty()); val f = match(t.title, t.artist, t.seconds) ?: return null; val b = flat(f.artist); val off = kotlin.math.abs(f.seconds - t.seconds)
         return f.takeIf { flat(it.title) == x && if (a.isEmpty()) off <= 1 && x.length > 6 else off <= 3 && b.isNotEmpty() && (a in b || b in a) } }
 
     /** The best match for a song known only by its names, as in a playlist from elsewhere. */
     suspend fun match(title: String, artist: String, seconds: Int): Track? {
-        val found = search("$title $artist", SearchKind.Songs).entries.filterIsInstance<Song>().map { it.track }.take(8)
-        val t = flat(title); val a = flat(artist.substringBefore(','))
-        return found.map { f ->
-            val ft = flat(f.title); val fa = flat(f.artist)
-            var p = 0.0
-            if (t.isEmpty() || ft.isEmpty()) return@map f to 0.0
-            if (ft == t) p += 3 else if (minOf(t.length, ft.length) >= 3 && (t in ft || ft in t)) p += 1.6 else return@map f to 0.0
-            if (a.isNotEmpty() && fa.isNotEmpty()) {
-                if (a in fa || fa in a) p += 2 else return@map f to 0.0
-            }
-            if (seconds > 0 && f.seconds > 0) p += when (kotlin.math.abs(seconds - f.seconds)) { in 0..3 -> 1.5; in 4..12 -> 0.6; else -> -1.0 }
-            f to p
-        }.maxByOrNull { it.second }?.takeIf { it.second >= 3.0 }?.first
+        return candidates(Import.Wanted(title, artist, seconds)).firstOrNull { it.fit != Fit.None }?.track
     }
+    suspend fun candidates(w: Import.Wanted): List<Scored> = Match.find(w) { q -> search(q, SearchKind.Songs).entries.filterIsInstance<Song>().map { it.track } }
 
     // ---- opened pages
     /** The address of an artist who is only known by name; nobody else will do. */
     suspend fun artistNamed(name: String): String? { val n = flat(name); if (n.isEmpty()) return null; val r = search(name, SearchKind.Artists); return (listOfNotNull(r.top) + r.entries).filterIsInstance<Tile>().map { it.card }.firstOrNull { it.kind == Kind.Artist && flat(it.title) == n }?.id }
+    /** The picture of a singer known by address or by name, or null when there is none. */
+    suspend fun faceOf(id: String, name: String): String? {
+        val n = flat(name); val r = if (n.isEmpty()) null else search(name, SearchKind.Artists)
+        val all = r?.let { (listOfNotNull(it.top) + it.entries).filterIsInstance<Tile>().map { t -> t.card }.filter { c -> c.kind == Kind.Artist } }.orEmpty()
+        val hit = if (id.startsWith("UC")) all.firstOrNull { it.id == id } else all.firstOrNull { flat(it.title) == n }
+        return hit?.art ?: if (id.startsWith("UC")) artist(id).card.art else null
+    }
     suspend fun artist(id: String): Artist {
         val d = browse(id)
         val h = d.first("musicImmersiveHeaderRenderer") ?: d.first("musicVisualHeaderRenderer") ?: d.first("musicHeaderRenderer")

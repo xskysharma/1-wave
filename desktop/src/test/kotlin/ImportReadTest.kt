@@ -70,12 +70,11 @@ class ImportReadTest {
         assertEquals("VLPL123", found.card?.id)
     }
 
-    @Test fun playlistMetadataPreservesOrderAndRepeatedEntries() {
-        val data = Import.script("""<script type='application/json' id='__NEXT_DATA__'>{"name":"Mix","trackList":[{"title":"B","duration":42000},{"title":"A"},{"title":"B"}]}</script>""", "__NEXT_DATA__")
-        val result = Import.spotifyEntries(data, false)
-        assertEquals(listOf("B", "A", "B"), result.wanted.map { it.title })
-        assertEquals(42, result.wanted.first().seconds)
-        assertNotNull(result.notice)
+    @Test fun closedServicesAreNeverAsked() = runBlocking {
+        for (x in listOf("https://open.spotify.com/playlist/foo", "https://spotify.link/abc", "https://music.apple.com/us/playlist/x/pl.1", "https://open.spotify.com/track/foo")) {
+            assertNotNull(Import.service(x)); val e = runCatching { Import.read(x) }.exceptionOrNull()
+            assertTrue("$e", e?.message.orEmpty().contains("doesn't allow other apps"))
+        }
     }
 
     @Test fun shorterDeezerPagesAdvanceByActualRows() = runBlocking {

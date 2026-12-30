@@ -18,6 +18,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.FileProvider
@@ -44,7 +46,7 @@ class BbmApplication : Application() {
         // The service comes to life with the first song, and the widget follows along.
         bbm.scope.launch { bbm.player.state.map { it.playing }.distinctUntilChanged().filter { it }.collect { if (curtain.down) launch(Dispatchers.Main) { if (curtain.down) bbm.player.close() } else { runCatching { startService(Intent(this@BbmApplication, PlayService::class.java)) }; link() } } }
         app.bbmplay.ui.pictures(bbm.platform, null); car.start(bbm); runCatching { Lookout.plan(this) }; curtain.start(); if (!BuildConfig.TV) runCatching { LockActivity.watch(this) }; if (!BuildConfig.TV) bbm.scope.launch(Dispatchers.IO) { runCatching { shortcuts() } }
-        if (!BuildConfig.TV) bbm.scope.launch { combine(bbm.player.queue, bbm.player.state, bbm.library.data.map { it.liked }.distinctUntilChanged()) { q, s, likes -> Triple(q.current, s.playing, likes.any { it.id == q.current?.id }) }.distinctUntilChanged().collectLatest { Widget.draw(this@BbmApplication, bbm) } }
+        if (!BuildConfig.TV) Widget.follow(this, bbm)
     }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) app.bbmplay.ui.forgetPages(12) else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) app.bbmplay.ui.forgetPages(20) }
     /** What the app's own icon offers when it is held. */
@@ -62,6 +64,16 @@ class BbmApplication : Application() {
 class MainActivity : ComponentActivity() {
     private val app get() = (application as BbmApplication).bbm; private val droid get() = (application as BbmApplication).droid
     private var textDone: ((String) -> Unit)? = null; private var saving: Pair<String, (Boolean) -> Unit>? = null; private var heard: ((String) -> Unit)? = null; private var allowed: CompletableDeferred<Boolean>? = null
+    private var fileDone: ((Picked) -> Unit)? = null
+    private val pickAny = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        val f = fileDone; fileDone = null
+        if (u != null && f != null) app.scope.launch {
+            val from = applicationContext.contentResolver
+            val name = withContext(Dispatchers.IO) { runCatching { from.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull() }
+            f(Picked(name ?: "Imported songs") { from.openInputStream(u) ?: throw java.io.IOException("This file can't be opened") })
+        }
+    }
+    fun openFile(f: (Picked) -> Unit) { fileDone = f; runCatching { pickAny.launch(arrayOf("*/*")) }.onFailure { fileDone = null; app.say("No file picker on this device") } }
     private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
         val f = textDone
         textDone = null
@@ -138,13 +150,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(b: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0)); if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
-        super.onCreate(b); droid.activity = this; val curtain = (application as BbmApplication).curtain; curtain.rise()
+        super.onCreate(b); droid.activity = this; droid.light(); val curtain = (application as BbmApplication).curtain; curtain.rise()
         // The last Back closes the app on a television; the pages register later and come first.
         if (BuildConfig.TV) onBackPressedDispatcher.addCallback(this) { if (!app.nav.back()) { curtain.fall(); finishAndRemoveTask() } }
         // The mark of the start picture grows towards the eye and the app stands behind it.
         if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { v -> v.iconView?.animate()?.scaleX(1.7f)?.scaleY(1.7f)?.alpha(0f)?.setDuration(300)?.start(); v.animate().alpha(0f).setDuration(340).withEndAction { v.remove() }.start() }
         setContent {
-            val d = app.library.data.collectAsStateIn(); val light = !app.nav.bare && d.settings.look == Look.Light && !app.nav.open || d.settings.look == Look.System && !androidx.compose.foundation.isSystemInDarkTheme() && !app.nav.open && !app.nav.bare
+            val d = app.library.data.collectAsStateIn(); val light = !d.settings.look.night(androidx.compose.foundation.isSystemInDarkTheme()) && !app.nav.open && !app.nav.bare
             androidx.compose.runtime.SideEffect { androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).let { it.isAppearanceLightStatusBars = light; it.isAppearanceLightNavigationBars = light } }
             // The page or the player follows the finger; let go early, it springs back.
             val clock = androidx.compose.runtime.rememberCoroutineScope()
@@ -171,7 +183,7 @@ class MainActivity : ComponentActivity() {
         if (i.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) { val q = i.getStringExtra(SearchManagerQuery).orEmpty(); app.scope.launch { runCatching { if (q.isBlank()) app.continueListening() else YtMusic.search(q, SearchKind.Songs).entries.filterIsInstance<Song>().firstOrNull()?.let { app.player.playRadio(it.track, "Search: $q") } } } } }
     override fun onStart() { super.onStart(); (application as BbmApplication).curtain.open() }
     override fun onUserInteraction() { super.onUserInteraction(); (application as BbmApplication).curtain.rise() }
-    override fun onStop() { super.onStop(); if (!isChangingConfigurations) (application as BbmApplication).curtain.let { if (isFinishing) it.fall() else it.gone() }; app.scope.launch(Dispatchers.IO) { app.library.save() } }
+    override fun onStop() { super.onStop(); if (!isChangingConfigurations) (application as BbmApplication).curtain.let { if (isFinishing) it.fall() else it.gone() }; app.scope.launch(Dispatchers.IO) { app.library.save() }; /* A place found in the app while paused shows on the home screen too. */ if (!BuildConfig.TV) app.scope.launch { Widget.draw(applicationContext, app) } }
     override fun onDestroy() { if (droid.activity === this) droid.activity = null; super.onDestroy() }
     fun open(f: (String) -> Unit) { textDone = f; runCatching { pick.launch(arrayOf("*/*")) }.onFailure { app.say("No file picker on this device") } }
     fun write(name: String, text: String, f: (Boolean) -> Unit) { saving = text to f; runCatching { val type = when (name.substringAfterLast(".")) { "csv" -> "text/csv"; "txt" -> "text/plain"; else -> "application/json" }; save.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE,name)) }.onFailure { app.say("No file picker on this device") } }
@@ -200,9 +212,25 @@ class Droid(private val c: Context) : Platform, CarOptions {
     override val country: String get() = (c.getSystemService(android.telephony.TelephonyManager::class.java)?.networkCountryIso?.uppercase()?.ifEmpty { null } ?: java.util.Locale.getDefault().country).ifEmpty { "US" }
     override val language: String get() = java.util.Locale.getDefault().language
     override val blurs = Build.VERSION.SDK_INT >= 31
+    // A phone with little memory keeps the plain blur.
+    override fun lens(): app.bbmplay.ui.GlassLens? = if (Build.VERSION.SDK_INT < 33 || c.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true) null else runCatching { Bend() }.getOrNull()
+    @androidx.annotation.RequiresApi(33) private class Bend : app.bbmplay.ui.GlassLens { private val program = android.graphics.RuntimeShader(app.bbmplay.ui.Smoke.LENS)
+        override fun of(width: Float, height: Float, edge: Float, depth: Float, through: Float, corner: Float, bright: Float, base: Float): androidx.compose.ui.graphics.RenderEffect { program.setFloatUniform("size", width, height); program.setFloatUniform("edge", edge); program.setFloatUniform("depth", depth); program.setFloatUniform("through", through); program.setFloatUniform("corner", corner); program.setFloatUniform("bright", bright); program.setFloatUniform("base", base); return android.graphics.RenderEffect.createRuntimeShaderEffect(program, "content").asComposeRenderEffect() } }
     override val weak by lazy { BuildConfig.TV && c.getSystemService(android.app.ActivityManager::class.java)?.let { m -> m.isLowRamDevice || android.app.ActivityManager.MemoryInfo().also { m.getMemoryInfo(it) }.totalMem < 1_700_000_000L } == true }
     override val hasVoice get() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(c.packageManager) != null
-    override fun interFont() = Font(R.font.inter, FontWeight.Normal)
+    // Named one by one: the shrinker drops what it does not see used.
+    private fun faces(weight: FontWeight, vararg ids: Int) = Font(ids[(weight.weight / 100 - 4).coerceIn(0, 4)], weight)
+    override fun face(family: app.bbmplay.data.AppFont, weight: FontWeight) = when (family) {
+        app.bbmplay.data.AppFont.Jakarta -> faces(weight, R.font.plusjakartasans_400, R.font.plusjakartasans_500, R.font.plusjakartasans_600, R.font.plusjakartasans_700, R.font.plusjakartasans_800)
+        app.bbmplay.data.AppFont.Manrope -> faces(weight, R.font.manrope_400, R.font.manrope_500, R.font.manrope_600, R.font.manrope_700, R.font.manrope_800)
+        app.bbmplay.data.AppFont.DmSans -> faces(weight, R.font.dmsans_400, R.font.dmsans_500, R.font.dmsans_600, R.font.dmsans_700, R.font.dmsans_800)
+        app.bbmplay.data.AppFont.Outfit -> faces(weight, R.font.outfit_400, R.font.outfit_500, R.font.outfit_600, R.font.outfit_700, R.font.outfit_800)
+        app.bbmplay.data.AppFont.Poppins -> faces(weight, R.font.poppins_400, R.font.poppins_500, R.font.poppins_600, R.font.poppins_700, R.font.poppins_800)
+        app.bbmplay.data.AppFont.Serif -> faces(weight, R.font.literata_400, R.font.literata_500, R.font.literata_600, R.font.literata_700, R.font.literata_800)
+        app.bbmplay.data.AppFont.Mono -> faces(weight, R.font.jetbrainsmono_400, R.font.jetbrainsmono_500, R.font.jetbrainsmono_600, R.font.jetbrainsmono_700, R.font.jetbrainsmono_800)
+        app.bbmplay.data.AppFont.Inter -> Font(R.font.inter, weight, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(weight.weight)))
+        else -> font(weight)
+    }
     override fun font(weight: FontWeight) = Font(when (weight.weight) { 400 -> R.font.figtree_400; 500 -> R.font.figtree_500; 600 -> R.font.figtree_600; 700 -> R.font.figtree_700; else -> R.font.figtree_800 }, weight)
     override val exact get() = android.os.Build.VERSION.SDK_INT >= 34
     override fun engine(cache: SongCache, key: (Track) -> String): Engine = ExoEngine(c, cache, key, BuildConfig.TV, ::decoded)
@@ -211,8 +239,16 @@ class Droid(private val c: Context) : Platform, CarOptions {
     /** A television often has no browser: then the address itself is shown. */
     override fun open(url: String) { if (!go(Intent(Intent.ACTION_VIEW, Uri.parse(url)))) android.widget.Toast.makeText(c, url.removePrefix("https://"), android.widget.Toast.LENGTH_LONG).show() }
     override fun share(title: String, text: String) { go(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), title)) }
+    private var lit = false
+    override fun awake(on: Boolean) { lit = on; light() }
+    /** A turned screen brings a new window, which has to be told again. */
+    fun light() { activity?.window?.let { if (lit) it.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else it.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
+    override fun sharePicture(name: String, picture: androidx.compose.ui.graphics.ImageBitmap, done: (Boolean) -> Unit) = done(runCatching { val d = File(c.cacheDir, "share").apply { mkdirs() }; d.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3_600_000L) it.delete() }
+        val f = File(d, name); f.outputStream().use { picture.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; val u = FileProvider.getUriForFile(c, "${c.packageName}.files", f)
+        go(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newUri(c.contentResolver, name, u) }, "Share lyrics")) }.getOrDefault(false))
     override fun copy(text: String) { c.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("1-wave", text)) }
     override fun pickText(done: (String) -> Unit) { activity?.open(done) }
+    override fun pickFile(done: (Picked) -> Unit) { activity?.openFile(done) }
     override fun saveText(name: String, text: String, done: (Boolean) -> Unit) { activity?.write(name, text, done) }
     override fun pickFolder(done: (String) -> Unit) { activity?.folder(done) }
     override val floats = !BuildConfig.TV && c.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -234,44 +270,57 @@ class Droid(private val c: Context) : Platform, CarOptions {
     private fun decoded(u: String): Decoded = synchronized(lately) { lately.getOrPut(u) { Decoded(tool, { null }, way(u)) } }
     private val files = OwnFiles(File(c.filesDir, "own"), tool)
     private fun any(u: String) = "any://x/" + Uri.encode(u)
+    private fun reading(u: String): () -> java.io.InputStream = { c.contentResolver.openInputStream(Uri.parse(u)) ?: throw java.io.IOException("The file has gone") }
+    override fun openOwn(id: String): java.io.InputStream? = if (id.startsWith("content:")) c.contentResolver.openInputStream(Uri.parse(id)) else super.openOwn(id)
 
     override suspend fun ownMusic(folders: List<String>): List<Track> = scanMusic(folders, true)
     override suspend fun scanMusic(folders: List<String>, includeDefault: Boolean): List<Track> {
         val may = includeDefault && activity?.allow(if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE) == true
-        return withContext(Dispatchers.IO) { val out = ArrayList<Track>(); val paths = HashSet<String>(); val rest = ArrayList<OwnFiles.Found>(); val dirs = HashMap<String, String>(); if (may) runCatching { listed(out, paths, rest, dirs) }
+        return withContext(Dispatchers.IO) { val out = ArrayList<Track>(); val paths = HashSet<String>(); val rest = ArrayList<OwnFiles.Found>(); val dirs = HashMap<String, String>(); val changed = HashMap<String, Long>(); if (may) runCatching { listed(out, paths, rest, dirs, changed) }
             for (f in folders) if (f.startsWith("content:")) runCatching { walk(Uri.parse(f), paths, rest, dirs) }
             // Kinds that Android knows nothing about get their names and covers from FFmpeg, once.
-            files.read(rest.distinctBy { it.id }, "own.json").map { it.copy(localFolder = dirs[it.id]) } + out }
+            // FLAC files too: Android says neither how fine they are nor how many artists they name.
+            val listed = out.filter { it.flac }.map { t -> OwnFiles.Found(t.id, names[t.id] ?: "x.flac", changed[t.id] ?: 0, { way(t.id) }, t.art, open = reading(t.id), otherwise = t) }
+            val ids = listed.mapTo(HashSet()) { it.id }; val read = files.read(rest.distinctBy { it.id } + listed, "own.json"); val better = read.filter { it.id in ids }.associateBy { it.id }
+            read.filter { it.id !in ids }.map { it.copy(localFolder = dirs[it.id]) } + out.map { t -> better[t.id]?.let { b -> b.copy(localFolder = t.localFolder, seconds = b.seconds.takeIf { it > 0 } ?: t.seconds) } ?: t } }
     }
-    private fun listed(out: ArrayList<Track>, paths: HashSet<String>, rest: ArrayList<OwnFiles.Found>, dirs: MutableMap<String, String>) { val m = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        @Suppress("DEPRECATION") c.contentResolver.query(m, arrayOf("_id", "title", "artist", "album", "album_id", "duration", "mime_type", "_size", "year", "_data", "_display_name", "date_modified") + (if (Build.VERSION.SDK_INT >= 29) arrayOf("relative_path", "volume_name") else emptyArray<String>()), "is_music != 0 AND (duration > 20000 OR duration IS NULL OR duration = 0)", null, "date_added DESC")?.use { q -> while (q.moveToNext()) { val id = q.getLong(0); val u = ContentUris.withAppendedId(m, id).toString(); val name = q.getString(10).orEmpty(); q.getString(9)?.let { paths += it }; val ms = q.getLong(5)
-            val folder = if (Build.VERSION.SDK_INT >= 29 && q.getString(12) != null) {
-                val volume = q.getString(13)?.takeUnless { it == "external_primary" } ?: "Internal storage"
-                (volume + "/" + q.getString(12)).trimEnd('/')
+    private fun listed(out: ArrayList<Track>, paths: HashSet<String>, rest: ArrayList<OwnFiles.Found>, dirs: MutableMap<String, String>, changed: MutableMap<String, Long>) { val m = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        @Suppress("DEPRECATION") c.contentResolver.query(m, arrayOf("_id", "title", "artist", "album", "album_id", "duration", "mime_type", "_size", "year", "_data", "_display_name", "date_modified", "track") + (if (Build.VERSION.SDK_INT >= 29) arrayOf("relative_path", "volume_name") else emptyArray<String>()), "is_music != 0 AND (duration > 20000 OR duration IS NULL OR duration = 0)", null, "date_added DESC")?.use { q -> while (q.moveToNext()) { val id = q.getLong(0); val u = ContentUris.withAppendedId(m, id).toString(); val name = q.getString(10).orEmpty(); q.getString(9)?.let { paths += it }; val ms = q.getLong(5)
+            val folder = if (Build.VERSION.SDK_INT >= 29 && q.getString(13) != null) {
+                val volume = q.getString(14)?.takeUnless { it == "external_primary" } ?: "Internal storage"
+                (volume + "/" + q.getString(13)).trimEnd('/')
             } else q.getString(9)?.substringBeforeLast('/')?.removePrefix("/storage/")?.replaceFirst("emulated/0/", "Internal storage/")
             if (ms <= 0 || Formats.ending(name) in Formats.foreign) { if (folder != null) dirs[any(u)] = folder; names[u] = name; rest += OwnFiles.Found(any(u), name, q.getLong(11), { way(u) }); continue }
             val sec = (ms / 1000).toInt(); val kind = q.getString(6).orEmpty().substringAfter('/').removePrefix("x-"); val kb = (q.getLong(7) * 8 / 1000 / sec.coerceAtLeast(1)).toInt()
             val codec = when { "flac" in kind -> "FLAC"; "wav" in kind -> "WAV"; "alac" in kind -> "ALAC"; "mpeg" in kind -> "MP3"; "mp4" in kind || "aac" in kind || "m4a" in kind -> if ("mp4" in kind || "m4a" in kind) "M4A" else "AAC"; "opus" in kind || name.endsWith(".opus", true) -> "Opus"; "ogg" in kind || "vorbis" in kind -> "Ogg"; else -> kind.uppercase() }
-            out += Track(u, q.getString(1).orEmpty(), listOfNotNull(q.getString(2)?.takeIf { it != "<unknown>" }?.let { Ref(it) }), q.getString(3)?.let { Ref(it) }, if (Build.VERSION.SDK_INT >= 29) "content://media/external/audio/albums/${q.getLong(4)}" else "content://media/external/audio/albumart/${q.getLong(4)}", sec, source = Source.File, quality = codec + if (kb > 0) " $kb kbps" else "", year = q.getInt(8).takeIf { it > 0 }?.toString(), localFolder = folder) } } }
+            if (codec == "FLAC") { names[u] = name; changed[u] = q.getLong(11) }
+            out += Track(u, q.getString(1).orEmpty(), listOfNotNull(q.getString(2)?.takeIf { it != "<unknown>" }?.let { Ref(it) }), q.getString(3)?.let { Ref(it) }, if (Build.VERSION.SDK_INT >= 29) "content://media/external/audio/albums/${q.getLong(4)}" else "content://media/external/audio/albumart/${q.getLong(4)}", sec, source = Source.File, quality = codec + if (kb > 0) " $kb kbps" else "", year = q.getInt(8).takeIf { it > 0 }?.toString(), localFolder = folder, number = q.getInt(12).let { if (it in 1001..1999) it - 1000 else it }.coerceAtLeast(0)) } } }
     private fun walk(tree: Uri, paths: Set<String>, rest: ArrayList<OwnFiles.Found>, dirs: MutableMap<String, String>) { val plain = tree.authority == "com.android.externalstorage.documents"
         val root = android.provider.DocumentsContract.getTreeDocumentId(tree)
         val base = if (plain) (if (root.startsWith("primary:")) "Internal storage" else root.substringBefore(':') ) + "/" + root.substringAfter(':', "")
             else tree.authority.orEmpty() + "/" + root.substringAfterLast('/')
         val todo = ArrayDeque(listOf(Triple(root, 0, base.trimEnd('/'))))
         val seen = HashSet<String>()
-        while (todo.isNotEmpty() && rest.size < 20_000) { val (d, deep, folder) = todo.removeFirst(); if (!seen.add(d)) continue; runCatching { c.contentResolver.query(android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, d), arrayOf("document_id", "_display_name", "mime_type", "last_modified"), null, null, null)?.use { q -> while (q.moveToNext()) { val id = q.getString(0); val name = q.getString(1).orEmpty(); if (name.startsWith(".")) continue
+        while (todo.isNotEmpty() && rest.size < 50_000) { val (d, deep, folder) = todo.removeFirst(); if (!seen.add(d)) continue; runCatching { c.contentResolver.query(android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, d), arrayOf("document_id", "_display_name", "mime_type", "last_modified"), null, null, null)?.use { q -> while (q.moveToNext()) { val id = q.getString(0); val name = q.getString(1).orEmpty(); if (name.startsWith(".")) continue
             if (q.getString(2) == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) { if (deep < 64) todo += Triple(id, deep + 1, folder + "/" + name); continue }; val e = Formats.ending(name); if (e !in Formats.all) continue
             // What Android has listed already is not shown twice.
             if (plain && (if (id.startsWith("primary:")) Environment.getExternalStorageDirectory().path + "/" + id.substringAfter(':') else "/storage/" + id.replaceFirst(':', '/')) in paths) continue
-            val u = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id).toString(); names[u] = name; val key = if (e in Formats.foreign) any(u) else u; dirs[key] = folder; rest += OwnFiles.Found(key, name, q.getLong(3), { way(u) }) } } } } }
+            val u = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id).toString(); names[u] = name; val key = if (e in Formats.foreign) any(u) else u; dirs[key] = folder; rest += OwnFiles.Found(key, name, q.getLong(3), { way(u) }, open = reading(u)) } } } } }
 
     // ---- yt-dlp and a small FFmpeg of our own (packaging/sound.sh) travel with the app
     private val once = Mutex(); private var ready = false
     private suspend fun ready() = once.withLock { if (!ready) { withContext(Dispatchers.IO) { YoutubeDL.init(c) }; ready = true } }
+    private val renewing = Mutex()
+    /** The reader that is here is asked at once. A newer one is fetched afterwards, or right away when this one finds nothing. */
     override suspend fun second(id: String): List<Stream> { ready(); val p = c.getSharedPreferences("reader", 0)
-        if (System.currentTimeMillis() - p.getLong("at", 0) > 3 * 86_400_000L) withTimeoutOrNull(40_000) { withContext(Dispatchers.IO) { runCatching { YoutubeDL.updateYoutubeDL(c, YoutubeDL.UpdateChannel.STABLE) }.onSuccess { p.edit().putLong("at", System.currentTimeMillis()).apply() } } }
-        val run = java.util.UUID.randomUUID().toString()
-        return try { runInterruptible(Dispatchers.IO) { parseReader(YoutubeDL.execute(YoutubeDLRequest("https://www.youtube.com/watch?v=$id").addOption("--dump-single-json").addOption("--no-playlist").addOption("--no-warnings"), run, null).out) } } finally { YoutubeDL.destroyProcessById(run) } }
+        val due = System.currentTimeMillis() - p.getLong("at", 0) > 3 * 86_400_000L
+        fun renew() = (c as BbmApplication).bbm.scope.async(Dispatchers.IO) { renewing.withLock { runCatching { YoutubeDL.updateYoutubeDL(c, YoutubeDL.UpdateChannel.STABLE) }.onSuccess { p.edit().putLong("at", System.currentTimeMillis()).apply() } }; Unit }
+        val got = try { ask(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (!due) throw e; emptyList() }
+        if (!due) return got
+        val job = renew(); if (got.isNotEmpty()) return got
+        withTimeoutOrNull(25_000) { job.await() }; return ask(id) }
+    private suspend fun ask(id: String): List<Stream> { val run = java.util.UUID.randomUUID().toString()
+        return try { renewing.withLock { runInterruptible(Dispatchers.IO) { parseReader(YoutubeDL.execute(YoutubeDLRequest("https://www.youtube.com/watch?v=$id").addOption("--dump-single-json").addOption("--no-playlist").addOption("--no-warnings").addOption("--socket-timeout", "10").apply { Net.proxy?.let { x -> addOption("--proxy", x.full) } }, run, null).out) } } } finally { YoutubeDL.destroyProcessById(run) } }
     private fun start(a: List<String>, joined: Boolean = false): java.lang.Process { val p = ProcessBuilder(listOf(File(c.applicationInfo.nativeLibraryDir, "libffmpeg.so").path, "-nostdin") + a).redirectErrorStream(joined); p.environment()["TMPDIR"] = c.cacheDir.path; return p.start() }
     private fun ffmpeg(a: List<String>): Boolean { val x = start(a, true); x.inputStream.readBytes(); return x.waitFor() == 0 }
     // ---- where songs are kept: the music folder, cards and USB sticks by name, or any folder the user points at

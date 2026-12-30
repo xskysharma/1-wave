@@ -13,7 +13,7 @@ internal fun flacDetails(input: java.io.InputStream): String? {
     val hz = (byte(18) shl 12) or (byte(19) shl 4) or (byte(20) shr 4)
     val bits = (((byte(20) and 1) shl 4) or (byte(21) shr 4)) + 1
     if (hz !in 1..655350 || bits !in 4..32) return null
-    return "FLAC $bits-bit " + (hz / 1000.0).toString().removeSuffix(".0") + " kHz"
+    return "FLAC $bits-bit " + (hz / 1000.0).toString().removeSuffix(".0") + " kHz" + surround(((byte(20) shr 1) and 7) + 1)?.let { " $it" }.orEmpty()
 }
 
 // Check native FLAC structure before storing a personal server response.
@@ -69,7 +69,7 @@ internal fun serverFlacDetails(input: java.io.InputStream): String? {
     } catch (_: java.io.EOFException) { null }
 }
 
-private val losslessToken = Regex("""(?i)\b(?:flac|alac|wav|wave|aiff|lossless|ape|tta|tak|shorten|truehd|mlp|dts-hd ma|dsd\d*)\b""")
+private val losslessToken = Regex("""(?i)\b(?:flac|alac|wav|wave|aiff|lossless|wavpack|ape|tta|tak|shorten|truehd|mlp|dts-hd ma|dsd\d*)\b""")
 private val highDepth = Regex("""(?i)\b(?:24|32)[ -]bit\b""")
 
 @Serializable data class Ref(val name: String, val id: String? = null)
@@ -93,6 +93,10 @@ data class Track(
     val video: Boolean = false,
     val year: String? = null,
     @kotlinx.serialization.Transient val localFolder: String? = null,
+    /** Its place on the album: disc * 1000 + track, or 0. */
+    val number: Int = 0,
+    /** The terms it is shared under, for songs from open collections. */
+    val rights: Rights? = null,
 ) {
     val artist: String get() = artists.joinToString(", ") { it.name }
     val lossless: Boolean get() = quality?.let(losslessToken::containsMatchIn) == true
@@ -120,7 +124,7 @@ data class Feed(val shelves: List<Shelf>, val next: String? = null, val chips: L
 /** An album, a playlist or a concert, opened. */
 data class Collection(
     val card: Card, val tracks: List<Track>, val about: String? = null, val facts: String = "", val next: String? = null,
-    val shelves: List<Shelf> = emptyList(), val by: Ref? = null,
+    val shelves: List<Shelf> = emptyList(), val by: Ref? = null, val rights: Rights? = null,
 )
 
 data class Artist(

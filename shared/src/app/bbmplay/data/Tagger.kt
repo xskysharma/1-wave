@@ -13,6 +13,9 @@ object Tagger {
         work.mkdirs(); val meta = File(work, "tags.txt"); val pic = File(work, "cover.jpg"); val ext = extension(codec)
         val m = StringBuilder(";FFMETADATA1\n"); fun put(k: String, v: String?) { if (!v.isNullOrBlank()) m.append(k).append('=').append(esc(v)).append('\n') }
         put("title", t.title); put("artist", t.artist); put("album", t.album?.name); put("date", t.year)
+        if (t.number > 0) { put("track", (t.number % 1000).toString()); if (t.number >= 1000) put("disc", (t.number / 1000).toString()) }
+        // Whoever gets the file later must still be able to see whose it is and on what terms.
+        t.rights?.let { r -> put("LICENSE", r.link ?: r.licence); put("COPYRIGHT", listOf(t.artist, r.licence).filter { it.isNotBlank() }.joinToString(" • ")); put("CONTACT", r.page) }
         lyrics?.let { l -> put("lyrics", if (l.synced) l.lines.joinToString("\n") { "[%02d:%02d.%02d]%s".format(java.util.Locale.ROOT, it.start / 60_000, it.start / 1000 % 60, it.start / 10 % 100, it.text) } else l.lines.joinToString("\n") { it.text }) }
         // Ogg keeps its picture as a text tag.
         if (ext == "opus" && cover != null) put("METADATA_BLOCK_PICTURE", java.util.Base64.getEncoder().encodeToString(block(cover)))

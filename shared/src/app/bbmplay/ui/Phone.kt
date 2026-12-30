@@ -1,0 +1,194 @@
+package app.bbmplay.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import app.bbmplay.*
+import app.bbmplay.data.*
+import app.bbmplay.data.Card
+import kotlinx.coroutines.*
+
+/** Home and Explore as they stand on an upright phone. Tablets, televisions and computers have a layout of their own. */
+@Composable internal fun phoneLook() = LocalForm.current == Form.Phone && !LocalWide.current
+
+/** Starts an album or a playlist without opening it first. */
+private suspend fun playCard(app: Bbm, c: Card) {
+    try {
+        val songs = withContext(Dispatchers.Default) { openCard(app, c).tracks }
+        if (songs.isEmpty()) app.say("Nothing to play here") else app.player.play(songs, 0, c.title)
+    } catch (e: CancellationException) { throw e } catch (_: Exception) { app.say("That didn't load") }
+}
+
+/** Play, in the accent. The field that answers is never smaller than a finger. */
+@Composable private fun PlayDisc(c: Card, size: Dp, modifier: Modifier = Modifier) {
+    val app = LocalApp.current; val p = paint; val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }
+    Box(modifier.size(size.coerceAtLeast(48.dp)).tap(CircleShape, sink = 0.88f, label = "Play ${c.title}") { if (!busy) { busy = true; scope.launch { try { playCard(app, c) } finally { busy = false } } } }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).then(if (size >= 50.dp) Modifier.lifted() else Modifier).background(p.fill, CircleShape), contentAlignment = Alignment.Center) {
+            if (busy) LoadMark(size * 0.42f, p.onFill) else Ic(Icons.Rounded.PlayArrow, size * 0.58f, p.onFill)
+        }
+    }
+}
+
+@Composable internal fun PhoneGreeting(updates: @Composable () -> Unit) {
+    val app = LocalApp.current; val day = daytime()
+    Column(Modifier.fillMaxWidth().padding(horizontal = side())) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Crest(tall = 40.dp); Spacer(Modifier.weight(1f)); updates()
+            RoundB(Icons.Rounded.Insights, "My music in numbers", 44.dp, 23.dp) { app.nav.go(Page.Rotation) }; GearB()
+        }
+        Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(day.words, if (LocalLow.current) Type.title.copy(fontSize = 24.sp) else Type.title, Modifier.weight(1f, false).semantics { heading() })
+            Spacer(Modifier.width(12.dp)); Smiley(if (LocalLow.current) 46.dp else 58.dp, day = day)
+        }
+    }
+}
+
+/** The name of a section and, where there is more of it, the way there. */
+@Composable internal fun PhoneHeading(title: String, more: (() -> Unit)? = null, action: String = "See all") {
+    Row(Modifier.fillMaxWidth().padding(start = side(), end = side() - 10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(title, Type.head.copy(fontSize = 22.sp, lineHeight = 28.sp), Modifier.weight(1f).semantics { heading() }, lines = 2)
+        if (more != null) Box(Modifier.heightIn(min = 48.dp).tap(RoundedCornerShape(16.dp), label = "$action, $title", onClick = more).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { T(action, Type.item.copy(fontSize = 14.5.sp), color = paint.accent) }
+    }
+}
+@Composable internal fun shelfMore(s: Shelf): (() -> Unit)? { val nav = LocalApp.current.nav
+    return s.more?.let { m -> { nav.go(if (m.browse.startsWith("UC")) Page.ArtistPage(m.browse, s.title) else if (m.browse.startsWith("VL")) Page.Opened(Card(Kind.Playlist, m.browse, s.title, params = m.params)) else Page.Listing(s.title, m)) } } }
+
+/** What can stand as a large card: an album or a list with a picture. New things first, then what is kept. */
+internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): List<Card> = (shelves.asSequence().flatMap { it.entries.asSequence() }.filterIsInstance<Tile>().map { it.card } + saved.asSequence())
+    .filter { (it.kind == Kind.Album || it.kind == Kind.Playlist) && !it.art.isNullOrBlank() }.distinctBy { it.id }.take(most).toList()
+
+/** Large pictures that lead the page, one at a time with the next one looking in. */
+@Composable internal fun PhoneHero(cards: List<Card>) {
+    val app = LocalApp.current; val menu = LocalMenu.current; val low = LocalLow.current; val st = rememberLazyListState(); val shape = RoundedCornerShape(30.dp)
+    Room { room -> val w = (room - side() * 2 - (if (cards.size > 1) 26.dp else 0.dp)).coerceAtMost(420.dp); val h = if (low) 180.dp else w * 0.86f
+        LazyRow(Modifier.grab(st, true, fling = rememberSnapFlingBehavior(st)), st, PaddingValues(horizontal = side(), vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), flingBehavior = rememberSnapFlingBehavior(st)) {
+            items(cards.size, key = { cards[it].id }) { i -> val c = cards[i]
+                Box(Modifier.size(w, h).raisedCard(shape).tap(shape, sink = 0.98f, hold = { menu(Menu.ForCard(c)) }, label = "Open ${c.title}") { app.open(c) }) {
+                    Art(c.art, Modifier.fillMaxSize(), shape, 960, icon(c.kind))
+                    Box(Modifier.fillMaxSize().clip(shape).background(Brush.verticalGradient(0.35f to Color.Transparent, 0.68f to Color.Black.copy(.62f), 1f to Color.Black.copy(.88f))))
+                    Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 20.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                            T(c.title, Type.title.copy(fontSize = 25.sp, lineHeight = 29.sp), color = Color.White, lines = 2)
+                            val sub = c.subtitle.ifBlank { c.kind.name }; T(sub, Type.small, Modifier.padding(top = 3.dp), Color.White.copy(.90f))
+                        }
+                        PlayDisc(c, 54.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A sign in a soft field of the accent. */
+@Composable private fun Sign(i: ImageVector, size: Dp = 42.dp) { val p = paint; Box(Modifier.size(size).background(p.fill.copy(if (p.dark) .24f else .13f), CircleShape), contentAlignment = Alignment.Center) { Ic(i, size * 0.52f, p.accent) } }
+
+@Composable internal fun PhoneQuick(d: LibraryData) {
+    val app = LocalApp.current; val shape = RoundedCornerShape(22.dp)
+    Row(Modifier.padding(horizontal = side()).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for ((name, icon, to) in listOf(Triple("Liked", Icons.Rounded.Favorite, "liked" to d.liked.size), Triple("Queued", Icons.AutoMirrored.Rounded.QueueMusic, "queued" to d.queuedSongs.size), Triple("Downloads", Icons.Rounded.DownloadDone, "downloads" to d.downloads.size)))
+            Column(Modifier.weight(1f).fillMaxHeight().raisedCard(shape).tap(shape, label = "$name songs, ${to.second}") { app.nav.go(Page.Mine2(to.first)) }.padding(horizontal = 6.dp, vertical = 13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Sign(icon); T(name, Type.item.copy(fontSize = 14.5.sp), Modifier.padding(top = 8.dp), align = TextAlign.Center)
+                T(if (to.second == 1) "1 song" else "${to.second} songs", Type.small.copy(fontSize = 12.5.sp), color = paint.soft, align = TextAlign.Center)
+            }
+    }
+}
+
+@Composable internal fun PhoneRecents(recent: List<Track>) {
+    val app = LocalApp.current; val menu = LocalMenu.current; val st = rememberLazyListState(); val shape = RoundedCornerShape(22.dp)
+    val picks = remember(recent) { recent.distinctBy { it.id }.take(16) }
+    Column { PhoneHeading("Recently played")
+        LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(picks.size, key = { picks[it].id }) { i -> val t = picks[i]
+                Column(Modifier.width(124.dp).tap(shape, label = "Play ${t.title}", hold = { menu(Menu.ForSong(t)) }) { app.player.play(picks, i, "Play it again") }) {
+                    Art(t.art, Modifier.fillMaxWidth().aspectRatio(1f), shape, 400)
+                    T(t.title, Type.item.copy(fontSize = 15.sp), Modifier.padding(top = 9.dp)); T(t.artist, Type.small.copy(fontSize = 13.sp), color = paint.soft)
+                }
+            }
+        }
+    }
+}
+
+@Composable internal fun PhoneArtists(artists: List<Card>, fresh: Boolean, edit: () -> Unit, circle: @Composable (Card) -> Unit) {
+    if (artists.isEmpty()) { val shape = RoundedCornerShape(26.dp)
+        Row(Modifier.padding(horizontal = side()).fillMaxWidth().raisedCard(shape).tap(shape, sink = 0.985f, label = "Pick artists", onClick = edit).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Sign(Icons.Rounded.Person, 48.dp); Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { T("Make it yours", Type.item); T("Pick the artists you love", Type.small, color = paint.soft, lines = 2) }; Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 24.dp, paint.soft) }
+        return }
+    val st = rememberLazyListState()
+    Column { PhoneHeading("Your artists", edit, if (fresh) "Pick artists" else "Edit")
+        LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side() - 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { items(artists.size) { circle(artists[it]) } } }
+}
+
+/** A shelf: songs as soft rows, four to a hand's width; singers round; albums and lists as large covers. */
+@Composable internal fun PhoneShelf(s: Shelf) {
+    val app = LocalApp.current; val menu = LocalMenu.current; val st = rememberLazyListState()
+    val songs = remember(s.entries) { s.entries.filterIsInstance<Song>() }
+    if (s.entries.isEmpty()) return
+    Column(Modifier.fillMaxWidth()) {
+        PhoneHeading(s.title, shelfMore(s))
+        if (songs.size > s.entries.size / 2 && songs.size > 3 && (songs.size >= 24 || songs.none { it.track.video && it.track.art.orEmpty().contains("ytimg") })) {
+            val rows = 4; val tracks = remember(songs) { songs.map { it.track } }; val snap = rememberSnapFlingBehavior(st)
+            Room { room -> val w = if (songs.size > rows) room - side() * 2 - 14.dp else room - side() * 2
+                LazyRow(Modifier.grab(st, true, fling = snap), st, PaddingValues(start = side() - 6.dp, end = side() - 6.dp, bottom = 10.dp), flingBehavior = snap) { items((songs.size + rows - 1) / rows) { c -> Column(Modifier.width(w + 12.dp)) {
+                    for (i in c * rows until minOf((c + 1) * rows, songs.size)) SongRow(tracks[i], number = songs[i].rank, pad = 10.dp) { app.player.play(tracks, i, s.title) } } } } }
+        } else LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            items(s.entries.size) { i -> when (val e = s.entries[i]) {
+                is Song -> VideoTile(e.track, 226.dp) { app.player.playRadio(e.track, s.title) }
+                is Tile -> if (e.card.kind == Kind.Artist) FaceTile(e.card, 116.dp) else { val c = e.card; val shape = RoundedCornerShape(24.dp)
+                    Column(Modifier.width(168.dp)) {
+                        Box { Art(c.art, Modifier.tap(shape, hold = { menu(Menu.ForCard(c)) }, label = c.title) { app.open(c) }.fillMaxWidth().aspectRatio(1f), shape, 544, icon(c.kind))
+                            if (c.kind == Kind.Album || c.kind == Kind.Playlist) PlayDisc(c, 40.dp, Modifier.align(Alignment.BottomEnd).padding(5.dp)) }
+                        T(c.title, Type.item, Modifier.padding(top = 10.dp), lines = 2)
+                        if (c.subtitle.isNotEmpty()) T(c.subtitle.removePrefix("Album • ").removePrefix("Playlist • "), Type.small, color = paint.soft)
+                    } }
+            } }
+        }
+    }
+}
+
+/** The ways out of Explore. */
+@Composable internal fun PhoneDoors() {
+    val app = LocalApp.current; val shape = RoundedCornerShape(24.dp)
+    val doors = listOf(Triple("New releases", Icons.Rounded.NewReleases, Page.Listing("New releases", More("FEmusic_new_releases_albums"))), Triple("Radio", Icons.Rounded.Radio, Page.RadioPage), Triple("Free FLAC music", Icons.Rounded.Stadium, Page.ConcertsPage), Triple("Studio", Icons.Rounded.Tune, Page.Studio))
+    Column(Modifier.padding(horizontal = side()), verticalArrangement = Arrangement.spacedBy(10.dp)) { doors.chunked(2).forEach { r -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) { r.forEach { (name, icon, to) ->
+        Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = 68.dp).raisedCard(shape).tap(shape, label = name) { app.nav.go(to) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Sign(icon); T(name, Type.item.copy(fontSize = 15.sp), Modifier.padding(start = 11.dp), lines = 2) } } } } }
+}
+
+/** Moods and genres, each on its own colour. */
+@Composable internal fun PhoneMoods(l: List<Mood>) {
+    val app = LocalApp.current; val p = paint; val shape = RoundedCornerShape(20.dp)
+    Column(Modifier.padding(horizontal = side()), verticalArrangement = Arrangement.spacedBy(10.dp)) { l.chunked(2).forEach { r -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        r.forEach { m -> val (a, b) = moodGround(Color(m.color).copy(alpha = 1f), p.dark)
+            Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp).tap(shape, label = m.title) { app.nav.go(Page.Listing(m.title, More(m.browse, m.params))) }.clip(shape).background(Brush.linearGradient(listOf(a, b))).padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) { T(m.title, Type.item.copy(fontSize = 15.5.sp), color = p.text, lines = 2) } }
+        if (r.size == 1) Spacer(Modifier.weight(1f)) } } }
+}
+/** A mood's colour, deep enough for white words at night and pale enough for dark ones by day. */
+internal fun moodGround(c: Color, dark: Boolean): Pair<Color, Color> = if (dark) calm(lerp(c, Color.Black, .30f), .13f).let { it to lerp(it, Color.Black, .35f) } else lerp(c, Color.White, .62f) to lerp(c, Color.White, .80f)
+
+/** The accents by name, and the chosen one at work. */
+@Composable internal fun AccentPicker(look: Look, saved: Long?, pick: (Long?) -> Unit) {
+    val base = paint; val tv = LocalForm.current == Form.Tv; val chosen = accentOf(saved); val now = remember(look, base.dark, saved) { themePaint(look, base.dark, tv, saved) }
+    Column(Modifier.padding(16.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(now.fill.copy(if (base.dark) .20f else .11f)).padding(14.dp).clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).background(now.fill, CircleShape), contentAlignment = Alignment.Center) { Ic(Icons.Rounded.PlayArrow, 26.dp, now.onFill) }
+            Column(Modifier.weight(1f).padding(start = 14.dp)) { T(chosen?.name ?: "Monochrome", Type.item); Row(Modifier.padding(top = 8.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(base.text.copy(.14f))) { Box(Modifier.fillMaxWidth(.6f).fillMaxHeight().background(now.accent, CircleShape)) } }
+        }
+        Spacer(Modifier.height(14.dp))
+        BoxWithConstraints { val all = listOf<Accent?>(null) + Accents; val n = if (maxWidth > 620.dp) 11 else if (maxWidth > 400.dp) 6 else 4
+            Column(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) { all.chunked(n).forEach { r -> Row(Modifier.fillMaxWidth()) {
+                r.forEach { a -> val on = a?.key == chosen?.key; val p = remember(look, base.dark, a) { themePaint(look, base.dark, tv, a?.key) }
+                    Column(Modifier.weight(1f).tap(RoundedCornerShape(16.dp), role = Role.RadioButton, label = a?.name ?: "Monochrome") { pick(a?.key) }.semantics { selected = on }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(48.dp).border(2.5.dp, if (on) p.accent else Color.Transparent, CircleShape).padding(5.dp).background(if (a == null) Brush.linearGradient(listOf(Color.White, Color.DarkGray, Color.Black)) else SolidColor(p.fill), CircleShape).border(1.dp, base.line, CircleShape), contentAlignment = Alignment.Center) { if (on) Ic(Icons.Rounded.Check, 20.dp, if (a == null) Color.White else p.onFill) }
+                        T(a?.name ?: "Mono", Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 4.dp), if (on) base.text else base.soft) } }
+                repeat(n - r.size) { Spacer(Modifier.weight(1f)) } } } } }
+    }
+}

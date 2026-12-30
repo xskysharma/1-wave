@@ -1,14 +1,11 @@
 package app.bbmplay
 
 import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.*
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
-import android.widget.RemoteViews
 import androidx.annotation.OptIn
 import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
@@ -87,7 +84,19 @@ class PlayService : MediaLibraryService() {
     }
     override fun onGetSession(c: MediaSession.ControllerInfo): MediaLibrarySession? { begin(); return session }
     /** A television doesn't call the service back by itself. */
-    override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { begin(); val r = super.onStartCommand(i, f, id); return if (BuildConfig.TV) START_NOT_STICKY else r }
+    override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { begin(); if (i?.action == PRESS) pressed(i.getStringExtra("press")); val r = super.onStartCommand(i, f, id); return if (BuildConfig.TV) START_NOT_STICKY else r }
+    /** A button outside the app that starts the music: the service stands in front before the first sound, as Android 17 wants, and steps back if none comes. */
+    private fun pressed(what: String?) {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(android.app.NotificationChannel(DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID, getString(DefaultMediaNotificationProvider.DEFAULT_CHANNEL_NAME_RESOURCE_ID), android.app.NotificationManager.IMPORTANCE_LOW))
+        val t = app.player.queue.value.current
+        val note = androidx.core.app.NotificationCompat.Builder(this, DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID).setSmallIcon(R.drawable.ic_note).setContentTitle(t?.title ?: "1-wave").setContentText(t?.artist).setSilent(true).build()
+        // Media3 uses the same number, so its own notification takes this one's place.
+        val up = runCatching { androidx.core.app.ServiceCompat.startForeground(this, DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, note, if (android.os.Build.VERSION.SDK_INT >= 29) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0) }.isSuccess
+        // Two quick touches: the second one finds the music on and must not take it away.
+        if (what != "play" || !app.player.state.value.playing) Widget.press(app, what)
+        if (up) app.scope.launch { delay(1500); if (!app.player.state.value.playing) androidx.core.app.ServiceCompat.stopForeground(this@PlayService, androidx.core.app.ServiceCompat.STOP_FOREGROUND_DETACH) }
+    }
     /** Taken out first, the session's notification goes with it and can't come back. */
     fun end() { buttons?.cancel(); if (carHosts.isNotEmpty()) { carHosts.clear(); (application as BbmApplication).car.controller(false) }; session?.let { session = null; if (isSessionAdded(it)) removeSession(it); it.player.release(); it.release() } }
     override fun onTaskRemoved(i: Intent?) { val a = application as BbmApplication; if (BuildConfig.TV) a.curtain.fall() else if (!app.player.state.value.playing) a.hush(); app.library.save() }
@@ -145,97 +154,8 @@ class PlayService : MediaLibraryService() {
             val t = if (from == id) app.player.queue.value.tracks else songs(from); val index = t.indexOfFirst { it.id == id }; if (index >= 0) app.player.play(t, index, "1-wave") } } } }
         override fun onPlaybackResumption(s: MediaSession, c: MediaSession.ControllerInfo): ListenableFuture<MediaSession.MediaItemsWithStartPosition> { val q = app.player.queue.value; val t = q.current ?: return Futures.immediateFailedFuture(UnsupportedOperationException()); app.player.resume(); return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(listOf(SessionPlayer.item(app, t)), 0, app.player.positionMs)) }
     }
-    companion object { val LIKE = SessionCommand("app.bbmplay.LIKE", Bundle.EMPTY); val STATION = SessionCommand("app.bbmplay.STATION", Bundle.EMPTY); val MIX = SessionCommand("app.bbmplay.MIX", Bundle.EMPTY); val AGAIN = SessionCommand("app.bbmplay.AGAIN", Bundle.EMPTY); val SOUND = SessionCommand("app.bbmplay.SOUND", Bundle.EMPTY) }
+    companion object { const val PRESS = "app.bbmplay.PRESS"; val LIKE = SessionCommand("app.bbmplay.LIKE", Bundle.EMPTY); val STATION = SessionCommand("app.bbmplay.STATION", Bundle.EMPTY); val MIX = SessionCommand("app.bbmplay.MIX", Bundle.EMPTY); val AGAIN = SessionCommand("app.bbmplay.AGAIN", Bundle.EMPTY); val SOUND = SessionCommand("app.bbmplay.SOUND", Bundle.EMPTY) }
 }
 
-/** The song on the home screen. */
-class Widget : AppWidgetProvider() {
-    override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) {
-        val app = (c.applicationContext as BbmApplication).bbm
-        app.scope.launch { draw(c.applicationContext, app) }
-    }
-    override fun onAppWidgetOptionsChanged(c: Context, m: AppWidgetManager, id: Int, options: Bundle) {
-        onUpdate(c, m, intArrayOf(id))
-    }
-    override fun onReceive(c: Context, i: Intent) {
-        val app = (c.applicationContext as BbmApplication).bbm
-        val player = app.player
-        when (i.action) {
-            "play" -> if (player.queue.value.current == null) app.continueListening() else player.toggle()
-            "next" -> player.next()
-            "prev" -> player.previous()
-            "back", "ahead" -> if (player.queue.value.current?.live == false)
-                jumpTarget(player.positionMs, player.durationMs, i.action == "ahead")?.let { player.seek(it) }
-            "like" -> player.queue.value.current?.takeIf { !it.live }?.let { app.like(it) }
-            else -> { super.onReceive(c, i); return }
-        }
-        onUpdate(c, AppWidgetManager.getInstance(c), intArrayOf())
-    }
-    companion object {
-        private var last: Pair<String?, Bitmap?>? = null
-        private var generation = 0
-        private var timer: Job? = null
-        private fun timeline(v: RemoteViews, app: Bbm) {
-            val duration = app.player.durationMs.coerceAtLeast(0)
-            val position = app.player.positionMs.coerceIn(0L, duration)
-            val live = app.player.queue.value.current?.live == true
-            v.setTextViewText(R.id.w_elapsed, if (live) "LIVE" else time(position))
-            v.setTextViewText(R.id.w_total, if (live) "" else time(duration))
-            v.setProgressBar(R.id.w_progress, 1000, (position * 1000 / duration.coerceAtLeast(1)).toInt(), false)
-            for (id in intArrayOf(R.id.w_back, R.id.w_ahead, R.id.w_progress))
-                v.setViewVisibility(id, if (live || duration == 0L) android.view.View.INVISIBLE else android.view.View.VISIBLE)
-        }
-        suspend fun draw(c: Context, app: Bbm) {
-            val m = AppWidgetManager.getInstance(c) ?: return
-            val component = ComponentName(c, Widget::class.java)
-            val ids = m.getAppWidgetIds(component)
-            if (ids.isEmpty()) return
-            val ticket = ++generation
-            val t = app.player.queue.value.current
-            val v = RemoteViews(c.packageName, R.layout.widget)
-            val playing = app.player.state.value.playing
-            fun act(a: String) = PendingIntent.getBroadcast(c, a.hashCode(), Intent(c, Widget::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE)
-            v.setTextViewText(R.id.w_title, t?.title ?: "1-wave")
-            v.setTextViewText(R.id.w_artist, t?.artist ?: "Press play")
-            v.setImageViewResource(R.id.w_play, if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-            v.setContentDescription(R.id.w_play, if (playing) "Pause" else "Play")
-            val liked = app.library.data.value.liked.any { it.id == t?.id }
-            v.setImageViewResource(R.id.w_like, if (liked) R.drawable.widget_liked else R.drawable.ic_heart)
-            v.setViewVisibility(R.id.w_like, if (t == null || t.live) android.view.View.GONE else android.view.View.VISIBLE)
-            for ((id, action) in listOf(R.id.w_like to "like", R.id.w_prev to "prev", R.id.w_play to "play",
-                R.id.w_next to "next", R.id.w_back to "back", R.id.w_ahead to "ahead"))
-                v.setOnClickPendingIntent(id, act(action))
-            v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(c, 907, Intent(c, MainActivity::class.java)
-                .putExtra("player", true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            val art = t?.art
-            val cached = last?.takeIf { it.first == art }?.second
-            if (cached != null) v.setImageViewBitmap(R.id.w_art, cached) else v.setImageViewResource(R.id.w_art, R.drawable.ic_badge)
-            timeline(v, app)
-            m.updateAppWidget(ids, v)
-            timer?.cancel()
-            if (playing && t?.live == false) timer = app.scope.launch {
-                val power = c.getSystemService(android.os.PowerManager::class.java)
-                while (app.player.state.value.playing) {
-                    delay(2000)
-                    if (power?.isInteractive == false) continue
-                    val active = m.getAppWidgetIds(component)
-                    if (active.isEmpty()) break
-                    val tick = RemoteViews(c.packageName, R.layout.widget)
-                    timeline(tick, app)
-                    m.partiallyUpdateAppWidget(active, tick)
-                }
-            }
-            if (art != null && cached == null) {
-                val image = (SingletonImageLoader.get(c).execute(ImageRequest.Builder(c).data(resolveArt(app, art, 200))
-                    .size(160).allowHardware(false).build()) as? SuccessResult)?.image?.toBitmap() ?: return
-                if (ticket != generation) return
-                last = art to image
-                val photo = RemoteViews(c.packageName, R.layout.widget)
-                photo.setImageViewBitmap(R.id.w_art, image)
-                m.partiallyUpdateAppWidget(ids, photo)
-            }
-        }
-    }
-}
 /** Play on a headset wakes the app only when there is a song: a service called to the front that stays silent takes the app down. */
 @OptIn(UnstableApi::class) class HeadsetKey : MediaButtonReceiver() { override fun shouldStartForegroundService(c: Context, i: Intent) = (c.applicationContext as BbmApplication).bbm.player.queue.value.current != null }

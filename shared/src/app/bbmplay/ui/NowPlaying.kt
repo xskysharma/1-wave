@@ -52,6 +52,8 @@ import androidx.compose.ui.text.style.TextAlign
 @Composable fun rememberLyrics(t: Track?): Load<Lyrics?> = lyricsOf(t).first
 /** The words, and the way to ask for them once more. */
 @Composable private fun lyricsOf(t: Track?): Pair<Load<Lyrics?>, () -> Unit> { if (t == null || t.live) return Load.Done(null) to {}; val app = LocalApp.current; val l = load("lyrics:${t.id}", 10) { java.util.Optional.ofNullable(app.words(t)) }
+    // Timed words that came after the plain ones take their place.
+    LaunchedEffect(t.id) { LyricsFinder.better.collect { if (it == t.id) l.again() } }
     // A connection that was gone for a moment is no reason to stay without words.
     val result = l.state.value
     val missing = result is Load.Failed || (result is Load.Done && !result.v.isPresent)
@@ -82,8 +84,8 @@ import androidx.compose.ui.text.style.TextAlign
 internal fun grain(): Brush = Grain
 private val Grain: Brush by lazy { val n = 160; val b = ImageBitmap(n, n); val c = androidx.compose.ui.graphics.Canvas(b); val p = androidx.compose.ui.graphics.Paint(); val r = java.util.Random(7); for (y in 0 until n) for (x in 0 until n) { p.color = (if (r.nextBoolean()) Color.White else Color.Black).copy(r.nextFloat() * 0.055f); c.drawRect(x.toFloat(), y.toFloat(), x + 1f, y + 1f, p) }; ShaderBrush(ImageShader(b, TileMode.Repeated, TileMode.Repeated)) }
 
-/** On the player everything is white on the song's own colours, in every look. */
-fun staged(p: app.bbmplay.ui.Paint) = p.copy(dark = true, ground = if (p.pure) Color.Black else Color(0xFF111013), text = Color.White, soft = Color.White.copy(0.90f), faint = Color.White.copy(0.72f), name = Color.White, line = Color.White.copy(0.14f), high = Color.White.copy(0.14f), panel = Color(0xFF1A191D), accent = Color.White, onAccent = Color.Black)
+/** On the player everything is white on the song's own colours, in every look. Whatever a card or a light is made of has to be dark here too: a colour left from a light page would hide the white words. */
+fun staged(p: app.bbmplay.ui.Paint) = p.copy(dark = true, ground = if (p.pure) Color.Black else Color(0xFF111013), text = Color.White, soft = Color.White.copy(0.90f), faint = Color.White.copy(0.72f), name = Color.White, line = Color.White.copy(0.14f), high = Color.White.copy(0.14f), panel = Color(0xFF1A191D), card = Color(0xFF1A191D), glow = if (p.dark) p.glow else Color(0xFF49494D), second = if (p.dark) p.second else Color(0xFF232326), accent = Color.White, onAccent = Color.Black, fill = Color.White, onFill = Color.Black)
 @Composable fun OnStage(content: @Composable () -> Unit) { val w = staged(paint)
     CompositionLocalProvider(LocalPaint provides w) { ProvideTextStyle(LocalTextStyle.current.copy(color = Color.White), content) } }
 
@@ -91,14 +93,14 @@ fun staged(p: app.bbmplay.ui.Paint) = p.copy(dark = true, ground = if (p.pure) C
 @Composable fun WaveBar(modifier: Modifier = Modifier, slim: Boolean = false, tall: Dp = if (slim) 28.dp else 44.dp) { val app = LocalApp.current; val p = paint; val tv = LocalForm.current == Form.Tv; val pos = rememberPosition(if (tv) 500 else if (slim) 160 else 100); val s by app.player.state.collectAsState(); val q by app.player.queue.collectAsState(); val drag = remember(q.current?.id) { mutableStateOf<Float?>(null) }; var focus by remember { mutableStateOf(false) }; val id = q.current?.id.orEmpty(); val live = q.current?.live == true
     val dur = remember(id, s.stream, s.waiting) { app.player.durationMs }.let { if (it > 0) it else app.player.durationMs }; val fat = animateFloatAsState(if (drag.value != null || focus) 1f else 0f, Springs.settle, label = "fat")
 
-    val sec = remember { derivedStateOf { pos.value / 1000 * 1000 } }; val wound = remember { longArrayOf(0) }
+    val skips = remember { Skips() }; val sec = remember { derivedStateOf { pos.value / 1000 * 1000 } }; val wound = remember { longArrayOf(0) }
     Column(modifier) {
         if (!slim) Row(Modifier.fillMaxWidth()) { TimeText(pos, dur, drag, live); Spacer(Modifier.weight(1f)); if (!live && dur > 0) TimeText(pos, dur, drag, live, true) }
         Canvas(Modifier.fillMaxWidth().height(tall).onFocusChanged { focus = it.isFocused }.onPreviewKeyEvent { e -> val d = when (e.key) { Key.DirectionLeft -> -10_000L; Key.DirectionRight -> 10_000L; else -> 0L }; if (d != 0L && !live && dur > 0L) { if (e.type == KeyEventType.KeyDown) { val n = System.nanoTime() / 1_000_000; if (n - wound[0] > 170) { wound[0] = n; app.player.seek((app.player.positionMs + d).coerceIn(0, dur)) } }; true } else false }.focusable()
             .semantics { contentDescription = "Position"; val at = sec.value; stateDescription = "${time(at)} of ${time(dur)}"; progressBarRangeInfo = ProgressBarRangeInfo(if (dur > 0) (at.toFloat() / dur).coerceIn(0f, 1f) else 0f, 0f..1f); if (!live && dur > 0L) setProgress { app.player.seek((it.coerceIn(0f, 1f) * dur).toLong()); true } }
             .pointerInput(id, dur, live) {
                 if (dur > 0 && !live) detectTapGestures(
-                    onDoubleTap = { app.seekByTap(id, it.x >= size.width / 2f) },
+                    onDoubleTap = { app.skipByTap(skips, System.nanoTime() / 1_000_000, id, it.x >= size.width / 2f, true) },
                     onTap = { if (app.player.queue.value.current?.id == id) app.player.seek((it.x / size.width * dur).toLong()) }
                 )
             }.pointerInput(id, dur, live) { if (dur > 0 && !live) detectHorizontalDragGestures({ drag.value = (it.x / size.width).coerceIn(0f, 1f) }, { drag.value?.let { d -> app.player.seek((d * dur).toLong()) }; drag.value = null }, { drag.value = null }) { c, _ -> c.consume(); drag.value = (c.position.x / size.width).coerceIn(0f, 1f) } }) {
@@ -131,13 +133,13 @@ fun staged(p: app.bbmplay.ui.Paint) = p.copy(dark = true, ground = if (p.pure) C
 @Composable fun StageView(t: Track, side: Dp, modifier: Modifier = Modifier) { val app = LocalApp.current; val s by app.player.state.collectAsState(); val d by app.library.data.collectAsState(); val still = LocalStill.current
     val z = animateFloatAsState(if (s.playing) 1f else 0.9f, spring(dampingRatio = 0.75f, stiffness = 260f), label = "stage")
     val turn = remember { mutableFloatStateOf(0f) }; val spins = d.settings.stage != Stage.Cover; if (spins && !still && s.playing && LocalAwake.current) LaunchedEffect(Unit) { var last = withFrameMillis { it }; while (true) withFrameMillis { turn.floatValue = (turn.floatValue + (it - last) * 0.036f) % 360; last = it } }
-    val rise = LocalRise.current; Box(modifier.size(side).seekSurface(t, "Show lyrics") { app.nav.side = "lyrics" }.onGloballyPositioned { val b = rise?.top?.takeIf { x -> x.isAttached }?.localBoundingBoxOf(it, false) ?: it.boundsInWindow(); app.coverAt = if (d.settings.stage == Stage.Cover) intArrayOf(b.left.roundToInt(), b.top.roundToInt(), b.right.roundToInt(), b.bottom.roundToInt()) else null }.flying(), contentAlignment = Alignment.Center) { when (d.settings.stage) {
+    val skips = remember { Skips() }; val rise = LocalRise.current; Box(modifier.size(side).seekSurface(t, "Show lyrics", skips = skips) { app.nav.side = "lyrics" }.onGloballyPositioned { val b = rise?.top?.takeIf { x -> x.isAttached }?.localBoundingBoxOf(it, false) ?: it.boundsInWindow(); app.coverAt = if (d.settings.stage == Stage.Cover) intArrayOf(b.left.roundToInt(), b.top.roundToInt(), b.right.roundToInt(), b.bottom.roundToInt()) else null }.flying(), contentAlignment = Alignment.Center) { when (d.settings.stage) {
         Stage.Cover -> Box(Modifier.fillMaxSize().then(if (LocalDeep.current && LocalForm.current != Form.Tv) Modifier.deep(RoundedCornerShape(28.dp)) else Modifier).graphicsLayer { scaleX = z.value; scaleY = z.value }.shadow(34.dp, RoundedCornerShape(28.dp), spotColor = Color.Black, ambientColor = Color.Black)) { AnimatedContent(t, contentKey = { it.id }, transitionSpec = { (fadeIn(tween(420)) + scaleIn(tween(420), 0.94f)) togetherWith fadeOut(tween(300)) }, label = "cover") { Art(it.art, Modifier.fillMaxSize().border(1.dp, Color.White.copy(0.12f), RoundedCornerShape(28.dp)), RoundedCornerShape(28.dp), 1200) } }
         Stage.Vinyl -> RecordView(t, side, turn, s.playing)
         Stage.Orbit -> { val bars = remember { FloatArray(64) }; val smooth = remember { FloatArray(64) }; val tick = remember { mutableIntStateOf(0) }; val p = paint
             if (!still && LocalAwake.current) { DisposableEffect(Unit) { Meter.watchers.incrementAndGet(); onDispose { Meter.watchers.decrementAndGet() } }; LaunchedEffect(Unit) { var last = withFrameNanos { it }; while (true) withFrameNanos { now -> val dt = ((now - last) / 1e9f).coerceIn(0f, 0.06f); last = now; Meter.bars(bars); for (i in bars.indices) smooth[i] += (bars[i] - smooth[i]) * (1 - exp(-dt * if (bars[i] > smooth[i]) 42f else 7.7f)); tick.intValue++ } } } else for (i in smooth.indices) smooth[i] = 0.35f + 0.3f * sin(i * 0.7f)
             Canvas(Modifier.fillMaxSize()) { tick.intValue; val r = size.minDimension * 0.355f; val n = 128; for (i in 0 until n) { val v = smooth[if (i < 64) i else 127 - i]; val a = (i * 360f / n - 90) * PI.toFloat() / 180; val l = r * (0.03f + 0.34f * v); drawLine(lerp(p.glow, Color.White, 0.25f + v * 0.6f), Offset(center.x + (r + 6) * cos(a), center.y + (r + 6) * sin(a)), Offset(center.x + (r + 6 + l) * cos(a), center.y + (r + 6 + l) * sin(a)), 3.dp.toPx(), StrokeCap.Round) } }
-            Art(t.art, Modifier.fillMaxSize(0.68f).graphicsLayer { rotationZ = turn.floatValue }, CircleShape, 900) } } } }
+            Art(t.art, Modifier.fillMaxSize(0.68f).graphicsLayer { rotationZ = turn.floatValue }, CircleShape, 900) } }; SkipGlow(skips, RoundedCornerShape(28.dp)) { if (d.settings.stage == Stage.Cover) z.value else 1f } } }
 
 /** A record and its sleeve. While music plays the sleeve steps aside and the arm comes down; at rest the record waits, half out of its sleeve. Turning the record by hand moves the song. */
 @Composable private fun RecordView(t: Track, side: Dp, turn: MutableFloatState, playing: Boolean) { val app = LocalApp.current; val still = LocalStill.current; val out = animateFloatAsState(if (playing) 1f else 0f, if (still) snap() else spring(0.78f, 90f), label = "out"); /* Painted once as a whole, and then only turned. */ val whole = LocalForm.current != Form.Desk; val hand = remember { mutableStateOf<Float?>(null) }; val pos = rememberPosition(500); val dur = app.player.durationMs
@@ -284,7 +286,7 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
                     if (film != null) item { Credit("Movie", if (finding) "Opening…" else film, big) { collection(true) } }
                     artists.firstOrNull()?.let { a -> item { Credit("Artist", a.name, big) { nav.artist(a) } } }
                     if (album != null && !album.name.replace(soundtrack, "").trim().equals(film, true) && !album.name.equals(x.title, true) && (film == null || !fromFilm.containsMatchIn(album.name))) item {
-                        Credit(if (x.source == Source.Archive) "Concert" else "Album", album.name, big) { collection(false) }
+                        Credit(if (x.source == Source.Archive && album.id?.startsWith(FreeAlbums.MARK) != true) "Concert" else "Album", album.name, big) { collection(false) }
                     }
                     if (film == null && x.source == Source.YouTube && (album == null || album.name.equals(x.title, true))) item {
                         Credit("Album", "Find album", big) { collection(false) }
@@ -316,7 +318,7 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
 
 /** Lyrics that move with the singer. Touch a line to hear it. */
 @Composable fun LyricsView(t: Track, modifier: Modifier = Modifier, size: Float = 30f, pad: Dp = 24.dp, plain: Boolean = false) { val app = LocalApp.current; val (l, again) = lyricsOf(t); val tv = LocalForm.current == Form.Tv; val d by app.library.data.collectAsState(); val p = paint
-    when (l) { Load.Busy -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Busy() }; is Load.Failed -> LyricsNotice(modifier, if (l.why == "No connection") "Connect to check for lyrics" else "Lyrics could not load right now", again); is Load.Done -> { val raw = l.v; val foreign = remember(raw) { raw != null && Latin.reads(raw) }; val letters = if (foreign) d.settings.letters else Letters.Own; val ly = remember(raw, letters) { if (raw != null && letters == Letters.Hinglish) Latin.of(raw) else raw }; val under = remember(raw, letters) { if (raw != null && letters == Letters.Both) Latin.of(raw) else null }
+    when (l) { Load.Busy -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Busy() }; is Load.Failed -> LyricsNotice(modifier, if (l.why == "No connection") "Connect to check for lyrics" else "Lyrics could not load right now", again); is Load.Done -> { val raw = l.v; val foreign = remember(raw) { raw != null && Latin.reads(raw) }; val letters = if (foreign) d.settings.letters else Letters.Own; val ly = remember(raw, letters) { if (raw != null && letters == Letters.Hinglish) Latin.of(raw) else raw }; val under = remember(raw, letters) { if (raw != null && letters == Letters.Both) Latin.of(raw) else null }; val meaning = rememberMeaning(raw.takeIf { !plain }); if (!plain) Awake()
         if (ly == null || ly.lines.isEmpty()) LyricsNotice(modifier, if (t.live) "Live audio has no lyrics" else "Lyrics are unavailable for this track", if (t.live) null else again) else {
             val pos = rememberPosition(if (tv || LocalForm.current == Form.Desk) 80L else 40L); val off = d.settings.lyricsOffset; val st = key(t.id, ly.synced) { rememberLazyListState() }; val at by remember(ly, off, pos) { derivedStateOf { if (!ly.synced) -1 else ly.lines.indexOfLast { it.start <= pos.value + off + 120 } } }; var hands by remember(t.id) { mutableLongStateOf(0L) }
             
@@ -328,10 +330,11 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
                     items(ly.lines.size) { i -> val line = ly.lines[i]; val far = if (at < 0) 0 else abs(i - at); val on = i == at || !ly.synced
                         val a = animateFloatAsState(if (!ly.synced) 0.95f else if (on) 1f else (0.73f - far * 0.055f).coerceAtLeast(0.48f), tween(380), label = "a"); val z = animateFloatAsState(if (on) 1f else 0.95f, spring(dampingRatio = 0.75f, stiffness = 200f), label = "z")
                         Box(Modifier.fillMaxWidth().padding(horizontal = (pad - 10.dp).coerceAtLeast(0.dp)).then(if (tv) Modifier.onFocusChanged { if (it.isFocused) hands = System.currentTimeMillis() } else Modifier).then(if (ly.synced) Modifier.tap(RoundedCornerShape(16.dp), sink = 0.97f) { hands = 0; app.player.seek((line.start - off).coerceAtLeast(0)); app.player.resume() } else if (tv && line.text.isNotEmpty()) Modifier.tap(RoundedCornerShape(16.dp), sink = 1f, role = null) { } else Modifier).padding(horizontal = 10.dp, vertical = if (ly.synced) (zoom * 0.23f).dp else 3.dp).graphicsLayer { alpha = a.value; scaleX = z.value; scaleY = z.value; transformOrigin = TransformOrigin(0f, 0.5f) }) {
-                            if (line.text.isEmpty()) { if (ly.synced) T(if (on) "•  •  •" else "", Type.title.copy(fontSize = (zoom * 0.7f).sp)) } else Column { LineView(line, on && ly.synced, pos, off, if (ly.synced) zoom else zoom * 0.74f); val translation = under?.lines?.getOrNull(i)?.text; if (!translation.isNullOrBlank() && translation != line.text) T(translation, Type.item.copy(fontSize = (zoom * if (ly.synced) 0.58f else 0.5f).sp, lineHeight = (zoom * 0.76f).sp), Modifier.padding(top = 3.dp), Color.White.copy(0.86f), lines = 3) } } }
+                            if (line.text.isEmpty()) { if (ly.synced) T(if (on) "•  •  •" else "", Type.title.copy(fontSize = (zoom * 0.7f).sp)) } else Column { LineView(line, on && ly.synced, pos, off, if (ly.synced) zoom else zoom * 0.74f); val translation = under?.lines?.getOrNull(i)?.text; if (!translation.isNullOrBlank() && translation != line.text) T(translation, Type.item.copy(fontSize = (zoom * if (ly.synced) 0.58f else 0.5f).sp, lineHeight = (zoom * 0.76f).sp), Modifier.padding(top = 3.dp), Color.White.copy(0.86f), lines = 3); Meaning(meaning, i, line.text, if (ly.synced) zoom else zoom * 0.86f) } } }
                     item { T("Lyrics from ${ly.source}", Type.small, color = p.faint, modifier = Modifier.padding(start = pad, top = 30.dp)) } }
+                if (!plain && raw != null && maxHeight > 260.dp) LyricsCorner(t, raw) { at }
                 // Punjabi and Hindi in their own letters, in Latin ones, or in both.
-                if (foreign && raw != null && !plain) { val names = listOf(remember(raw) { Latin.own(raw) }, "Hinglish", "Both"); if (maxHeight > 260.dp) Segments(names, d.settings.letters.ordinal, Modifier.align(Alignment.TopCenter).padding(top = 6.dp).widthIn(max = 300.dp).fillMaxWidth(0.86f), 38.dp) { k -> app.library.settings { it.copy(letters = Letters.entries[k]) } }
+                if (foreign && raw != null && !plain) { val names = remember(raw) { listOf(Latin.own(raw), Latin.said(raw), "Both") }; if (maxHeight > 260.dp) Segments(names, d.settings.letters.ordinal, Modifier.align(Alignment.TopCenter).padding(top = 6.dp).widthIn(max = 300.dp).fillMaxWidth(0.86f), 38.dp) { k -> app.library.settings { it.copy(letters = Letters.entries[k]) } }
                     else if (maxHeight > 170.dp) Box(Modifier.align(Alignment.TopEnd).padding(end = pad)) { Pill(names[d.settings.letters.ordinal], Icons.Rounded.Lyrics) { app.library.settings { it.copy(letters = Letters.entries[(it.letters.ordinal + 1) % 3]) } } } } } } } } }
 
 /** One line; the light runs through it at the pace of the voice. */
@@ -346,7 +349,7 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
             if (c < b) { val soft = size * 0.5f * density; clipRect(x, up, x + soft, low) { drawText(l, Brush.horizontalGradient(listOf(Color.White, Color.White.copy(0f)), x, x + soft)) } } } }) }
 
 /** What plays next. Drag the handle to change the order. */
-@Composable fun QueueView(modifier: Modifier = Modifier, pad: Dp = 20.dp, focus: FocusRequester? = null) { val app = LocalApp.current; val q by app.player.queue.collectAsState(); val st = rememberLazyListState(); val p = paint; val d by app.library.data.collectAsState()
+@Composable fun QueueView(modifier: Modifier = Modifier, pad: Dp = 20.dp, focus: FocusRequester? = null) { val app = LocalApp.current; val menu = LocalMenu.current; val q by app.player.queue.collectAsState(); val st = rememberLazyListState(); val p = paint; val d by app.library.data.collectAsState()
     var held by remember(q.tracks) { mutableIntStateOf(-1) }
     var shift by remember(q.tracks) { mutableFloatStateOf(0f) }
     var step by remember { mutableFloatStateOf(1f) }
@@ -363,12 +366,7 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
                 var gone by remember { mutableStateOf<List<Track>>(emptyList()) }; LaunchedEffect(gone) { if (gone.isNotEmpty()) { delay(9000); gone = emptyList() } }
                 if (gone.isNotEmpty()) RoundB(Icons.AutoMirrored.Rounded.Undo, "Bring the songs back", 40.dp) { app.player.bring(gone); gone = emptyList() } else if (q.upNext.isNotEmpty()) RoundB(Icons.Rounded.DeleteSweep, "Clear up next", 40.dp) { gone = app.player.clearUpNext(); app.say("Up next is empty. The arrow brings it back") }
                 RoundB(Icons.AutoMirrored.Rounded.PlaylistAdd, "Save as playlist", 40.dp) { val name = if (q.from.isBlank() || q.from.equals("Search", true)) (q.current?.title ?: "Saved") + " mix" else q.from
-                    val existing = app.library.data.value.playlists.firstOrNull { list ->
-                        (list.name == name || list.name.equals("Search", true)) &&
-                            list.tracks.size == q.tracks.size && list.tracks.indices.all { list.tracks[it].id == q.tracks[it].id }
-                    }
-                    if (existing == null) { app.library.create(name, q.tracks); app.say("Saved " + name) }
-                    else app.say("This queue is already saved") } } }
+                    saveQueue(app, name, q.tracks, menu) } } }
         Rows(Modifier.fillMaxSize().focusGroup(), st, PaddingValues(top = if (LocalForm.current == Form.Tv) 8.dp else 0.dp, bottom = 40.dp)) { items(q.tracks.size, key = { "$it-${q.tracks[it].id}" }) { i -> val t = q.tracks[i]; val lift = held == i
             val gap by animateFloatAsState(when {
                 held < 0 || LocalStill.current -> 0f
@@ -393,12 +391,15 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
             Fluid(tones); /* Words and lists are read in peace where they reach down to the wave. */ AnimatedVisibility(app.library.data.collectAsState().value.settings.motion && nav.side !in listOf("lyrics", "queue") && !app.light, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.20f).graphicsLayer { alpha = 0.44f }, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) { Swell(tones, Modifier.fillMaxSize()) } }; OnStage { BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { val w = maxWidth; val h = maxHeight; val f = remember { FocusRequester() };
         val top = @Composable { m: Modifier -> Row(m.fillMaxWidth().arriving().height(if (h < 520.dp) 48.dp else 56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { RoundB(Icons.Rounded.KeyboardArrowDown, "Close the player", 46.dp, 30.dp, onClick = close); Box(Modifier.weight(1f).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) { CompositionLocalProvider(LocalHaze provides backdrop) { Faces() } }; RoundB(Icons.Rounded.MoreHoriz, "More", 46.dp, 26.dp) { menu(Menu.ForSong(t, playing = true)) } } }
         val tools = @Composable { Tools(t) }
-        val low = h < 640.dp; val beside = w > 420.dp && w > h * 0.92f
+        val low = h < 640.dp; val touch = form == Form.Phone; val beside = w > (if (touch) 560.dp else 420.dp) && (w > h * 0.92f || bend != null && !bend.level && h > 480.dp)
+        val foot = @Composable { CompositionLocalProvider(LocalHaze provides backdrop) { HomeAndFaces() } }
+        val acts = @Composable { CompositionLocalProvider(LocalHaze provides backdrop) { PlayerActs(t) } }
         // The words of the moment, under the title.
         val line = @Composable { if (has) { val pos = rememberPosition(200); val l = (ly as Load.Done).v!!; val libraryData by app.library.data.collectAsState(); val foreign = remember(l) { Latin.reads(l) }; val now by remember(l, pos) { derivedStateOf { l.lines.lastOrNull { it.start <= pos.value + libraryData.settings.lyricsOffset + 150 }?.text.orEmpty().let { if (!foreign || libraryData.settings.letters == Letters.Own) it else Latin.of(it) } } }; Row(Modifier.fillMaxWidth().tap(RoundedCornerShape(10.dp), sink = 0.98f, label = "Show lyrics") { nav.side = "lyrics" }, verticalAlignment = Alignment.CenterVertically) { AnimatedContent(now, Modifier.weight(1f, false), transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) }, label = "line") { T(it.ifEmpty { "♪" }, Type.item.copy(fontSize = 16.sp)) }; Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 20.dp, paint.faint) } } }
         if (bend != null && bend.level && !tv) { // Standing like a small laptop: the picture on the upper half, the hands on the lower one.
             val a = with(den) { bend.from.toDp() }.coerceIn(h * 0.3f, h * 0.7f); val gap = with(den) { (bend.to - bend.from).toDp() }
-            Column { Box(Modifier.fillMaxWidth().height(a), contentAlignment = Alignment.Center) { when (nav.side) { "lyrics" -> LyricsView(t); "queue" -> QueueView(); else -> StageView(t, min((w - 40.dp).value, (a - 24.dp).value).dp) } }; Spacer(Modifier.height(gap)); Column(Modifier.weight(1f).padding(horizontal = 26.dp), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) { Row(verticalAlignment = Alignment.CenterVertically) { RoundB(Icons.Rounded.KeyboardArrowDown, "Close the player", 46.dp, 30.dp, onClick = close); TitleBlock(t, false, Modifier.weight(1f).padding(horizontal = 8.dp)) }; WaveBar(); Transport(min(76f, (h - a).value * 0.2f).coerceAtLeast(52f).dp, f); tools() } } }
+            Column { Box(Modifier.fillMaxWidth().height(a), contentAlignment = Alignment.Center) { when (nav.side) { "lyrics" -> LyricsView(t); "queue" -> QueueView(); else -> StageView(t, min((w - 40.dp).value, (a - 24.dp).value).dp) } }; Spacer(Modifier.height(gap)); Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 560.dp).padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) { val room = h - a - gap; val tight = room < 330.dp
+                    TitleBlock(t, false, Modifier.fillMaxWidth()); acts(); WaveBar(tall = if (tight) 28.dp else 40.dp); PlayerTransport(f, tight); foot() } } }
         else if (tv) { // The hands stay where they are; words and queue take the place of the record, and the remote always has something under it.
             val spot = remember { mutableStateOf<FocusRequester?>(null, neverEqualPolicy()) }; val first = remember { FocusRequester() }; val panel = nav.side.takeIf { it == "lyrics" || it == "queue" }; var held by remember { mutableStateOf(false) }
             fun hands() = spot.value?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true || runCatching { f.requestFocus() }.getOrDefault(false)
@@ -419,58 +420,68 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
                 AnimatedContent(panel, Modifier.weight(1.08f).fillMaxHeight().focusGroup(), transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(130)) }, label = "side") { v -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { when (v) { "queue" -> QueueView(Modifier.padding(top = 30.dp), pad = 12.dp, focus = first); "lyrics" -> LyricsView(t, size = 34f, pad = 12.dp); else -> StageView(t, min(h.value - 48, w.value * 0.44f).dp) } } }
                 Spacer(Modifier.width(44.dp))
                 CompositionLocalProvider(LocalSpot provides spot) { Column(Modifier.weight(1f).focusGroup(), horizontalAlignment = Alignment.CenterHorizontally) { Row(verticalAlignment = Alignment.CenterVertically) { if (panel != null) { Art(t.art, Modifier.size(78.dp), RoundedCornerShape(16.dp), 300); Spacer(Modifier.width(16.dp)) }; TitleBlock(t, panel == null, Modifier.weight(1f)) }
-                    Spacer(Modifier.height(10.dp)); line(); Spacer(Modifier.height(10.dp)); WaveBar(); Spacer(Modifier.height(10.dp)); Transport(66.dp, f); Spacer(Modifier.height(18.dp)); Tools(t); Spacer(Modifier.height(12.dp)); Row(verticalAlignment = Alignment.CenterVertically) { SoundLine(t); SleepLine(); Spacer(Modifier.width(12.dp)); Hint("Back", if (panel == null || nav.leads) "mini player" else "player") } } } } }
+                    Spacer(Modifier.height(10.dp)); line(); Spacer(Modifier.height(10.dp)); WaveBar(); Spacer(Modifier.height(10.dp)); Transport(66.dp, f); Spacer(Modifier.height(18.dp)); Tools(t); Spacer(Modifier.height(12.dp)); Row(verticalAlignment = Alignment.CenterVertically) { SoundLine(t); SleepLine(); SpeedLine(); Spacer(Modifier.width(12.dp)); Hint("Back", if (panel == null || nav.leads) "mini player" else "player") } } } } }
         else if (beside) { val tiny = h < 330.dp; val pad = if (tv) 48.dp else if (w > 900.dp) 40.dp else 20.dp; val wantSide = nav.side; val panel = if (wantSide == "cover") null else wantSide; val gapW = if (bend != null && !bend.level) with(den) { (bend.to - bend.from).toDp() } + 24.dp else if (w > 900.dp) 52.dp else 24.dp
-            Column { if (!tiny && !tv) top(Modifier) else if (tv) Spacer(Modifier.height(26.dp)) else Spacer(Modifier.height(8.dp)); Row(Modifier.weight(1f).padding(horizontal = pad), verticalAlignment = Alignment.CenterVertically) { val room = h - (if (tiny || tv) 40.dp else 64.dp)
-                val hands = @Composable { big: Boolean -> Column(Modifier.fillMaxWidth().widthIn(max = 560.dp), horizontalAlignment = Alignment.CenterHorizontally) { Row(verticalAlignment = Alignment.CenterVertically) { TitleBlock(t, big, Modifier.weight(1f)); if (tiny) Heart(t, 48.dp); if (tiny && panel != null) RoundB(Icons.Rounded.Close, "Back to the player", 42.dp, 21.dp, fill = Color.White.copy(0.13f)) { nav.side = "cover" } }; if (big && !tiny) { Spacer(Modifier.height(10.dp)); line() }; Spacer(Modifier.height(if (low) 6.dp else 12.dp)); WaveBar(tall = if (low) 34.dp else 44.dp); Spacer(Modifier.height(if (low) 4.dp else 10.dp)); Transport(if (tiny) 50.dp else if (low && !tv) 58.dp else 68.dp, f); if (!tiny) { Spacer(Modifier.height(if (tv) 20.dp else if (low) 8.dp else 14.dp)); tools() }; if (h > 460.dp) { Spacer(Modifier.height(10.dp)); Row(verticalAlignment = Alignment.CenterVertically) { SoundLine(t); SleepLine() } } } }
+            Column { if (!tiny && !tv && !touch) top(Modifier) else if (tv) Spacer(Modifier.height(26.dp)) else Spacer(Modifier.height(14.dp)); Row(Modifier.weight(1f).padding(horizontal = pad), verticalAlignment = Alignment.CenterVertically) { val room = h - (if (tiny || tv || touch) 24.dp else 64.dp)
+                val hands = @Composable { big: Boolean -> if (touch) Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().then(if (big) Modifier.fillMaxHeight() else Modifier).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        // The name in the room that is left, everything one touches below it.
+                        val short = h < 440.dp
+                        if (big) Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center) { TitleBlock(t, !low, Modifier.fillMaxWidth()); if (!low) { Spacer(Modifier.height(12.dp)); line() } } else TitleBlock(t, false, Modifier.fillMaxWidth())
+                        acts(); Spacer(Modifier.height(if (short) 2.dp else 10.dp)); WaveBar(tall = if (short) 28.dp else 40.dp); Spacer(Modifier.height(if (short) 0.dp else 8.dp)); PlayerTransport(f, short)
+                        if (h > 520.dp) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) { SoundLine(t); SleepLine(); SpeedLine() }
+                        Spacer(Modifier.height(if (short) 2.dp else 10.dp)); foot() }
+                    else Column(Modifier.fillMaxWidth().widthIn(max = 560.dp), horizontalAlignment = Alignment.CenterHorizontally) { Row(verticalAlignment = Alignment.CenterVertically) { TitleBlock(t, big, Modifier.weight(1f)); if (tiny) Heart(t, 48.dp); if (tiny && panel != null) RoundB(Icons.Rounded.Close, "Back to the player", 42.dp, 21.dp, fill = Color.White.copy(0.13f)) { nav.side = "cover" } }; if (big && !tiny) { Spacer(Modifier.height(10.dp)); line() }; Spacer(Modifier.height(if (low) 6.dp else 12.dp)); WaveBar(tall = if (low) 34.dp else 44.dp); Spacer(Modifier.height(if (low) 4.dp else 10.dp)); Transport(if (tiny) 50.dp else if (low && !tv) 58.dp else 68.dp, f); if (!tiny) { Spacer(Modifier.height(if (tv) 20.dp else if (low) 8.dp else 14.dp)); tools() }; if (h > 460.dp) { Spacer(Modifier.height(10.dp)); Row(verticalAlignment = Alignment.CenterVertically) { SoundLine(t); SleepLine(); SpeedLine() } } } }
                 if (low || w < 860.dp) { // Little height: the picture as large as it goes, everything else next to it.
                     val side = min(room.value - 8, (w - pad * 2).value * 0.46f).coerceAtLeast(110f).dp
                     AnimatedContent(panel, Modifier.fillMaxHeight(), transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) }, label = "side") { v -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                        if (v == null) { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { StageView(t, side) }; Spacer(Modifier.width(gapW)); Box(Modifier.weight(1.1f), contentAlignment = Alignment.Center) { hands(true) } }
-                        else { Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center, Alignment.CenterHorizontally) { if (room > 380.dp) { StageView(t, (room - 300.dp).coerceIn(80.dp, 260.dp)); Spacer(Modifier.height(10.dp)) }; hands(false) }; Spacer(Modifier.width(gapW)); Box(Modifier.weight(1.1f).fillMaxHeight()) { if (v == "queue") QueueView() else LyricsView(t, size = if (tv) 32f else 25f) } } } } }
-                else { val side = min((h - 446.dp).value, (w * 0.40f).value).coerceIn(170f, 900f).dp; val share by animateFloatAsState(if (panel != null) 1.1f else 0.001f, spring(0.9f, 220f), label = "share")
+                        if (v == null) { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { StageView(t, side) }; Spacer(Modifier.width(gapW)); Box(Modifier.weight(if (touch && bend != null) 1f else 1.1f), contentAlignment = Alignment.Center) { hands(true) } }
+                        else { Column(Modifier.weight(1f).fillMaxHeight(), if (touch) Arrangement.Bottom else Arrangement.Center, Alignment.CenterHorizontally) { if (touch) { if (room > 470.dp) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { StageView(t, (room - 402.dp).coerceIn(80.dp, 300.dp)) } } else if (room > 380.dp) { StageView(t, (room - 300.dp).coerceIn(80.dp, 260.dp)); Spacer(Modifier.height(10.dp)) }; hands(false) }; Spacer(Modifier.width(gapW)); Box(Modifier.weight(if (touch && bend != null) 1f else 1.1f).fillMaxHeight()) { if (v == "queue") QueueView() else LyricsView(t, size = if (tv) 32f else 25f) } } } } }
+                else { val side = min((h - if (touch) 452.dp else 446.dp).value, (w * 0.40f).value).coerceIn(170f, 900f).dp; val share by animateFloatAsState(if (panel != null) 1.1f else 0.001f, spring(0.9f, 220f), label = "share")
                     Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center, Alignment.CenterHorizontally) { StageView(t, side); Spacer(Modifier.height(26.dp)); Box(Modifier.width(max(side.value, 420f).dp)) { hands(false) } }
                     if (panel != null || share > 0.02f) { Spacer(Modifier.width(gapW * (share / 1.1f).coerceIn(0f, 1f))); Box(Modifier.weight(share.coerceAtLeast(0.001f)).fillMaxHeight().clipToBounds()) { if (panel == "queue") QueueView(Modifier.padding(top = 10.dp)) else if (panel != null) LyricsView(t, size = if (h > 900.dp) 40f else 34f) } } } } } }
         else if (h < 480.dp) { // The small outer screen of a flip phone: everything within reach of a thumb, nothing cut off.
-            val v = nav.side; val open = v == "lyrics" || v == "queue"; Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 6.dp), Arrangement.SpaceBetween) {
-                Row(verticalAlignment = Alignment.CenterVertically) { val z = if (open) 48.dp else (h * 0.27f).coerceIn(56.dp, 108.dp); Art(t.art, Modifier.size(z).tap(RoundedCornerShape(z * 0.24f), label = "Close the player", onClick = close), RoundedCornerShape(z * 0.24f), 500); Spacer(Modifier.width(14.dp)); TitleBlock(t, false, Modifier.weight(1f)); if (h <= 300.dp) Heart(t, 44.dp); if (open) RoundB(Icons.Rounded.Close, "Back to the player", 42.dp, 21.dp, fill = Color.White.copy(0.13f)) { nav.side = "cover" } }
-                if (open) Box(Modifier.weight(1f).padding(top = 6.dp)) { if (v == "queue") QueueView(pad = 0.dp) else LyricsView(t, size = 23f, pad = 4.dp) } else { if (h > 400.dp) line(); WaveBar(tall = if (h < 340.dp) 26.dp else 34.dp) }
-                if (!open || h > 420.dp) Transport(if (open) 46.dp else if (h < 360.dp) 52.dp else 60.dp, f); if (h > 300.dp) tools() } }
-        else { val view = nav.side; val y = remember { Animatable(0f) }; val sc = rememberCoroutineScope(); Column(Modifier.graphicsLayer { translationY = y.value; val z = 1f - (y.value / 6000f).coerceIn(0f, 0.08f); scaleX = z; scaleY = z }.pointerInput(view) { if (view == "lyrics" || view == "queue") return@pointerInput; detectVerticalDragGestures(onDragEnd = { if (y.value > 90.dp.toPx()) close() else if (y.value < -50.dp.toPx()) nav.side = "queue"; sc.launch { y.animateTo(0f, Springs.settle) } }, onDragCancel = { sc.launch { y.animateTo(0f, Springs.settle) } }) { _, d -> sc.launch { y.snapTo((y.value + d * if (y.value + d < 0) 0.35f else 1f)) } } }) { PlayerHeader(t, close, view == "lyrics" || view == "queue"); val small = h < 640.dp
-            AnimatedContent(view, Modifier.weight(1f).pointerInput(Unit) { // Sideways from one face to the next and back.
+            val v = nav.side; val open = v == "lyrics" || v == "queue"; Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 6.dp), Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically) { val z = if (open) 48.dp else (h * 0.29f).coerceIn(56.dp, 128.dp); if (open) Art(t.art, Modifier.size(z), RoundedCornerShape(z * 0.24f), 500) else StageView(t, z); Spacer(Modifier.width(14.dp)); if (open) Column(Modifier.weight(1f)) { T(t.title, Type.item); T(t.artist, Type.small, color = paint.soft) } else TitleBlock(t, false, Modifier.weight(1f))
+                    // No height for a row of their own beside a list: the three keys stand next to the name.
+                    if (open && h <= 320.dp) { RoundB(Icons.Rounded.SkipPrevious, "Previous", 48.dp, 27.dp) { app.player.previous() }; PlayPause(48.dp, focus = f); RoundB(Icons.Rounded.SkipNext, "Next", 48.dp, 27.dp) { app.player.next() } } }
+                if (open) Box(Modifier.weight(1f).padding(vertical = 4.dp)) { if (v == "queue") QueueView(pad = 0.dp) else LyricsView(t, size = 23f, pad = 4.dp) } else { if (h > 400.dp) line(); acts(); WaveBar(tall = if (h < 340.dp) 26.dp else 34.dp) }
+                if (!open || h > 320.dp) PlayerTransport(f, true); foot() } }
+        else { val view = nav.side; val y = remember { Animatable(0f) }; val sc = rememberCoroutineScope(); Column(Modifier.graphicsLayer { translationY = y.value; val z = 1f - (y.value / 6000f).coerceIn(0f, 0.08f); scaleX = z; scaleY = z }.pointerInput(view) { if (view == "lyrics" || view == "queue") return@pointerInput; detectVerticalDragGestures(onDragEnd = { if (y.value > 90.dp.toPx()) close() else if (y.value < -50.dp.toPx()) nav.side = "queue"; sc.launch { y.animateTo(0f, Springs.settle) } }, onDragCancel = { sc.launch { y.animateTo(0f, Springs.settle) } }) { _, d -> sc.launch { y.snapTo((y.value + d * if (y.value + d < 0) 0.35f else 1f)) } } }) { if (h > 580.dp) PlayerHeader(); val small = h < 640.dp; val quick = app.library.data.collectAsState().value.sound.speed != 1f && !t.live; val told = s.sleepAt != null || s.sleepAfterSong || quick; val notes = told || s.error != null
+            AnimatedContent(view, Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 572.dp).pointerInput(Unit) { // Sideways from one face to the next and back.
                 var x = 0f; detectHorizontalDragGestures(onDragStart = { x = 0f }, onDragEnd = { if (abs(x) > 56.dp.toPx()) { val l = listOf("cover", "lyrics", "queue"); val at = l.indexOf(nav.side).coerceAtLeast(0); val to = at + if (x < 0) 1 else -1; if (to in l.indices) { nav.side = l[to]; app.platform.tick() } } }) { c, d -> c.consume(); x += d } }, transitionSpec = { (fadeIn(tween(260)) + scaleIn(spring(0.9f, 300f), 0.97f)) togetherWith fadeOut(tween(160)) }, label = "view") { v -> when (v) { "queue" -> Column { Small(t); QueueView(Modifier.weight(1f)) }; "lyrics" -> Column { Small(t); LyricsView(t, Modifier.weight(1f), size = if (small) 23f else 27f) }
-                else -> Column(Modifier.fillMaxSize().padding(horizontal = 26.dp), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) { val side = min((w - 52.dp).value, (h - if (small) 358.dp else 420.dp).value).coerceIn(92f, 460f).dp; StageView(t, side)
-                    Column { TitleBlock(t, w > 500.dp, Modifier.fillMaxWidth())
-                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(Modifier.weight(1f))
-                            PlayerActions(t, true)
-                            Spacer(Modifier.weight(1f))
-                        }; if (!small) { if (has) Spacer(Modifier.height(12.dp)); line() } } } } }
+                else -> Column(Modifier.fillMaxSize().padding(horizontal = 26.dp), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) { val side = min((w - 52.dp).value, (h - (if (small) 372.dp else if (w > 500.dp) 438.dp else 418.dp) - (if (s.error != null) 38.dp else 0.dp) - (if (told) 36.dp else 0.dp)).value).coerceIn(92f, 460f).dp; StageView(t, side)
+                    Column { TitleBlock(t, w > 500.dp, Modifier.fillMaxWidth()); if (!small) { if (has) Spacer(Modifier.height(12.dp)); line() } } } } }
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                // What there is to tell stands above, so that no key moves under a finger when it comes or goes.
+                if (notes) {
+                    if (s.error != null) SoundLine(t)
+                    if (told) Row(Modifier.padding(top = if (s.error != null) 4.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) { SleepLine(); SpeedLine() }
+                    Spacer(Modifier.height(6.dp))
+                }
+                acts(); Spacer(Modifier.height(if (small) 4.dp else 12.dp))
                 WaveBar(Modifier.widthIn(max = 520.dp), tall = if (small) 28.dp else 36.dp)
                 Spacer(Modifier.height(if (small) 2.dp else 8.dp))
                 PlayerTransport(f, small)
-                if (s.error != null || s.sleepAt != null || s.sleepAfterSong) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (s.error != null) SoundLine(t)
-                        SleepLine()
-                    }
-                }
-                Spacer(Modifier.height(if (small) 6.dp else 14.dp))
-                CompositionLocalProvider(LocalHaze provides backdrop) { Faces() }
+                Spacer(Modifier.height(if (small) 0.dp else 8.dp))
+                foot()
             }
-        } } } } } }
+        } } } }; if (form == Form.Phone) Grip(close) } }
+
+/** The other side of the heart, on a computer: one press dislikes the song, the next takes that back. */
+@Composable fun Dislike(t: Track, size: Dp = 38.dp, color: Color = paint.text) { val app = LocalApp.current; val d by app.library.data.collectAsState(); val on = t.id in d.hidden
+    RoundB(if (on) Icons.Rounded.ThumbDown else Icons.Rounded.ThumbDownBorder, if (on) "Take back the dislike" else "Dislike", size, size * 0.52f, if (on) tearBlue(paint.dark) else color) { app.library.hide(t.id) } }
+private fun tearBlue(dark: Boolean) = if (dark) Color(0xFF5BB4FF) else Color(0xFF1766CC)
 
 /** Lyrics, the song's whereabouts, the controls and the queue, on one quiet pane. */
 @Composable private fun Tools(t: Track) { val app = LocalApp.current; val nav = app.nav; val menu = LocalMenu.current; val d by app.library.data.collectAsState(); val job = app.downloads.jobs.firstOrNull { it.track.id == t.id && it.failed == null }; val form = LocalForm.current
     val loved = remember(d.liked, t.id) { d.liked.any { it.id == t.id } }; var spot by remember { mutableStateOf<Offset?>(null) }; val beat = remember { Animatable(1f) }; val first = remember(t.id) { booleanArrayOf(true) }; LaunchedEffect(loved, t.id) { if (first[0]) first[0] = false else if (loved) { beat.animateTo(1.4f, tween(110)); beat.animateTo(1f, spring(0.38f, 380f)) } }
     // Words and queue open and close with the same button; the glass can be carried from one to the next.
     class B(val icon: ImageVector, val name: String, val on: Boolean = false, val go: () -> Unit); fun side(x: String) { nav.side = if (nav.side == x) "cover" else x }; val named = form == Form.Tv || LocalWide.current && !LocalLow.current
-    val l = listOfNotNull(B(if (loved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (loved) "Remove from liked songs" else "Like") { app.like(t, spot) }, B(Icons.Rounded.Lyrics, if (nav.side == "lyrics") "Hide the lyrics" else "Lyrics", nav.side == "lyrics") { side("lyrics") }, B(if (form == Form.Desk) Icons.Rounded.Tune else Icons.AutoMirrored.Rounded.VolumeUp, "Controls") { menu(Menu.Controls) },
+    val l = listOfNotNull(B(if (loved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (loved) "Remove from liked songs" else "Like") { app.like(t, spot) }, if (form == Form.Desk && !t.live) (t.id in d.hidden).let { no -> B(if (no) Icons.Rounded.ThumbDown else Icons.Rounded.ThumbDownBorder, if (no) "Take back the dislike" else "Dislike") { app.library.hide(t.id) } } else null, B(Icons.Rounded.Lyrics, if (nav.side == "lyrics") "Hide the lyrics" else "Lyrics", nav.side == "lyrics") { side("lyrics") }, B(if (form == Form.Desk) Icons.Rounded.Tune else Icons.AutoMirrored.Rounded.VolumeUp, "Controls") { menu(Menu.Controls) },
         if (form != Form.Tv && !t.live && t.source != Source.File) B(if (d.downloads.containsKey(t.id)) Icons.Rounded.DownloadDone else Icons.Rounded.Download, "Download") { if (job != null || d.downloads.containsKey(t.id)) menu(Menu.Loads) else app.downloads.add(listOf(t)) } else null,
         if (app.platform.floats) B(Icons.Rounded.PictureInPictureAlt, "Small player") { app.platform.float() } else null, B(Icons.AutoMirrored.Rounded.QueueMusic, if (nav.side == "queue") "Hide the queue" else "Up next", nav.side == "queue") { side("queue") })
-    Glider(l.size, l.indexOfFirst { it.on }, Modifier.widthIn(max = 420.dp).fillMaxWidth().height(if (named) 66.dp else 56.dp).playerGlass().padding(5.dp), name = { l[it].name }, onPick = { l[it].go() }, onHold = { if (l[it].icon == Icons.Rounded.Favorite || l[it].icon == Icons.Rounded.FavoriteBorder) menu(Menu.Add(listOf(t))) }) { i, c -> Column(horizontalAlignment = Alignment.CenterHorizontally) { if (l[i].icon == Icons.Rounded.Favorite || l[i].icon == Icons.Rounded.FavoriteBorder) Box(Modifier.onGloballyPositioned { if (it.isAttached) spot = it.boundsInRoot().center }.graphicsLayer { scaleX = beat.value; scaleY = beat.value }) { Ic(l[i].icon, 24.dp, if (loved) Color(0xFFFF4D6D) else c) } else if (l[i].name == "Download" && job != null) Ring(job.progress, 28.dp, c) { LoadMark(13.dp, c, moving = true) } else if (l[i].name == "Download" && !d.downloads.containsKey(t.id)) LoadMark(22.dp, c) else Ic(l[i].icon, if (form == Form.Phone || form == Form.Tv) 25.dp else 22.dp, c)
-        if (named) T(when (l[i].name) { "Hide the lyrics" -> "Lyrics"; "Controls" -> "Sound"; "Remove from liked songs" -> "Liked"; "Small player" -> "Small"; "Hide the queue" -> "Up next"; else -> l[i].name }, Type.tag.copy(letterSpacing = 0.sp, fontSize = 11.sp), Modifier.padding(top = 3.dp), c) } } }
+    Glider(l.size, l.indexOfFirst { it.on }, Modifier.widthIn(max = 420.dp).fillMaxWidth().height(if (named) 66.dp else 56.dp).playerGlass().padding(5.dp), name = { l[it].name }, onPick = { l[it].go() }, onHold = { if (l[it].icon == Icons.Rounded.Favorite || l[it].icon == Icons.Rounded.FavoriteBorder) menu(Menu.Add(listOf(t))) }) { i, c -> Column(horizontalAlignment = Alignment.CenterHorizontally) { if (l[i].icon == Icons.Rounded.Favorite || l[i].icon == Icons.Rounded.FavoriteBorder) Box(Modifier.onGloballyPositioned { if (it.isAttached) spot = it.boundsInRoot().center }.graphicsLayer { scaleX = beat.value; scaleY = beat.value }) { Ic(l[i].icon, 24.dp, if (loved) Color(0xFFFF4D6D) else c) } else if (l[i].name == "Download" && job != null) Ring(job.progress, 28.dp, c) { LoadMark(13.dp, c, moving = true) } else if (l[i].name == "Download" && !d.downloads.containsKey(t.id)) LoadMark(22.dp, c) else Ic(l[i].icon, if (form == Form.Phone || form == Form.Tv) 25.dp else 22.dp, if (l[i].icon == Icons.Rounded.ThumbDown) tearBlue(true) else c)
+        if (named) T(when (l[i].name) { "Hide the lyrics" -> "Lyrics"; "Controls" -> "Sound"; "Remove from liked songs" -> "Liked"; "Take back the dislike" -> "Disliked"; "Small player" -> "Small"; "Hide the queue" -> "Up next"; else -> l[i].name }, Type.tag.copy(letterSpacing = 0.sp, fontSize = 11.sp), Modifier.padding(top = 3.dp), c) } } }
 @Composable private fun Small(t: Track, app: Bbm = LocalApp.current) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Art(t.art, Modifier.size(48.dp).tap(RoundedCornerShape(12.dp), label = "Back to the player") { app.nav.side = "cover" }, RoundedCornerShape(12.dp), 240)
@@ -479,7 +490,6 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
             T(t.title, Type.head.copy(fontSize = 18.sp, lineHeight = 23.sp))
             Names(t, Type.small, most = 2)
         }
-        Heart(t, 48.dp)
     }
 }
 
@@ -493,92 +503,58 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** Put secondary actions up top and keep all three destinations by the thumb. */
-@Composable private fun PlayerHeader(t: Track, close: () -> Unit, showActions: Boolean) {
-    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        RoundB(Icons.Rounded.KeyboardArrowDown, "Close the player", 48.dp, 30.dp, onClick = close)
-        Spacer(Modifier.weight(1f))
-        if (showActions) PlayerActions(t)
-    }
+/** Where the music comes from. Nothing to press: the keys are all at the foot. */
+@Composable private fun PlayerHeader() { val q by LocalApp.current.player.queue.collectAsState()
+    Column(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 24.dp).padding(top = 14.dp, bottom = 4.dp).arriving(), Arrangement.Center, Alignment.CenterHorizontally) {
+        if (q.from.isNotBlank()) { T("Playing from", Type.small.copy(fontSize = 11.5.sp, lineHeight = 14.sp), color = paint.faint); T(q.from, Type.item.copy(fontSize = 14.sp, lineHeight = 18.sp)) }
+        else T("Now playing", Type.item.copy(fontSize = 14.sp)) } }
+
+/** The way out of the player: a grip that is pulled down or touched. It lies over every layout, in the middle of the upper edge. */
+@Composable private fun BoxScope.Grip(close: () -> Unit) {
+    val shut by rememberUpdatedState(close)
+    Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).size(96.dp, 28.dp).pointerInput(Unit) { var y = 0f; detectVerticalDragGestures(onDragStart = { y = 0f }, onDragEnd = { if (y > 24.dp.toPx()) shut() }) { c, d -> c.consume(); y += d } }.tap(CircleShape, onClick = close).semantics { contentDescription = "Close the player" }) {
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 6.dp).size(40.dp, 4.5.dp).background(Color.White.copy(0.55f), CircleShape)) } }
+
+/** The faces of the player on the glass of the app's own bar, with its Home in front. The music plays on when one goes there. */
+@Composable private fun HomeAndFaces() { val nav = LocalApp.current.nav
+    val l = listOf(Triple("home", "Home", Icons.Rounded.Home), Triple("cover", "Player", Icons.Rounded.MusicNote), Triple("lyrics", "Lyrics", Icons.Rounded.Lyrics), Triple("queue", "Up next", Icons.AutoMirrored.Rounded.QueueMusic))
+    val at = when (nav.side) { "lyrics" -> 2; "queue" -> 3; else -> 1 }
+    Box(Modifier.widthIn(max = 500.dp).fillMaxWidth().height(Bar.Tall)) { SmokePane()
+        Glider(l.size, at, Modifier.fillMaxSize().padding(horizontal = Bar.Inset), glass = true, inset = Bar.Inset, name = { l[it].second }, onPick = { i -> if (i == 0) nav.go(Page.Home) else nav.side = l[i].first }) { i, c -> Ic(l[i].third, Bar.Sign, c) } } }
+
+/** What one does with a playing song, on a pane of the same glass right above the timeline. */
+@Composable private fun PlayerActs(t: Track) {
+    val app = LocalApp.current; val menu = LocalMenu.current; val data by app.library.data.collectAsState(); val p = paint; val speed = data.sound.speed
+    val floats = app.platform.floats
+    @Composable fun RowScope.Tool(icon: ImageVector, label: String, on: Boolean = false, hold: (() -> Unit)? = null, go: () -> Unit) {
+        Box(Modifier.weight(1f).fillMaxHeight().tap(CircleShape, sink = 0.93f, hold = hold, onClick = go).semantics { contentDescription = label }.then(if (on) Modifier.padding(vertical = Bar.Inset).background(p.text.copy(0.175f), CircleShape) else Modifier), contentAlignment = Alignment.Center) {
+            Ic(icon, Bar.Sign, if (icon == Icons.Rounded.Favorite) Color(0xFFFF4D6D) else p.text) } }
+    val loved = remember(data.liked, t.id) { data.liked.any { it.id == t.id } }; var spot by remember { mutableStateOf<Offset?>(null) }
+    Box(Modifier.widthIn(max = 500.dp).fillMaxWidth().height(Bar.Tall)) { SmokePane(); Row(Modifier.fillMaxSize().padding(horizontal = Bar.Inset)) {
+        Box(Modifier.weight(1f).onGloballyPositioned { if (it.isAttached) spot = it.boundsInRoot().center }) { Row { Tool(if (loved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (loved) "Remove from liked songs" else "Like", hold = if (t.live) null else ({ menu(Menu.Add(listOf(t))) })) { app.like(t, spot); app.platform.tick() } } }
+        if (!t.live && t.source != Source.File) { val saved = t.id in data.downloads; val job = app.downloads.jobs.any { it.track.id == t.id && it.failed == null }
+            Tool(if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Download, if (saved || job) "View downloads" else "Download", job) { if (saved || job) menu(Menu.Loads) else app.downloads.add(listOf(t)) } }
+        Tool(if (data.settings.volume == 0f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, "Volume and controls", hold = { menu(Menu.StudioMenu) }) { menu(Menu.Controls) }
+        if (!t.live) Tool(Icons.Rounded.Speed, "Playback speed, ${speedText(speed)}", speed != 1f, hold = { app.normalSpeed() }) { menu(Menu.Pick("Playback speed", Speeds.map { if (it == 1f) "Normal" else speedText(it) }, Speeds.indexOf(speed)) { i -> app.library.sound { it.copy(speed = Speeds[i]) } }) }
+        if (floats) Tool(Icons.Rounded.PictureInPictureAlt, "Small player") { app.platform.float() }
+        Tool(Icons.Rounded.MoreHoriz, "More") { menu(Menu.ForSong(t, playing = true)) }
+    } }
 }
 
-@Composable private fun PlayerActions(t: Track, favourite: Boolean = false) {
-    val app = LocalApp.current
-    val menu = LocalMenu.current
-    val data by app.library.data.collectAsState()
-        Row(Modifier.playerGlass().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (favourite) {
-            Heart(t, 48.dp)
-            Box(Modifier.width(1.dp).height(21.dp).background(Color.White.copy(.2f)))
-        }
-        if (!t.live && t.source != Source.File) {
-            val saved = t.id in data.downloads
-            val job = app.downloads.jobs.firstOrNull { it.track.id == t.id && it.failed == null }
-            RoundB(if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
-                if (saved || job != null) "View downloads" else "Download", 48.dp, 23.dp) {
-                if (saved || job != null) menu(Menu.Loads) else app.downloads.add(listOf(t))
-            }
-        }
-        RoundB(if (LocalForm.current == Form.Desk) Icons.Rounded.Tune
-            else if (data.settings.volume == 0f) Icons.AutoMirrored.Rounded.VolumeOff
-            else Icons.AutoMirrored.Rounded.VolumeUp,
-            if (LocalForm.current == Form.Desk) "Controls" else "1-wave volume and controls", 48.dp, 23.dp, hold = { menu(Menu.StudioMenu) }) { menu(Menu.Controls) }
-        if (app.platform.floats) RoundB(Icons.Rounded.PictureInPictureAlt, "Small player", 48.dp, 23.dp) { app.platform.float() }
-        RoundB(Icons.Rounded.MoreHoriz, "More", 48.dp, 25.dp) { menu(Menu.ForSong(t, playing = true)) }
-        }
-}
+/** Shown only while a song plays faster or slower: one touch leads back to normal. */
+@Composable private fun SpeedLine() { val app = LocalApp.current; val v = app.library.data.collectAsState().value.sound.speed; val live = app.player.queue.collectAsState().value.current?.live == true
+    if (v != 1f && !live) { Spacer(Modifier.width(8.dp)); Row(Modifier.height(32.dp).tap(CircleShape, label = "Playing at ${speedText(v)}. Reset to normal speed") { app.normalSpeed() }.clip(CircleShape).background(Color.Black.copy(0.34f)).background(Color.White.copy(0.10f)).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Icons.Rounded.RestartAlt, 15.dp, Color.White.copy(0.85f)); Spacer(Modifier.width(6.dp)); T("${speedText(v)}, reset", Type.small.copy(fontSize = 12.sp), color = Color.White.copy(0.85f)) } } }
 
 @Composable internal fun PlayerTransport(focus: FocusRequester?, small: Boolean) {
     val player = LocalApp.current.player
-    val q by player.queue.collectAsState()
-    Row(Modifier.widthIn(max = 396.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    val q by player.queue.collectAsState(); val near = if (small) 50.dp else 58.dp
+    Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Way(Icons.Rounded.Shuffle, if (q.shuffled) "Shuffle is on" else "Shuffle", q.shuffled, 48.dp, false, false) { player.toggleShuffle() }
-        RoundB(Icons.Rounded.SkipPrevious, "Previous", 48.dp, 30.dp) { player.previous() }
-        Box(Modifier.playerGlass()) { PlayPause(if (small) 56.dp else 66.dp, focus = focus, outlined = true) }
-        RoundB(Icons.Rounded.SkipNext, "Next", 48.dp, 30.dp) { player.next() }
+        RoundB(Icons.Rounded.SkipPrevious, "Previous", near, near * 0.58f) { player.previous() }
+        PlayPause(if (small) 58.dp else 74.dp, focus = focus)
+        RoundB(Icons.Rounded.SkipNext, "Next", near, near * 0.58f) { player.next() }
         Way(if (q.repeat == Repeat.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
             "Repeat: " + q.repeat.name.lowercase(), q.repeat != Repeat.Off, 48.dp, false, true) { player.cycleRepeat() }
-    }
-}
-
-/** Adjust the app's saved player gain without changing the system or Bluetooth volume. */
-@Composable
-internal fun AppVolume(modifier: Modifier = Modifier) {
-    val app = LocalApp.current
-    val data by app.library.data.collectAsState()
-    val v = data.settings.volume.coerceIn(0f, 1f)
-    val percent = (v * 100).roundToInt()
-    val p = paint
-    fun adjust(step: Int) {
-        val current = (app.library.data.value.settings.volume * 100).roundToInt()
-        app.player.volume((current + step).coerceIn(0, 100) / 100f)
-    }
-    @Composable fun StepButton(symbol: String, label: String, step: Int) {
-        Box(Modifier.size(48.dp).tap(CircleShape, label = label) { adjust(step) },
-            contentAlignment = Alignment.Center) {
-            T(symbol, Type.title.copy(fontSize = 24.sp, lineHeight = 28.sp))
-        }
-    }
-    Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            T("1-wave volume", Type.item, Modifier.weight(1f), lines = 2)
-            T(if (percent == 0) "Muted" else percent.toString() + "%", Type.item, color = p.accent)
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            StepButton("−", "Decrease app volume by one percent", -1)
-            Slide(v, 0f..1f, "1-wave volume", Modifier.weight(1f).height(48.dp), step = 0.01f) { level ->
-                val next = (level * 100).roundToInt().coerceIn(0, 100) / 100f
-                if (next != app.library.data.value.settings.volume) app.player.volume(next)
-            }
-            StepButton("+", "Increase app volume by one percent", 1)
-        }
-        if (!data.sound.exact) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Night 5%", Icons.Rounded.Bedtime, percent == 5) { app.player.volume(0.05f) }
-            Pill("Mute", Icons.AutoMirrored.Rounded.VolumeOff, percent == 0) { app.player.volume(0f) }
-        }
-        T(if (data.sound.exact) "Exact USB output may bypass app volume. Use the DAC controls."
-            else "Only affects 1-wave. Use − and + for quiet listening.",
-            Type.small, Modifier.padding(horizontal = 12.dp), color = p.soft, lines = 3)
     }
 }
 
@@ -588,35 +564,88 @@ internal fun jumpTarget(position: Long, duration: Long, forward: Boolean): Long?
     return if (forward) start + minOf(10_000L, duration - start) else (start - 10_000L).coerceAtLeast(0)
 }
 
-private fun Bbm.seekByTap(id: String, forward: Boolean) {
-    val t = player.queue.value.current ?: return
-    if (t.id != id || t.live) return
-    val target = jumpTarget(player.positionMs, player.durationMs, forward) ?: return
-    player.seek(target)
-    platform.tick()
-    say((if (forward) "Forward  " else "Back  ") + time(target))
+/** Taps that follow each other on one side add up. [seconds] is what they came to, and [beat] counts them for the picture that answers. */
+@Stable internal class Skips {
+    var forward by mutableStateOf(true); private set
+    var seconds by mutableIntStateOf(0); private set
+    var beat by mutableIntStateOf(0); private set
+    private var until = 0L; private var song = ""; private var target = 0L
+    /** Whether a touch at [time] still belongs to the taps before it, on whichever side it is. */
+    fun follows(time: Long) = time < until
+    fun owns(id: String) = song == id
+    private fun continues(time: Long, id: String, ahead: Boolean) = follows(time) && song == id && forward == ahead
+    /** Where the song goes with one more tap. The place asked for last counts, not where the player has got to on its way there. */
+    fun step(time: Long, id: String, ahead: Boolean, position: Long, duration: Long): Long? {
+        val more = continues(time, id, ahead)
+        val next = jumpTarget(if (more) target else position, duration, ahead) ?: return null
+        song = id; forward = ahead; target = next; until = time + 750
+        seconds = if (more) seconds + 10 else 10; beat++
+        return next
+    }
 }
 
-@Composable internal fun Modifier.seekSurface(t: Track, label: String, hold: (() -> Unit)? = null, single: () -> Unit): Modifier {
+private fun Bbm.skipByTap(skips: Skips, time: Long, id: String, ahead: Boolean, words: Boolean) {
+    val t = player.queue.value.current ?: return
+    if (t.id != id || t.live) return
+    player.seek(skips.step(time, id, ahead, player.positionMs, player.durationMs) ?: return)
+    platform.tick()
+    if (words) say((if (ahead) "Forward " else "Back ") + skips.seconds + " seconds")
+}
+
+/** The answer to a double tap: that half of the picture lights up, with the arrows and the seconds so far. */
+@Composable internal fun BoxScope.SkipGlow(skips: Skips, shape: Shape, scale: () -> Float) {
+    if (skips.beat == 0) return
+    val show = remember { Animatable(0f) }; val run = remember { Animatable(0f) }; val still = LocalStill.current
+    LaunchedEffect(skips.beat) { if (still) { show.snapTo(1f); return@LaunchedEffect }
+        launch { run.snapTo(0f); run.animateTo(1f, tween(520, easing = LinearEasing)) }
+        show.animateTo(1f, tween(90)); delay(560); show.animateTo(0f, tween(260)) }
+    val ahead = skips.forward
+    Box(Modifier.matchParentSize().graphicsLayer { alpha = show.value; scaleX = scale(); scaleY = scaleX }.clip(shape).drawBehind {
+        val r = size.height * 0.86f; val x = if (ahead) size.width * 0.56f + r else size.width * 0.44f - r
+        drawCircle(Color.Black.copy(0.42f), r, Offset(x, size.height / 2)); drawCircle(Color.White.copy(0.16f), r, Offset(x, size.height / 2))
+    }) {
+        Column(Modifier.align(if (ahead) Alignment.CenterEnd else Alignment.CenterStart).fillMaxWidth(0.42f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Canvas(Modifier.size(54.dp, 20.dp)) { for (k in 0..2) { val u = (run.value * 3 - (if (ahead) k else 2 - k)).coerceIn(0f, 1f); val x = size.width * (k + 0.5f) / 3; val h = size.height * 0.40f; val w = h * 0.62f * if (ahead) 1 else -1
+                drawPath(Path().apply { moveTo(x - w, center.y - h); lineTo(x + w, center.y); lineTo(x - w, center.y + h); close() }, Color.White.copy(0.35f + 0.65f * u)) } }
+            Spacer(Modifier.height(8.dp))
+            T("${skips.seconds} seconds", Type.item.copy(fontSize = 14.sp), color = Color.White)
+        }
+    }
+}
+
+/** One touch does what [single] says; two on the left or right half skip ten seconds, and each further one ten more. */
+@Composable internal fun Modifier.seekSurface(t: Track, label: String, hold: (() -> Unit)? = null, skips: Skips? = null, single: () -> Unit): Modifier {
     val app = LocalApp.current
-    val open by rememberUpdatedState(single)
+    val open by rememberUpdatedState(single); val held by rememberUpdatedState(hold)
     if (t.live || LocalForm.current == Form.Tv) return tap(label = label, hold = hold, onClick = single)
+    val own = remember { Skips() }; val s = skips ?: own
+    fun skip(ahead: Boolean) = app.skipByTap(s, System.nanoTime() / 1_000_000, t.id, ahead, true)
     return semantics {
         contentDescription = label
         role = Role.Button
         onClick(label) { open(); true }
         customActions = listOf(
-            CustomAccessibilityAction("Back 10 seconds") { app.seekByTap(t.id, false); true },
-            CustomAccessibilityAction("Forward 10 seconds") { app.seekByTap(t.id, true); true }
+            CustomAccessibilityAction("Back 10 seconds") { skip(false); true },
+            CustomAccessibilityAction("Forward 10 seconds") { skip(true); true }
         )
     }.onKeyEvent { event ->
         if (event.key != Key.Enter && event.key != Key.Spacebar) false
         else { if (event.type == KeyEventType.KeyUp) open(); true }
-    }.focusable().pointerInput(t.id) {
-        detectTapGestures(
-            onLongPress = hold?.let { action -> { _: Offset -> action() } },
-            onDoubleTap = { app.seekByTap(t.id, it.x >= size.width / 2f) },
-            onTap = { if (app.player.queue.value.current?.id == t.id) open() }
-        )
+    }.focusable().pointerInput(t.id, s) {
+        fun ahead(o: Offset) = o.x >= size.width / 2f
+        fun skip(c: PointerInputChange) = app.skipByTap(s, c.uptimeMillis, t.id, ahead(c.position), skips == null)
+        awaitEachGesture {
+            val down = awaitFirstDown().also { it.consume() }
+            // More taps after a double one. If the song has ended under them they are swallowed, and never open anything.
+            if (s.follows(down.uptimeMillis)) { waitForUpOrCancellation()?.let { it.consume(); if (s.owns(t.id)) skip(it) }; return@awaitEachGesture }
+            var long = false
+            val up = try { if (held == null) waitForUpOrCancellation() else withTimeout(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() } } catch (_: PointerEventTimeoutCancellationException) { long = true; null }
+            if (long) { held?.invoke(); do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed }); return@awaitEachGesture }
+            if (up == null) return@awaitEachGesture
+            up.consume()
+            val again = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { var c = awaitFirstDown(); while (c.uptimeMillis - up.uptimeMillis < viewConfiguration.doubleTapMinTimeMillis) c = awaitFirstDown(); c }
+            if (again == null) { if (app.player.queue.value.current?.id == t.id) open() }
+            else { again.consume(); waitForUpOrCancellation()?.let { it.consume(); skip(it) } }
+        }
     }
 }

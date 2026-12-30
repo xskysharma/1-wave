@@ -21,6 +21,24 @@ object Formats {
     fun ending(name: String) = name.substringAfterLast('/').substringAfterLast('.', "").lowercase()
 }
 
+/** Surround sound for two ears or two speakers. Nothing gets louder than it was, so nothing can crackle. */
+object Downmix {
+    private const val SIDE = 0.7071f
+    /** What each channel gives to the left and to the right, in the order of WAV and FLAC. The bass channel stays out, as everywhere. */
+    fun of(channels: Int): Pair<FloatArray, FloatArray> {
+        val (l, r) = when (channels) {
+            3 -> floatArrayOf(1f, 0f, SIDE) to floatArrayOf(0f, 1f, SIDE)
+            4 -> floatArrayOf(1f, 0f, SIDE, 0f) to floatArrayOf(0f, 1f, 0f, SIDE)
+            5 -> floatArrayOf(1f, 0f, SIDE, SIDE, 0f) to floatArrayOf(0f, 1f, SIDE, 0f, SIDE)
+            6 -> floatArrayOf(1f, 0f, SIDE, 0f, SIDE, 0f) to floatArrayOf(0f, 1f, SIDE, 0f, 0f, SIDE)
+            7 -> floatArrayOf(1f, 0f, SIDE, 0f, 0.5f, SIDE, 0f) to floatArrayOf(0f, 1f, SIDE, 0f, 0.5f, 0f, SIDE)
+            8 -> floatArrayOf(1f, 0f, SIDE, 0f, SIDE, 0f, SIDE, 0f) to floatArrayOf(0f, 1f, SIDE, 0f, 0f, SIDE, 0f, SIDE)
+            else -> throw IllegalArgumentException("$channels channels")
+        }
+        val sum = l.sum(); return FloatArray(channels) { l[it] / sum } to FloatArray(channels) { r[it] / sum }
+    }
+}
+
 /** A music file of any kind, read as one long WAV. The place of every sample is known beforehand, so one can jump to it like in a real WAV file. */
 class Decoded(private val tool: Tool, private val input: () -> File?, private val address: String) {
     class Facts(val rate: Int, val bits: Int, val ms: Long)
@@ -29,7 +47,7 @@ class Decoded(private val tool: Tool, private val input: () -> File?, private va
         /** The studio works with these; higher ones, and the bit streams of DSD, come down to them. */
         private fun rate(hz: Int) = when { hz <= 0 -> 48_000; hz >= 352_800 -> if (hz % 44_100 == 0) 176_400 else 192_000; hz > 192_000 -> 192_000; else -> hz }
         fun facts(text: String): Facts? { val line = text.lineSequence().firstOrNull { "Audio:" in it } ?: return null; val hz = Regex("(\\d+) Hz").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: return null
-            val fine = "dsd_" in line || Regex("\\((2[0-9]|32) bit\\)|s24|pcm_[fs](32|64)|truehd|mlp").containsMatchIn(line)
+            val fine = "dsd_" in line || Regex("\\((2[0-9]|32) bit\\)|s24|\\bs32p?\\b|pcm_[fs](32|64)|truehd|mlp").containsMatchIn(line)
             val ms = Regex("Duration: (\\d+):(\\d+):(\\d+)\\.(\\d\\d)").find(text)?.destructured?.let { (h, m, s, c) -> ((h.toLong() * 60 + m.toLong()) * 60 + s.toLong()) * 1000 + c.toLong() * 10 } ?: 0
             return Facts(rate(if ("dsd_" in line) hz * 8 else hz), if (fine) 24 else 16, ms) }
     }
@@ -70,31 +88,63 @@ object Door {
 /** Reads the names, covers and qualities of the user's own files, and remembers them. */
 class OwnFiles(private val cache: File, private val tool: Tool) {
     /** One file: how the engine calls it, its name and when it changed. */
-    class Found(val id: String, val name: String, val at: Long, val address: () -> String, val near: String? = null, val input: () -> File? = { null })
-    @Serializable private data class Seen(val at: Long, val track: Track)
+    class Found(val id: String, val name: String, val at: Long, val address: () -> String, val near: String? = null, val input: () -> File? = { null },
+        /** The file itself, where it can be read without FFmpeg. */
+        val open: (() -> InputStream)? = null,
+        /** What is known about it already, for a file that can't be read. */
+        val otherwise: Track? = null)
+    @Serializable private data class Seen(val at: Long, val track: Track, /** How it was read: what an older version left out is read again. */ val v: Int = 0)
+    private companion object { const val READ = 2; const val PART = 1500; const val LARGE = 900_000 }
+
     suspend fun read(files: List<Found>, book: String): List<Track> = withContext(Dispatchers.IO) {
         val notes = File(cache, book); val known = runCatching { json.decodeFromString<Map<String, Seen>>(notes.readText()) }.getOrDefault(emptyMap()); val gate = Semaphore(Runtime.getRuntime().availableProcessors().coerceIn(2, 4)); File(cache, "covers").mkdirs()
-        val out = files.chunked(32).flatMap { batch ->
+        val now = LinkedHashMap<String, Seen>(); val lost = HashMap<String, Track>(); val fresh = java.util.concurrent.atomic.AtomicInteger()
+        for (batch in files.chunked(32)) {
             ensureActive()
-            batch.map { f -> async {
-                known[f.id]?.takeIf { it.at == f.at } ?: gate.withPermit {
-                    try { Seen(f.at, one(f)) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            val out = batch.map { f -> async {
+                known[f.id]?.takeIf { it.at == f.at && (it.v >= READ || !it.track.flac) } ?: gate.withPermit {
+                    try { Seen(f.at, one(f), READ).also { fresh.incrementAndGet() } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
                 }
             } }.awaitAll()
+            batch.zip(out).forEach { (f, s) -> if (s != null) now[f.id] = s else f.otherwise?.let { lost[f.id] = it } }
+            // A large library takes a while the first time. Closed in the middle, the app goes on from here.
+            if (fresh.get() >= PART) { fresh.set(0); write(notes, known + now) }
         }
-        val now = files.zip(out).mapNotNull { (f, s) -> s?.let { f.id to it } }.toMap(); runCatching { cache.mkdirs(); notes.writeText(json.encodeToString(now)) }
-        now.values.sortedByDescending { it.at }.map { it.track }
+        if (now != known) write(notes, now)
+        now.values.sortedByDescending { it.at }.map { it.track } + lost.values
     }
-    fun one(f: Found): Track {
+    /** Written beside the old notes and then swapped, so that they are never half there. */
+    private fun write(notes: File, all: Map<String, Seen>) { runCatching { cache.mkdirs(); val n = File(notes.path + ".new"); n.writeText(json.encodeToString(all)); if (!n.renameTo(notes)) { notes.delete(); n.renameTo(notes) } } }
+
+    fun one(f: Found): Track = (if (Formats.ending(f.name) in setOf("flac", "fla")) f.open?.let { o -> runCatching { o().use { FlacFile.read(it) { k -> kept(k).length() > 0 } } }.getOrNull() } else null)?.let { flac(f, it) } ?: other(f)
+
+    private fun kept(key: String) = File(cache, "covers/$key.jpg")
+    private fun guess(f: Found) = f.name.substringBeforeLast('.').replace(Regex("^\\d{1,3}[ .-]+"), "").split(" - ", limit = 2)
+    /** FLAC is read here: every artist, the place on the album and the exact format, and hundreds of files in the time FFmpeg needs to start for one. */
+    private fun flac(f: Found, x: FlacFile): Track { val guess = guess(f)
+        val who = x.all("ARTIST").ifEmpty { x.all("ALBUMARTIST", "ALBUM ARTIST") }.ifEmpty { listOfNotNull(guess.takeIf { it.size == 2 }?.first()) }
+        val licence = listOfNotNull(x.tag("LICENSE"), x.tag("COPYRIGHT")).firstNotNullOfOrNull { t -> Licences.name(t)?.let { Rights(it, Licences.link(t), x.tag("CONTACT")?.takeIf { c -> c.startsWith("https://") }) } }
+        return Track(f.id, x.tag("TITLE") ?: guess.last(), who.distinct().map { Ref(it) }, x.tag("ALBUM")?.let { Ref(it) }, x.cover?.let(::cover) ?: f.near, x.seconds, source = Source.File, quality = x.quality,
+            year = x.tag("DATE", "YEAR", "ORIGINALDATE")?.take(4), number = x.number, rights = licence)
+    }
+    /** The picture as it is, or a smaller one of a very large one. */
+    private fun cover(c: FlacFile.Cover): String? { val to = kept(c.key); val b = c.bytes ?: return to.toURI().toString()
+        val raw = File(to.path + "." + System.nanoTime() + Thread.currentThread().id)
+        return try { raw.parentFile.mkdirs(); raw.writeBytes(b)
+            if (b.size > LARGE) { val small = File(raw.path + ".jpg"); runCatching { val p = tool(listOf("-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", raw.path, "-frames:v", "1", "-vf", "scale='min(1200,iw)':-2", "-q:v", "3", "-f", "image2", "-update", "1", small.path), null); p.inputStream.use { it.readBytes() }; p.errorStream.use { it.readBytes() }; p.waitFor() }; if (small.length() > 0) small.renameTo(raw) else small.delete() }
+            if (raw.renameTo(to) || to.length() > 0) to.toURI().toString() else null
+        } catch (_: IOException) { null } finally { raw.delete() } }
+
+    private fun other(f: Found): Track {
         val pic = File(cache, "covers/${Integer.toHexString(f.id.hashCode())}${f.at.toString(16)}.jpg")
         val p = tool(listOf("-hide_banner", "-nostdin", "-y", "-i", f.address(), "-map", "0:v:0?", "-frames:v", "1", "-vf", "scale='min(700,iw)':-2", "-q:v", "3", "-f", "image2", "-update", "1", pic.path), f.input()); val said = p.inputStream.bufferedReader(); val text = p.errorStream.bufferedReader().readText() + said.readText(); p.waitFor()
         val tags = HashMap<String, String>(); text.lineSequence().takeWhile { !it.startsWith("Output") && !it.startsWith("Stream mapping") }.forEach { l -> Regex("^\\s+([A-Za-z_ ]+?)\\s*: (.+)$").find(l)?.let { tags.putIfAbsent(it.groupValues[1].lowercase(), it.groupValues[2].trim()) } }
         val line = text.lineSequence().firstOrNull { "Audio:" in it } ?: throw IOException("no sound"); val codec = Regex("Audio: ([\\w-]+)").find(line)!!.groupValues[1].lowercase(); val hz = Regex("(\\d+) Hz").find(line)!!.groupValues[1].toInt(); val end = Formats.ending(f.name)
         val d = Regex("Duration: (\\d+):(\\d+):(\\d+)").find(text)?.destructured?.let { (h, m, s) -> h.toInt() * 3600 + m.toInt() * 60 + s.toInt() } ?: 0
         val name = when { codec.startsWith("pcm") -> if (end.startsWith("aif")) "AIFF" else "WAV"; codec == "vorbis" -> "Ogg"; codec.startsWith("dsd") -> "DSD${hz * 8 / 44_100}"; codec.startsWith("wma") -> if ("lossless" in codec) "WMA lossless" else "WMA"; codec.startsWith("mpc") || codec == "musepack7" || codec == "musepack8" -> "Musepack"; codec == "dts" && "DTS-HD MA" in line -> "DTS-HD MA"; else -> codec.uppercase() }
-        val exact = name in listOf("FLAC", "ALAC", "WAV", "AIFF", "APE", "WAVPACK", "TTA", "TAK", "SHORTEN", "TRUEHD", "MLP", "WMA lossless", "DTS-HD MA"); val bits = if (!exact) "" else if (Regex("\\(24 bit\\)|pcm_s24|s24").containsMatchIn(line)) " 24-bit" else if (Regex("pcm_[fs]32").containsMatchIn(line)) " 32-bit" else " 16-bit"
-        val kb = Regex("(\\d+) kb/s").find(line)?.groupValues?.get(1); val guess = f.name.substringBeforeLast('.').replace(Regex("^\\d{1,3}[ .-]+"), "").split(" - ", limit = 2)
+        val exact = name in listOf("FLAC", "ALAC", "WAV", "AIFF", "APE", "WAVPACK", "TTA", "TAK", "SHORTEN", "TRUEHD", "MLP", "WMA lossless", "DTS-HD MA"); val bits = if (!exact) "" else if (Regex("\\(24 bit\\)|pcm_s24|s24").containsMatchIn(line)) " 24-bit" else if (Regex("pcm_[fs]32|\\bs32p?\\b").containsMatchIn(line)) " 32-bit" else " 16-bit"
+        val kb = Regex("(\\d+) kb/s").find(line)?.groupValues?.get(1); val guess = guess(f)
         return Track(f.id, tags["title"] ?: guess.last(), listOfNotNull((tags["artist"] ?: tags["album_artist"] ?: guess.takeIf { it.size == 2 }?.first())?.let { Ref(it) }), tags["album"]?.let { Ref(it) }, pic.takeIf { it.length() > 0 }?.toURI()?.toString() ?: f.near, d, source = Source.File,
-            quality = "$name$bits " + if (exact) "%s kHz".format((hz / 1000.0).toString().removeSuffix(".0")) else if (name.startsWith("DSD")) "" else kb?.let { "$it kbps" }.orEmpty(), year = tags["date"]?.take(4))
+            quality = "$name$bits " + if (exact) "%s kHz".format((hz / 1000.0).toString().removeSuffix(".0")) else if (name.startsWith("DSD")) "" else kb?.let { "$it kbps" }.orEmpty(), year = tags["date"]?.take(4), number = trackNumber(tags["track"], tags["disc"]))
     }
 }
