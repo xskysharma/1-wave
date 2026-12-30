@@ -26,7 +26,7 @@ import app.bbmplay.data.Track
 @Composable internal fun softKeys(): Boolean = LocalForm.current != Form.Tv
 
 /** The colours of the glowing key and of the time that has passed: [from] is the cooler end, [to] the brighter one, [ink] what is written on them. */
-@Immutable internal data class Glow(val from: Color, val to: Color, val ink: Color)
+@Immutable data class Glow(val from: Color, val to: Color, val ink: Color)
 
 private fun hsv(c: Color): FloatArray { val hi = max(c.red, max(c.green, c.blue)); val lo = min(c.red, min(c.green, c.blue)); val d = hi - lo
     val h = if (d < 0.001f) 0f else when (hi) { c.red -> 60 * (c.green - c.blue) / d; c.green -> 60 * ((c.blue - c.red) / d + 2); else -> 60 * ((c.red - c.green) / d + 4) }
@@ -47,8 +47,10 @@ internal val LocalStands = compositionLocalOf { false }
 @Composable internal fun Stands(content: @Composable () -> Unit) = CompositionLocalProvider(LocalStands provides true, content = content)
 
 /** In the accent the listener chose. Without a choice it is pink and purple, and in black and white it is neither. */
-@Composable internal fun rememberGlow(words: Boolean = false): Glow { val p = paint; val saved = LocalApp.current.library.data.collectAsState().value.settings.accent; val ground = if (p.dark) lerp(p.card.copy(alpha = 1f), Color.White, 0.04f) else p.card.copy(alpha = 1f)
-    return remember(saved, ground, words, p.text) { if (saved == MONO) Glow(lerp(p.text, p.ground, 0.28f), p.text, if (p.dark) Color.Black else Color.White) else glowOf(Color(accentOf(saved)?.key ?: 0xFFFF4A98), ground, if (words) 4.5f else 3.2f) } }
+@Composable internal fun rememberGlow(words: Boolean = false): Glow { val p = paint; val saved = LocalApp.current.library.data.collectAsState().value.settings.accent; return remember(saved, p.card, p.text, p.ground, words) { glowFor(saved, p, words) } }
+/** The same for what is not drawn with Compose, such as a widget. */
+fun glowFor(saved: Long?, p: Paint, words: Boolean = false): Glow { val ground = if (p.dark) lerp(p.card.copy(alpha = 1f), Color.White, 0.04f) else p.card.copy(alpha = 1f)
+    return if (saved == MONO) Glow(lerp(p.text, p.ground, 0.28f), p.text, if (p.dark) Color.Black else Color.White) else glowOf(Color(accentOf(saved)?.key ?: 0xFFFF4A98), ground, if (words) 4.5f else 3.2f) }
 
 /** What a raised key is made of, on this page. */
 private class Clay(val top: Color, val bottom: Color, val shade: Color, val shine: Color, val rim: Brush)
