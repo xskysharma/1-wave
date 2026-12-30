@@ -3,45 +3,17 @@ on:
   push:
     branches: ['claude/project-thread-9751mx']
     paths: ['.github/workflows/tvperf.yml', '.github/tvperf/**', 'shared/**', 'android/**']
-permissions: { contents: read }
-concurrency: { group: tvperf, cancel-in-progress: true }
+permissions: { contents: read, actions: read }
+concurrency: { group: tvperf2, cancel-in-progress: true }
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { fetch-depth: 0 }
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: '21' }
-      - uses: actions/cache/restore@v5
-        with: { path: old, key: tvperf-old-1 }
-      - uses: actions/cache@v5
-        with: { path: ~/.gradle/caches, key: "tvperf-gradle-${{ github.sha }}", restore-keys: tvperf-gradle- }
-      - name: Tools
-        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
-      - name: Build
-        run: |
-          build() { bash gradlew -q -Pabi=x86,x86_64 :android:assembleTvRelease > log 2>&1 || { grep -vE '^w:' log | tail -30; exit 1; }; cp android/build/outputs/apk/tv/release/*.apk "$1"; }
-          mkdir -p old; for v in 2.0.17 2.0.20; do [ -f old/$v.apk ] || { git worktree add -q w$v v$v; (cd w$v; build $GITHUB_WORKSPACE/old/$v.apk); }; done
-          build now.apk
-          keytool -genkeypair -keystore k.jks -storepass testtest -keypass testtest -alias t -keyalg RSA -validity 99 -dname CN=t 2>/dev/null
-          for f in old/2.0.17 old/2.0.20 now; do $ANDROID_HOME/build-tools/37.0.0/apksigner sign --ks k.jks --ks-pass pass:testtest --out $(basename $f)-signed.apk $f.apk; done; ls -l *.apk
-      - uses: actions/cache/save@v5
-        if: always()
-        continue-on-error: true
-        with: { path: old, key: tvperf-old-1 }
-      - uses: actions/upload-artifact@v5
-        with: { name: apks, path: '*-signed.apk' }
   tv:
-    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { image: ['android-30;default;x86'] } }
+    strategy: { fail-fast: false, matrix: { image: ['android-30;google_apis;x86'] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/download-artifact@v5
-        with: { name: apks }
+        with: { name: apks, run-id: 52764612319, github-token: '${{ github.token }}' }
       - name: Emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
@@ -60,14 +32,3 @@ jobs:
           mkdir -p /tmp/covers; for i in $(seq 0 39); do convert -size 544x544 -seed $i plasma:fractal -quality 85 /tmp/covers/$i.jpg; done
           A=$ANDROID_HOME/platform-tools/adb; $A shell wm size; $A shell wm density; $A shell svc power stayon true
           for v in 2.0.17 2.0.20 now; do PICS=1 timeout 420 bash .github/tvperf/run.sh $v $v-signed.apk || true; done
-  fade:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { form: [tv, desk], look: [Light, Cream, Mist, Dark, Black] } }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: '21' }
-      - run: |
-          FADE=${{ matrix.form }} LOOK=${{ matrix.look }} COVER=${{ matrix.form == 'tv' && 1 || 0 }} SHOT=${{ matrix.form }} ./gradlew -Pdesktop :desktop:test --tests '*FadeTest.${{ matrix.form }}' > log 2>&1 || true
-          grep -E "^e:|BAD |FADE |BUILD|Exception" log
