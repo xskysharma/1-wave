@@ -30,7 +30,7 @@ const val GITHUB = "xskysharma"
 @Composable fun AboutRow(modifier: Modifier = Modifier, slim: Boolean = false) { val app = LocalApp.current; val p = paint; val sh = RoundedCornerShape(26.dp)
     Row(modifier.fillMaxWidth().tap(sh, sink = 0.985f, grow = 1.01f, label = "About 1-wave") { app.nav.go(Page.About) }.clip(sh).background(Brush.linearGradient(listOf(Color(0xFFB03AFB).copy(if (p.dark) 0.26f else 0.20f), p.panel.part(if (p.dark) 0.72f else 0.92f)), Offset.Zero, Offset(900f, 260f))).border(1.dp, p.line, sh).padding(if (slim) 12.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Logo(if (slim) 48.dp else 58.dp); Spacer(Modifier.width(if (slim) 13.dp else 16.dp))
-        Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { T("1-wave", Type.head); if (!slim) { Spacer(Modifier.width(9.dp)); Premium(size = 11f) } }; Spacer(Modifier.height(3.dp)); T(if (slim) MAKER else "Made by $MAKER", Type.small, color = p.soft) }
+        Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Wordmark(15.5.dp); if (!slim) { Spacer(Modifier.width(9.dp)); Premium(size = 11f) } }; Spacer(Modifier.height(3.dp)); T(if (slim) MAKER else "Made by $MAKER", Type.small, color = p.soft) }
         Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 24.dp, p.faint) } }
 
 /** Soft lights in the logo's colours that wander behind the glass. */
@@ -61,8 +61,8 @@ fun AboutView() { val app = LocalApp.current; val p = paint; val haze = remember
                     @Composable fun mark(s: Dp) = Box(contentAlignment = Alignment.Center) { Canvas(Modifier.size(s)) { val r = size.width * 0.86f; drawCircle(Brush.radialGradient(0.35f to Color(0xFFB03AFB).copy(0.42f), 1f to Color.Transparent, radius = r), r) }; Logo(s) }
                     val words = "Version ${app.platform.version}\nNo ads and no account.\nWhat you hear is counted on this device only."
                     // Lying down where there is little height, as on a television.
-                    if (low) Row(m.padding(22.dp), verticalAlignment = Alignment.CenterVertically) { mark(96.dp); Spacer(Modifier.width(24.dp)); Column(Modifier.weight(1f)) { T("1-wave", Type.title); Spacer(Modifier.height(4.dp)); Premium(size = 12f); Spacer(Modifier.height(8.dp)); T(words, Type.small, color = p.soft, lines = 5) } }
-                    else Column(m.padding(horizontal = 24.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) { mark(116.dp); Spacer(Modifier.height(18.dp)); T("1-wave", Type.hero.copy(fontSize = 38.sp, lineHeight = 44.sp)); Spacer(Modifier.height(8.dp)); Premium(size = 14f); Spacer(Modifier.height(16.dp)); T(words, Type.small, color = p.soft, lines = 5, align = TextAlign.Center) } }
+                    if (low) Row(m.padding(22.dp), verticalAlignment = Alignment.CenterVertically) { mark(96.dp); Spacer(Modifier.width(24.dp)); Column(Modifier.weight(1f)) { Wordmark(25.dp); Spacer(Modifier.height(9.dp)); Premium(size = 13f); Spacer(Modifier.height(11.dp)); T(words, Type.small, color = p.soft, lines = 5) } }
+                    else Column(m.padding(horizontal = 24.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) { LogoSign(if (tv) 128.dp else 168.dp) { mark(it) }; Spacer(Modifier.height(20.dp)); T(words, Type.small, color = p.soft, lines = 5, align = TextAlign.Center) } }
             @Composable fun maker(outer: Modifier) { Column(outer.rises(1).glass(RoundedCornerShape(34.dp)).padding(18.dp)) {
                     Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(56.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFFB03AFB), Color(0xFF6A4BFF)))).border(1.dp, Color.White.copy(0.5f), CircleShape), contentAlignment = Alignment.Center) { T("AS", Type.head, color = Color.White) }

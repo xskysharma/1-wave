@@ -160,7 +160,7 @@ fun main(args: Array<String>) {
                 CompositionLocalProvider(androidx.compose.ui.platform.LocalPlatformPrefetchScheduler provides Ahead, LocalAwake provides (shown && !st.isMinimized), LocalPaint provides frame) {
                 Column(Modifier.fillMaxSize()) {
                     if (custom && st.placement != WindowPlacement.Fullscreen) WaveTitle(st, title, night, appTypeface(app, app.library.data.collectAsState().value.settings.appFont), closeWindow)
-                    Box(Modifier.fillMaxWidth().weight(1f)) { BbmApp(app) }
+                    Box(Modifier.fillMaxWidth().weight(1f)) { BbmApp(app); Opening(app) }
                 }
             }
                 if (System.getenv("BBMPLAY_TRY") != null) LaunchedEffect(Unit) { pace(File(desk.dir, "pace.txt"), window, app) }

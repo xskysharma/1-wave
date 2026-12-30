@@ -383,8 +383,8 @@ private fun DesktopLibrary(app: Bbm, modifier: Modifier, slim: Boolean) {
     Column(modifier.width(width).clip(shape).background(if (p.dark) Color.White.copy(if (p.pure) .07f else .045f) else Color.White.copy(.42f)).border(1.dp, p.line, shape).padding(12.dp)) {
         if (slim) RoundB(Icons.Rounded.PanelLeft, "Wide sidebar", 44.dp, 20.dp, p.soft, onClick = fold)
         else Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Logo(30.dp)
-            T("1-wave", Type.head.copy(fontSize = 18.sp), Modifier.weight(1f).padding(start = 10.dp))
+            Logo(36.dp)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) { Wordmark(13.dp); Premium(Modifier.padding(top = 4.dp), 9f) }
             RoundB(Icons.Rounded.PanelLeft, "Compact sidebar", 38.dp, 19.dp, p.soft, onClick = fold)
         }
         Spacer(Modifier.height(8.dp))

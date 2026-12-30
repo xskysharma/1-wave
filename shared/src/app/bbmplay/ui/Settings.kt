@@ -285,8 +285,8 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
             Logo(if (both) 38.dp else 50.dp)
             Spacer(Modifier.width(if (both) 11.dp else 14.dp))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) { T("1-wave", if (both) Type.item else Type.head, Modifier.weight(1f, false)); Spacer(Modifier.width(9.dp)); Premium(size = if (both) 10f else 11f) }
-                T("Made by $MAKER", Type.small, Modifier.padding(top = 2.dp), p.soft, lines = 2)
+                Row(verticalAlignment = Alignment.CenterVertically) { Wordmark(if (both) 12.dp else 15.5.dp); Spacer(Modifier.width(9.dp)); Premium(size = if (both) 10f else 11f) }
+                T("Made by $MAKER", Type.small, Modifier.padding(top = 5.dp), p.soft, lines = 2)
             }
             Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 21.dp, p.faint)
         }
