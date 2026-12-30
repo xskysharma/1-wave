@@ -93,6 +93,7 @@ fun staged(p: app.bbmplay.ui.Paint) = p.copy(dark = true, ground = if (p.pure) C
 @Composable fun WaveBar(modifier: Modifier = Modifier, slim: Boolean = false, tall: Dp = if (slim) 28.dp else 44.dp) { val app = LocalApp.current; val p = paint; val tv = LocalForm.current == Form.Tv; val pos = rememberPosition(if (tv) 500 else if (slim) 160 else 100); val s by app.player.state.collectAsState(); val q by app.player.queue.collectAsState(); val drag = remember(q.current?.id) { mutableStateOf<Float?>(null) }; var focus by remember { mutableStateOf(false) }; val id = q.current?.id.orEmpty(); val live = q.current?.live == true
     val dur = remember(id, s.stream, s.waiting) { app.player.durationMs }.let { if (it > 0) it else app.player.durationMs }; val fat = animateFloatAsState(if (drag.value != null || focus) 1f else 0f, Springs.settle, label = "fat")
 
+    val glow = if (softKeys()) rememberGlow() else null
     val skips = remember { Skips() }; val sec = remember { derivedStateOf { pos.value / 1000 * 1000 } }; val wound = remember { longArrayOf(0) }
     Column(modifier) {
         if (!slim) Row(Modifier.fillMaxWidth()) { TimeText(pos, dur, drag, live); Spacer(Modifier.weight(1f)); if (!live && dur > 0) TimeText(pos, dur, drag, live, true) }
@@ -111,12 +112,13 @@ fun staged(p: app.bbmplay.ui.Paint) = p.copy(dark = true, ground = if (p.pure) C
             fun line(f: Float, color: Color) {
                 drawLine(color, Offset(0f, y), Offset(size.width * f, y), w, StrokeCap.Round)
             }
-            line(1f, p.text.copy(.13f))
+            line(1f, p.text.copy(if (glow != null) .22f else .13f))
             if (dur > 0) line((app.player.bufferedMs.toFloat() / dur).coerceIn(0f, 1f), p.text.copy(.16f))
-            line(x, p.text)
+            if (glow != null && x > 0f) drawLine(Brush.horizontalGradient(listOf(glow.from, glow.to), 0f, max(1f, size.width * x)), Offset(0f, y), Offset(size.width * x, y), w, StrokeCap.Round) else line(x, p.text)
             if (!live && dur > 0) {
                 val thumb = Offset(size.width * x, y)
-                val radius = (6f + 3f * fat.value).dp.toPx()
+                val radius = ((if (glow != null) 8.5f else 6f) + 3f * fat.value).dp.toPx()
+                if (glow != null) return@Canvas knob(p, thumb, radius, app.light)
                 drawCircle(p.text.copy(.1f), radius * 1.6f, thumb)
                 drawCircle(p.text, radius, thumb)
             }
@@ -443,7 +445,7 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
             val v = nav.side; val open = v == "lyrics" || v == "queue"; Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 6.dp), Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically) { val z = if (open) 48.dp else (h * 0.29f).coerceIn(56.dp, 128.dp); if (open) Art(t.art, Modifier.size(z), RoundedCornerShape(z * 0.24f), 500) else StageView(t, z); Spacer(Modifier.width(14.dp)); if (open) Column(Modifier.weight(1f)) { T(t.title, Type.item); T(t.artist, Type.small, color = paint.soft) } else TitleBlock(t, false, Modifier.weight(1f))
                     // No height for a row of their own beside a list: the three keys stand next to the name.
-                    if (open && h <= 320.dp) { RoundB(Icons.Rounded.SkipPrevious, "Previous", 48.dp, 27.dp) { app.player.previous() }; PlayPause(48.dp, focus = f); RoundB(Icons.Rounded.SkipNext, "Next", 48.dp, 27.dp) { app.player.next() } } }
+                    if (open && h <= 320.dp) { SoftB(Icons.Rounded.SkipPrevious, "Previous", 44.dp) { app.player.previous() }; Spacer(Modifier.width(8.dp)); GlowPlay(48.dp, f); Spacer(Modifier.width(8.dp)); SoftB(Icons.Rounded.SkipNext, "Next", 44.dp) { app.player.next() } } }
                 if (open) Box(Modifier.weight(1f).padding(vertical = 4.dp)) { if (v == "queue") QueueView(pad = 0.dp) else LyricsView(t, size = 23f, pad = 4.dp) } else { if (h > 400.dp) line(); acts(); WaveBar(tall = if (h < 340.dp) 26.dp else 34.dp) }
                 if (!open || h > 320.dp) PlayerTransport(f, true); foot() } }
         else { val view = nav.side; val y = remember { Animatable(0f) }; val sc = rememberCoroutineScope(); Column(Modifier.graphicsLayer { translationY = y.value; val z = 1f - (y.value / 6000f).coerceIn(0f, 0.08f); scaleX = z; scaleY = z }.pointerInput(view) { if (view == "lyrics" || view == "queue") return@pointerInput; detectVerticalDragGestures(onDragEnd = { if (y.value > 90.dp.toPx()) close() else if (y.value < -50.dp.toPx()) nav.side = "queue"; sc.launch { y.animateTo(0f, Springs.settle) } }, onDragCancel = { sc.launch { y.animateTo(0f, Springs.settle) } }) { _, d -> sc.launch { y.snapTo((y.value + d * if (y.value + d < 0) 0.35f else 1f)) } } }) { if (h > 580.dp) PlayerHeader(); val small = h < 640.dp; val quick = app.library.data.collectAsState().value.sound.speed != 1f && !t.live; val told = s.sleepAt != null || s.sleepAfterSong || quick; val notes = told || s.error != null
@@ -523,15 +525,15 @@ private fun tearBlue(dark: Boolean) = if (dark) Color(0xFF5BB4FF) else Color(0xF
     Box(Modifier.widthIn(max = 500.dp).fillMaxWidth().height(Bar.Tall)) { SmokePane()
         Glider(l.size, at, Modifier.fillMaxSize().padding(horizontal = Bar.Inset), glass = true, inset = Bar.Inset, name = { l[it].second }, onPick = { i -> if (i == 0) nav.go(Page.Home) else nav.side = l[i].first }) { i, c -> Ic(l[i].third, Bar.Sign, c) } } }
 
-/** What one does with a playing song, on a pane of the same glass right above the timeline. */
+/** What one does with a playing song, on one raised pill right above the timeline. */
 @Composable private fun PlayerActs(t: Track) {
     val app = LocalApp.current; val menu = LocalMenu.current; val data by app.library.data.collectAsState(); val p = paint; val speed = data.sound.speed
     val floats = app.platform.floats
     @Composable fun RowScope.Tool(icon: ImageVector, label: String, on: Boolean = false, hold: (() -> Unit)? = null, go: () -> Unit) {
-        Box(Modifier.weight(1f).fillMaxHeight().tap(CircleShape, sink = 0.93f, hold = hold, onClick = go).semantics { contentDescription = label }.then(if (on) Modifier.padding(vertical = Bar.Inset).background(p.text.copy(0.175f), CircleShape) else Modifier), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxHeight().tap(CircleShape, sink = 0.93f, hold = hold, onClick = go).semantics { contentDescription = label }.then(if (on) Modifier.padding(vertical = Bar.Inset + 1.dp).background(Color.Black.copy(0.34f), CircleShape).border(1.dp, Color.White.copy(0.16f), CircleShape) else Modifier), contentAlignment = Alignment.Center) {
             Ic(icon, Bar.Sign, if (icon == Icons.Rounded.Favorite) Color(0xFFFF4D6D) else p.text) } }
     val loved = remember(data.liked, t.id) { data.liked.any { it.id == t.id } }; var spot by remember { mutableStateOf<Offset?>(null) }
-    Box(Modifier.widthIn(max = 500.dp).fillMaxWidth().height(Bar.Tall)) { SmokePane(); Row(Modifier.fillMaxSize().padding(horizontal = Bar.Inset)) {
+    Box(Modifier.widthIn(max = 500.dp).fillMaxWidth().height(Bar.Tall).raised()) { Row(Modifier.fillMaxSize().padding(horizontal = Bar.Inset)) {
         Box(Modifier.weight(1f).onGloballyPositioned { if (it.isAttached) spot = it.boundsInRoot().center }) { Row { Tool(if (loved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (loved) "Remove from liked songs" else "Like", hold = if (t.live) null else ({ menu(Menu.Add(listOf(t))) })) { app.like(t, spot); app.platform.tick() } } }
         if (!t.live && t.source != Source.File) { val saved = t.id in data.downloads; val job = app.downloads.jobs.any { it.track.id == t.id && it.failed == null }
             Tool(if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Download, if (saved || job) "View downloads" else "Download", job) { if (saved || job) menu(Menu.Loads) else app.downloads.add(listOf(t)) } }
@@ -551,9 +553,9 @@ private fun tearBlue(dark: Boolean) = if (dark) Color(0xFF5BB4FF) else Color(0xF
     val q by player.queue.collectAsState(); val near = if (small) 50.dp else 58.dp
     Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Way(Icons.Rounded.Shuffle, if (q.shuffled) "Shuffle is on" else "Shuffle", q.shuffled, 48.dp, false, false) { player.toggleShuffle() }
-        RoundB(Icons.Rounded.SkipPrevious, "Previous", near, near * 0.58f) { player.previous() }
-        PlayPause(if (small) 58.dp else 74.dp, focus = focus)
-        RoundB(Icons.Rounded.SkipNext, "Next", near, near * 0.58f) { player.next() }
+        val big = if (small) 58.dp else 74.dp
+        if (softKeys()) { SoftB(Icons.Rounded.SkipPrevious, "Previous", near) { player.previous() }; GlowPlay(big, focus); SoftB(Icons.Rounded.SkipNext, "Next", near) { player.next() } }
+        else { RoundB(Icons.Rounded.SkipPrevious, "Previous", near, near * 0.58f) { player.previous() }; PlayPause(big, focus = focus); RoundB(Icons.Rounded.SkipNext, "Next", near, near * 0.58f) { player.next() } }
         Way(if (q.repeat == Repeat.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
             "Repeat: " + q.repeat.name.lowercase(), q.repeat != Repeat.Off, 48.dp, false, true) { player.cycleRepeat() }
     }

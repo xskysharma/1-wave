@@ -46,6 +46,13 @@ class PanelShots {
         app.library.sound { it.copy(speed = 1.25f) }; rule.onNodeWithContentDescription("Close").performClick(); pass(900); snap("now-fast")
         rule.onNodeWithText("1.25×, reset").performClick(); pass(500); assertEquals(1f, app.library.data.value.sound.speed) }
 
+    /** The raised keys on the player, on Home and in a list, in every theme and with bright and deep accents. */
+    @Test fun raisedKeys() { ready(); val l = (1..9).map { song(it, listOf("Qismat", "Noon Glow", "Stunt Vibe", "Strange Clouds", "Natural Heart", "Metal At Midnight", "Slow Rain", "City Lights", "Paper Boats")[it - 1]) }
+        ui { l.reversed().forEach { app.library.like(it) }; app.player.play(l, 3, "Road trip") }; pass(1200)
+        for ((look, accent) in listOf(Look.Black to null, Look.Dark to 0xFF2B47D9L, Look.Light to null, Look.Cream to 0xFFE5A912L, Look.Mist to 0xFFD0328CL)) { app.library.settings { it.copy(look = look, accent = accent) }
+            ui { app.nav.open = false; app.nav.go(Page.Home) }; pass(900); snap("raised-$look-home"); ui { app.nav.go(Page.Mine2("liked")) }; pass(900); snap("raised-$look-list"); ui { app.nav.open = true; app.nav.side = "cover" }; pass(1200); snap("raised-$look-player") }
+        ui { app.nav.open = false }; pass(900); val before = app.player.queue.value.current?.id; rule.onNodeWithContentDescription("Play Stunt Vibe").performClick(); pass(700); assertNotEquals(before, app.player.queue.value.current?.id); assertEquals(song(3).id, app.player.queue.value.current?.id) }
+
     @Test fun tapsOnTheCover() { ready()
         ui { app.player.play(listOf(song(1), song(2)), 0); app.nav.open = true }; pass(1000)
         val cover = rule.onNodeWithContentDescription("Show lyrics"); val shown = { s: String -> rule.onAllNodesWithText(s, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }

@@ -460,6 +460,8 @@ private fun ContinueCard() {
         if (current != null && !song.live) {
             Heart(song, 44.dp)
             RoundB(Icons.Rounded.MoreHoriz, "Song options", 44.dp, 23.dp) { options(Menu.ForSong(song, playing = true)) }
+        } else if (softKeys()) { val g = rememberGlow(); val size = if (large) 58.dp else 48.dp
+            Box(Modifier.size(size).tap(CircleShape, sink = 0.90f) { if (playing) app.player.pause() else app.continueListening() }.semantics { contentDescription = if (playing) "Pause" else "Play" }.glowing(g), contentAlignment = Alignment.Center) { Morph(playing, size * 0.46f, g.ink) }
         } else RoundB(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
             if (playing) "Pause" else "Play", if (large) 58.dp else 48.dp,
             if (large) 30.dp else 25.dp, p.onFill, p.fill, Modifier.lifted()) {
