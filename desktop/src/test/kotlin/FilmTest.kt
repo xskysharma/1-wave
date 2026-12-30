@@ -74,13 +74,13 @@ class FilmTest {
     private val words = Lyrics(listOf("कागज़ की कश्ती" to 28_000L, "बारिश का पानी" to 33_000L, "चलो घर चलें" to 38_000L, "रात अभी बाकी है" to 44_000L).map { (x, s) -> Line(s, s + 4500, x) }, true, false, "test")
     private suspend fun Bbm.start() { val m = (platform as Player).base.mute; hold("lyrics:song1", java.util.Optional.of(words)); player.play(listOf(song.copy(art = cover(0)), song.copy(id = "song2", title = "Paper Boats", art = cover(1))), 0, "Road trip"); delay(300); m.at = 30_000 }
     private inner class Scene(val app: Bbm, form: Form, w: Int, h: Int, val den: Float = if (System.getenv("SHOTS") == null) 1f else 2f) { val sc = ImageComposeScene((w * den).toInt(), (h * den).toInt(), Density(den), coroutineContext = Dispatchers.Main) { BbmApp(app, form, still = true) }; var t = 0L
-        suspend fun run(n: Int = 40) { repeat(n) { t += 32_000_000; sc.render(t); delay(8) } }
+        suspend fun run(n: Int = 40) { repeat(n) { t += 32_000_000; sc.render(t).close(); delay(8) } }
         suspend fun until(what: String, most: Int = 20_000, f: () -> Boolean) { val end = System.nanoTime() + most * 1_000_000L; while (!f()) { assertTrue(what, System.nanoTime() < end); run(3) } }
         private fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
         fun nodes() = sc.semanticsOwners.flatMap { all(it.unmergedRootSemanticsNode) }
         fun named(x: String) = nodes().filter { it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> d == x } == true && it.config.getOrNull(SemanticsActions.OnClick) != null || it.config.getOrNull(SemanticsActions.OnClick)?.label == x }
         fun text(x: String) = nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == x } == true }
-        suspend fun press(x: String) { val l = named(x); assertTrue("$x is there", l.isNotEmpty()); l.last().config[SemanticsActions.OnClick].action!!.invoke(); run(30) }
+        suspend fun press(x: String, n: Int = 30) { val l = named(x); assertTrue("$x is there", l.isNotEmpty()); l.last().config[SemanticsActions.OnClick].action!!.invoke(); run(n) }
         fun shot(n: String) { System.getenv("SHOTS")?.let { File(it).mkdirs(); File(it, "$n.png").writeBytes(sc.render(t).encodeToData()!!.bytes) } } }
     private fun scene(form: Form, w: Int, h: Int, look: Look = Look.Dark, f: suspend Scene.() -> Unit) = runBlocking(Dispatchers.Main) { val a = app(form, look); a.start(); a.nav.show(); val s = Scene(a, form, w, h); try { s.run(30); s.f() } finally { s.sc.close(); a.scope.cancel() } }
 
@@ -92,7 +92,7 @@ class FilmTest {
         press("Song"); assertFalse(app.cinema.on); assertNull(app.cinema.show); assertEquals(30_000, m.at) } }
     @Test fun onItsSideAndOnATelevision() { scene(Form.Phone, 915, 412) { app.cinema.toggle(); app.library.settings { it.copy(letters = Letters.Both) }; until("found") { app.cinema.show != null }; run(120); shot("video-side-stage"); app.cinema.full = true; run(120); shot("video-side-full") }
         scene(Form.Tv, 960, 540) { shot("video-tv-0"); press("Video"); assertTrue(app.cinema.full); until("found") { app.cinema.show != null }; run(150); shot("video-tv-full"); assertTrue(app.nav.back()); run(100); shot("video-tv-stage"); press("Back to the song"); assertFalse(app.cinema.on) } }
-    @Test fun aSongWithoutVideoSaysSo() = scene(Form.Phone, 412, 915, Look.Light) { app.cinema.seek = { emptyList() }; press("Video"); until("it says so") { text("No video found for this song") }; shot("video-phone-none"); assertTrue(app.player.state.value.playing); press("Song"); assertFalse(app.cinema.on) }
+    @Test fun aSongWithoutVideoSaysSo() = scene(Form.Phone, 412, 915, Look.Light) { app.cinema.seek = { emptyList() }; press("Video", 2); until("it says so") { text("No video found for this song") }; shot("video-phone-none"); assertTrue(app.player.state.value.playing); press("Song"); assertFalse(app.cinema.on) }
 
     // ---- covers and words
     private fun gif() = File(dir, "move.gif").also { if (!it.exists()) ffmpeg("-f", "lavfi", "-i", "mandelbrot=s=480x480:r=12:start_scale=0.6:end_scale=0.2:end_pts=24", "-t", "2", it.path) }
