@@ -176,7 +176,8 @@ internal fun soundOf(t: Track): Int { val x = (t.artist.split(" • ").drop(1).l
 /** The stations of the dial below one another; the one that plays is filled in. */
 @Composable private fun StationList(list: List<Track>, now: Track, saved: List<Track>, modifier: Modifier, focus: FocusRequester, play: (Track) -> Unit) {
     val app = LocalApp.current; val menu = LocalMenu.current; val p = paint; var pick by remember { mutableIntStateOf(0) }; val st = rememberLazyListState(); val sh = RoundedCornerShape(24.dp)
-    val l = remember(list, saved, pick) { when (pick) { 0 -> list; 4 -> saved.asReversed(); else -> list.filter { soundOf(it) == pick } } }
+    // A station can stand in the queue twice, but two rows of one name would close the app.
+    val l = remember(list, saved, pick) { when (pick) { 0 -> list; 4 -> saved.asReversed(); else -> list.filter { soundOf(it) == pick } }.distinctBy { it.id } }
     LaunchedEffect(pick) { val i = l.indexOfFirst { it.id == now.id }; st.scrollToItem((i - 1).coerceAtLeast(0)) }
     Column(modifier) { Chips(listOf("All", "Music", "Talk", "News", "Saved"), pick, Modifier.padding(vertical = 8.dp), pad = 2.dp) { pick = it }
         if (l.isEmpty()) Sorry(if (pick == 4) "Stations you keep appear here" else "None on this list", if (pick == 4) Icons.Rounded.StarBorder else Icons.Rounded.Radio, if (pick == 4) "Keep ${now.title}" else null) { app.library.station(now) }
