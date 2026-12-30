@@ -184,7 +184,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                 } }
                 item { Group("Discover") {
                     val r = s.region ?: app.platform.country
-                    Choice("Country", Regions.map { it.second }, Regions.indexOfFirst { it.first == r }, "For charts, new releases and radio") { i -> YtMusic.region = Regions[i].first; forgetPages(); set { it.copy(region = Regions[i].first) } }
+                    val l = regions(app.platform.country, r); Choice("Country", l.map { it.second }, l.indexOfFirst { it.first == r }, "For charts, new releases and radio") { i -> YtMusic.region = l[i].first; forgetPages(); set { it.copy(region = l[i].first) } }
                     Toggle("Learn what I love", "From what you play, finish, repeat, like and leave. It never leaves this device", s.learns) { set { it.copy(learns = !it.learns) } }
                     Toggle("Leave out explicit songs", "Filter explicit songs from recommendations", s.hideExplicit) { set { it.copy(hideExplicit = !it.hideExplicit) } }
                 } }
@@ -219,7 +219,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
             }
             if (part == "Network") item { Group("Connection") { ProxyRow() } }
             if (part == "Backup") {
-                item { Group("Your data") { Go("Clear listening history", "Reset recommendations and statistics. Keep likes and playlists", Icons.Rounded.History) { menu(Menu.Quick("Forget my listening?", "Likes and playlists stay", acts = listOf(QuickAct(Icons.Rounded.Close, "Keep it") { }, QuickAct(Icons.Rounded.DeleteOutline, "Forget it all") { app.library.clearHistory(); app.say("Forgotten") }))) }; if (form != Form.Tv) { Go("Save a backup", "Likes, playlists, listening and settings in one file", Icons.Rounded.Save) { app.platform.saveText("1-wave backup.json", app.library.export()) { ok -> app.say(if (ok) "Backup saved" else "The backup wasn't saved") } }; Go("Restore a backup", "Adds to what is here and removes nothing", Icons.Rounded.SettingsBackupRestore) { app.platform.pickText { t -> runCatching { app.library.import(t) }.onSuccess { app.say("Done: $it added") }.onFailure { app.say("This isn't a 1-wave backup") } } } }  } }
+                item { Group("Your data") { Go("Clear listening history", "Reset recommendations and statistics. Keep likes and playlists", Icons.Rounded.History) { menu(Menu.Quick("Forget my listening?", "Likes and playlists stay", acts = listOf(QuickAct(Icons.Rounded.Close, "Keep it") { }, QuickAct(Icons.Rounded.DeleteOutline, "Forget it all") { app.library.clearHistory(); app.say("Forgotten") }))) }; if (form != Form.Tv) { Go("Save a backup", "Likes, playlists, listening and settings in one file", Icons.Rounded.Save) { app.platform.saveText("1-wave backup.json", app.library.export()) { ok -> app.say(if (ok) "Backup saved" else "The backup wasn't saved") } }; Go("Restore a backup", "Adds to what is here and removes nothing", Icons.Rounded.SettingsBackupRestore) { app.platform.pickText { t -> runCatching { app.restore(t) }.onSuccess { forgetPages(); app.say("Done: $it added") }.onFailure { app.say("This isn't a 1-wave backup") } } } }  } }
             }
             if (part == "App") {
                 item { val u = app.updates; Column(Modifier.widthIn(max = 720.dp + side() * 2).fillMaxWidth()) { if (u.found != null) UpdateRow(Modifier.padding(horizontal = side(), vertical = 8.dp))

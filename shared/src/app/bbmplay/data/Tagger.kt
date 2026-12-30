@@ -5,7 +5,11 @@ import java.io.File
 /** Writes names, cover and lyrics into a finished song, with FFmpeg and without touching the sound. */
 object Tagger {
     fun extension(codec: String) = when { codec.contains("opus", true) -> "opus"; codec.contains("aac", true) || codec.contains("mp4", true) || codec.contains("alac", true) -> "m4a"; codec.contains("flac", true) -> "flac"; codec.contains("mp3", true) -> "mp3"; else -> "mka" }
-    fun name(t: Track): String = listOf(t.artist, t.title).filter { it.isNotBlank() }.joinToString(" - ").replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim(' ', '.').take(120).ifEmpty { "Song" }
+    fun name(t: Track): String = listOf(t.artist, t.title).filter { it.isNotBlank() }.joinToString(" - ").replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim(' ', '.').let(::short).trim(' ', '.').ifEmpty { "Song" }.let { if (Reserved.matches(it)) "_$it" else it }
+    /** Windows keeps these names for itself, whatever comes after a full stop. */
+    private val Reserved = Regex("(?i)(con|prn|aux|nul|com\\d|lpt\\d)(\\..*)?")
+    /** File systems count bytes and not letters: a Hindi or Punjabi letter takes three, an emoji four, and 255 is the end. A letter is never cut in half. */
+    private fun short(s: String): String { var i = 0; var bytes = 0; while (i < s.length) { val c = s.codePointAt(i); bytes += if (c < 0x80) 1 else if (c < 0x800) 2 else if (c < 0x10000) 3 else 4; val n = i + Character.charCount(c); if (bytes > 180 || n > 120) break; i = n }; return s.substring(0, i) }
     private fun esc(s: String) = s.replace("\\", "\\\\").replace("=", "\\=").replace(";", "\\;").replace("#", "\\#").replace("\n", "\\\n")
 
     /** [run] starts FFmpeg with these words and says whether it went well. */
