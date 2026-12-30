@@ -105,6 +105,14 @@ interface Platform {
     fun hasArt(t: Track): Boolean = t.art != null
     fun licences(): String
     fun soft(b: coil3.request.ImageRequest.Builder): coil3.request.ImageRequest.Builder = b
+    /** A file of the user's or of the app, to be read from any place in it. */
+    fun channel(id: String): java.nio.channels.FileChannel? = (if (id.startsWith("file:")) File(java.net.URI(id)) else File(id)).takeIf { it.isAbsolute && it.isFile }?.let { java.io.RandomAccessFile(it, "r").channel }
+    /** A song of any kind as one long WAV, at no more than [most] Hz: a file, or an address on this device. */
+    fun decoded(address: String, most: Int): Decoded? = null
+    /** The system's own way of finding Cast devices, beside the app's; closed when nobody looks any more. */
+    fun findCast(found: (app.bbmplay.cast.CastDevice) -> Unit): AutoCloseable? = null
+    /** While [on], this device hands out music to another one and must not fall asleep. */
+    fun carry(on: Boolean) {}
     /** Whether lossless music can go past the system's mixer to a USB DAC. */
     val exact: Boolean get() = false
 }
@@ -124,8 +132,10 @@ class Bbm(val platform: Platform) {
     }
     val songs = SongCache(File(platform.cache, "songs"), scope) { library.data.value.settings.cacheMb.toLong() shl 20 }
     val streams = Streams(library, songs, platform::metered, platform::second, ::server).also { songs.renew = it::renewed }
-    val engine = platform.engine(songs, streams::key)
-    val player = Player(engine, scope, library, streams::of)
+    /** Sends the music to televisions and speakers at home. */
+    val cast = app.bbmplay.cast.Cast(platform.engine(songs, streams::key), platform, songs, streams::key, scope) { t -> t.art?.let { a -> if (a.startsWith("http")) app.bbmplay.ui.resolveArt(this, a, 1000) else a } ?: app.bbmplay.ui.resolveArt(this, t.art, 1000) }
+    val engine: Engine = cast
+    val player = Player(engine, scope, library, streams::of).also { cast.mover = it::move; cast.say = ::say }
     val covers = KeptCovers(File(platform.dir, "covers"))
     val downloads = Downloads(this)
     val importer = Importer(scope, File(platform.dir, "import.json"), library, YtMusic::candidates, YtMusic::track, ::wholeList, ::ownFlac)
@@ -300,6 +310,7 @@ class Bbm(val platform: Platform) {
         scope.launch { covers.open(); delay(6000); downloads.fetchCovers() }
         // The song that was playing last is looked up before anybody presses play; the first search of a session takes longest.
         scope.launch { delay(1500); val t = player.queue.value.current; if (t?.source == Source.YouTube && !player.state.value.playing) try { streams.of(t) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Play asks again and says why. */ } }
+        player.last = { say("That was the last song") }
         scope.launch { library.unsaved.collect { if (it) say("Your library couldn't be saved. Check the free space on this device") } }
         // Words are fetched while the song begins, and those of the next one before it does: opening them never waits for the network.
         scope.launch { player.queue.map { q -> q.current to q.upNext.firstOrNull() }.distinctUntilChangedBy { (a, b) -> a?.id to b?.id }.collectLatest { (now, next) ->
@@ -328,17 +339,18 @@ class Bbm(val platform: Platform) {
     fun link(text: String): Boolean {
         val t = text.trim()
         Import.youtubeList(t)?.let { nav.go(Page.Opened(Card(Kind.Playlist, "VL${it.removePrefix("VL")}", "Playlist"))); return true }
-        Import.youtubeVideo(t)?.let { id -> scope.launch { runCatching { YtMusic.track(id) }.getOrNull()?.let { player.playRadio(it) } ?: say("This link can't be opened") }; return true }
+        Import.youtubeVideo(t)?.let { id -> scope.launch { runCatching { YtMusic.track(id) }.getOrNull()?.let { player.playSong(it, "Link") } ?: say("This link can't be opened") }; return true }
         Regex("music\\.youtube\\.com/(browse|channel)/([\\w-]+)").find(t)?.let { m -> val id = m.groupValues[2]; nav.go(if (id.startsWith("UC")) Page.ArtistPage(id, "") else Page.Opened(Card(Kind.Album, id, "Album"))); return true }
         // One song from another service plays at once, found again among the app's own sources; a list goes to the page that brings it in.
-        Import.service(t)?.let { l -> if (Regex("/(track|song)/|[?&]i=\\d").containsMatchIn(l)) { say("Looking for this song…"); scope.launch { try { val w = Import.read(l).wanted.first(); YtMusic.match(w.title, w.artist, w.seconds)?.let { player.playRadio(it) } ?: say("“${w.title}” wasn't found") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { say(app.bbmplay.ui.plain(e)) } } } else nav.go(Page.ImportPage(l)); return true }
+        Import.service(t)?.let { l -> if (Regex("/(track|song)/|[?&]i=\\d").containsMatchIn(l)) { say("Looking for this song…"); scope.launch { try { val w = Import.read(l).wanted.first(); YtMusic.match(w.title, w.artist, w.seconds)?.let { player.playSong(it, "Link") } ?: say("“${w.title}” wasn't found") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { say(app.bbmplay.ui.plain(e)) } } } else nav.go(Page.ImportPage(l)); return true }
         return false
     }
     fun open(c: Card) = nav.go(if (c.kind == Kind.Artist) Page.ArtistPage(c.id, c.title, c.art) else Page.Opened(c))
 }
 
 /** The words of a song. Some come without their length; the player knows it as soon as they sound, and only then can the right version be told from others. */
-suspend fun Bbm.words(t: Track): Lyrics? {
+suspend fun Bbm.words(t: Track): Lyrics? = lookUp(t)?.also { l -> if (!t.live) withContext(Dispatchers.Default) { Tongues.sung(l) }?.let { library.sung(t.id, it) } }
+private suspend fun Bbm.lookUp(t: Track): Lyrics? {
     if (t.source == Source.Server) {
         val local = try { withContext(Dispatchers.IO) { server()?.lyrics(t) } }
             catch (e: CancellationException) { throw e } catch (_: Exception) { null }
@@ -356,6 +368,26 @@ suspend fun Bbm.words(t: Track): Lyrics? {
     }
     return LyricsFinder.find(t)
 }
+
+/** What language a song is in, and where that is known from; null when nothing tells. */
+fun Bbm.tongue(t: Track): Clue? = library.tongue(t)
+
+/** Plays a list from elsewhere to its real end: [next] leads to the songs that are not here yet, and they are added behind as they arrive. */
+fun Bbm.playAll(name: String, songs: List<Track>, next: String?, at: Int = 0, shuffle: Boolean = false) {
+    if (songs.isEmpty()) { say("Nothing to play here"); return }
+    player.play(songs, at, name, shuffle = shuffle); if (next != null) { val turn = player.turn; scope.launch { try { rest(next, { player.turn == turn }) { player.extend(turn, it) } } catch (e: CancellationException) { throw e } catch (_: Exception) { if (player.turn == turn) say("The rest of this list didn't load") } } }
+}
+/** Reads the parts of a long list that are still missing, one by one. */
+private suspend fun rest(from: String, wanted: () -> Boolean = { true }, part: suspend (List<Track>) -> Unit) {
+    var next: String? = from; var size = 0; var failed = 0
+    while (next != null && size < 5000 && wanted()) {
+        val (t, more) = try { withContext(Dispatchers.Default) { YtMusic.collectionMore(next!!) } } catch (e: CancellationException) { throw e } catch (e: Exception) { if (++failed > 4) throw e; delay(3000L * failed); continue }
+        if (t.isEmpty()) break
+        failed = 0; size += t.size; part(t); next = more
+    }
+}
+/** All songs of an opened list, also those that come in later parts. */
+suspend fun app.bbmplay.data.Collection.whole(): List<Track> { val l = tracks.toMutableList(); next?.let { rest(it) { t -> l += t } }; return l }
 
 fun Bbm.continueListening() {
     if (player.queue.value.current != null) player.resume()
