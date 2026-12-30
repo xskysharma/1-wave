@@ -91,7 +91,7 @@ fun staged(p: app.bbmplay.ui.Paint) = p.copy(dark = true, ground = if (p.pure) C
 
 /** Shared timeline with a buffered track, drag preview and keyboard seeking. */
 @Composable fun WaveBar(modifier: Modifier = Modifier, slim: Boolean = false, tall: Dp = if (slim) 28.dp else 44.dp) { val app = LocalApp.current; val p = paint; val tv = LocalForm.current == Form.Tv; val pos = rememberPosition(if (tv) 500 else if (slim) 160 else 100); val s by app.player.state.collectAsState(); val q by app.player.queue.collectAsState(); val drag = remember(q.current?.id) { mutableStateOf<Float?>(null) }; var focus by remember { mutableStateOf(false) }; val id = q.current?.id.orEmpty(); val live = q.current?.live == true
-    val dur = remember(id, s.stream, s.waiting) { app.player.durationMs }.let { if (it > 0) it else app.player.durationMs }; val fat = animateFloatAsState(if (drag.value != null || focus) 1f else 0f, Springs.settle, label = "fat")
+    val dur by remember(id) { derivedStateOf { pos.value; app.player.durationMs } }; val fat = animateFloatAsState(if (drag.value != null || focus) 1f else 0f, Springs.settle, label = "fat")
 
     val glow = if (softKeys()) rememberGlow() else null
     val skips = remember { Skips() }; val sec = remember { derivedStateOf { pos.value / 1000 * 1000 } }; val wound = remember { longArrayOf(0) }

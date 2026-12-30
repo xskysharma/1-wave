@@ -91,11 +91,13 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     override suspend fun store(song: File, t: Track, codec: String, place: String): String {
         val lyrics = withTimeoutOrNull(8000) { runCatching { LyricsFinder.find(t) }.getOrNull() }
         return withContext(Dispatchers.IO) {
-            val to = place(place).apply { mkdirs() }; if (!to.isDirectory || !to.canWrite()) throw java.io.IOException("The folder ${to.path} can't be written to"); var out = File(to, "${Tagger.name(t)}.${Tagger.extension(codec)}"); var n = 2; while (out.exists()) out = File(to, "${Tagger.name(t)} (${n++}).${Tagger.extension(codec)}")
+            val to = place(place).apply { mkdirs() }; if (!to.isDirectory || !to.canWrite()) throw java.io.IOException("The folder ${to.path} can't be written to"); var out = File(to, "${Tagger.name(t)}.${Tagger.extension(codec)}"); var n = 2; /* Taken at once: two songs of one name may arrive together. */ while (!out.createNewFile()) out = File(to, "${Tagger.name(t)} (${n++}).${Tagger.extension(codec)}")
             val cover = t.art?.takeIf { it.startsWith("http") }?.let { runCatching { YtMusic.ways(it, 1200).firstNotNullOfOrNull { w -> Net.media.newCall(Net.request(w)).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null } } }.getOrNull() }?.takeIf { it.size > 3 && it[0] == 0xFF.toByte() && it[1] == 0xD8.toByte() }
             fun run(a: List<String>) = ProcessBuilder(listOf(ffmpeg, "-nostdin") + a).redirectErrorStream(true).start().let { p -> p.inputStream.readBytes(); p.waitFor() == 0 }
-            if (!Tagger.write(song, out, t, codec, cover, lyrics, File(cache, "tags-${System.nanoTime()}"), ::run) && !Tagger.write(song, out, t, codec, null, null, File(cache, "tags-${System.nanoTime()}"), ::run)) throw java.io.IOException("The file couldn't be written")
-            cache.listFiles { f -> f.name.startsWith("tags-") }?.forEach { it.deleteRecursively() }; out.path
+            // Other songs may be written at the same moment, so only its own folder is cleared away. What was stopped or failed leaves nothing behind.
+            val work = File(cache, "tags-${java.util.UUID.randomUUID()}")
+            try { if (!Tagger.write(song, out, t, codec, cover, lyrics, work, ::run) && !Tagger.write(song, out, t, codec, null, null, work, ::run)) throw java.io.IOException("The file couldn't be written"); ensureActive(); out.path }
+            catch (e: Exception) { out.delete(); throw e } finally { work.deleteRecursively() }
         }
     }
     override fun remove(file: String) { val f = File(file); if (f.isAbsolute && f.isFile && f.extension.lowercase() in Formats.all) f.delete() }
@@ -142,7 +144,7 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     override fun install(file: File) {
         when {
             windows -> { ProcessBuilder(file.path, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH=1").start(); kotlin.system.exitProcess(0) }
-            image != null -> { val t = File(image); val n = File("$image.new"); file.copyTo(n, true); n.setExecutable(true); if (n.renameTo(t)) { ProcessBuilder(t.path).start(); kotlin.system.exitProcess(0) } }
+            image != null -> { val t = File(image); val n = File("$image.new"); try { file.copyTo(n, true); n.setExecutable(true); if (!n.renameTo(t)) throw java.io.IOException("${t.parent} can't be written to") } catch (e: Exception) { n.delete(); throw e }; ProcessBuilder(t.path).start(); kotlin.system.exitProcess(0) }
             else -> Thread({ val ok = runCatching { ProcessBuilder("pkexec", "apt-get", "install", "-y", file.path).inheritIO().start().waitFor() == 0 }.getOrDefault(false); if (ok) { ProcessBuilder("/opt/1-wave/bin/1-wave").start(); kotlin.system.exitProcess(0) } else open(file.parent) }, "update").start()
         }
     }

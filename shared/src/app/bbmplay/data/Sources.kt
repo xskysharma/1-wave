@@ -28,6 +28,8 @@ object Concerts {
     }
 
     suspend fun open(card: Card): Collection = read(card, Net.json("$HOST/metadata/${card.id.removePrefix(FreeAlbums.MARK)}", tries = 2))
+    /** So that the tenth song comes after the second, also where the numbers have no zeros in front. */
+    private fun natural(name: String) = Regex("\\d+").replace(name) { it.value.padStart(12, '0') }
     /** A concert, or an album from a free label. */
     internal fun read(card: Card, d: kotlinx.serialization.json.JsonElement?): Collection {
         val m = d["metadata"]; val free = card.id.startsWith(FreeAlbums.MARK); val id = card.id.removePrefix(FreeAlbums.MARK)
@@ -41,7 +43,7 @@ object Concerts {
         val url = m["licenseurl"].one; val licence = Licences.name(url)
         val rights = Rights(licence ?: if (free) "Licence not stated" else "Shared with the band's permission, not for sale", Licences.link(url), "$HOST/details/$id", "Internet Archive", save = !held && (!free || licence != null))
         val album = Ref(m["title"].one ?: card.title, card.id)
-        val tracks = best.map { it to trackNumber(it["track"].str, it["disc"].str) }.sortedWith(compareBy({ if (free) it.second else 0 }, { it.first["name"].str })).mapIndexed { i, (f, n) ->
+        val tracks = best.map { it to trackNumber(it["track"].str, it["disc"].str) }.sortedWith(compareBy({ if (free) it.second else 0 }, { natural(it.first["name"].str.orEmpty()) })).mapIndexed { i, (f, n) ->
             val name = f["name"].str.orEmpty(); val len = f["length"].str
             val q = when (f["format"].str) { "24bit Flac" -> "FLAC 24-bit"; "Flac" -> "FLAC 16-bit"; else -> "MP3" }
             Track("$HOST/download/$id/${name.split('/').joinToString("/") { Net.enc(it) }}", f["title"].one ?: if (free) name.substringAfterLast('/').substringBeforeLast('.').replace('_', ' ') else "Track ${i + 1}", listOf(Ref(if (free) f["artist"].one ?: f["creator"].one ?: who else who)), album, card.art,
