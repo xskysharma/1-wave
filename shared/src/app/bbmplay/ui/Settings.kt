@@ -56,7 +56,7 @@ interface CarOptions {
 
 /** A sign in a small plain field. [on] is on the bright field of what is chosen. */
 @Composable internal fun Lens(i: ImageVector, size: Dp = 38.dp, on: Boolean = false, turn: () -> Float = { 0f }) { val p = paint; val bright = p.dark && on
-    Box(Modifier.size(size).background(if (bright) Color.White else p.text.copy(if (p.dark) .10f else .06f), RoundedCornerShape(30)), contentAlignment = Alignment.Center) { Ic(i, size * .54f, if (bright) Color(0xFF191C21) else p.text, Modifier.graphicsLayer { rotationZ = turn() }) }
+    Box(Modifier.size(size).background(if (bright) Color.White else p.disc, RoundedCornerShape(30)), contentAlignment = Alignment.Center) { Ic(i, size * .54f, if (bright) Color(0xFF191C21) else p.text, Modifier.graphicsLayer { rotationZ = turn() }) }
 }
 
 /** A look, seen before it is chosen: a small screen in its own colours, with the accent on it. */

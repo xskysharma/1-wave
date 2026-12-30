@@ -51,7 +51,7 @@ fun Nav.artist(a: Ref) = go(Page.ArtistPage(a.id.orEmpty(), a.name))
 /** The two colours of a plate, above and below: always dark under white words and light under dark ones, whatever the song or the accent brings. */
 fun plate(p: app.bbmplay.ui.Paint): Pair<Color, Color> = if (p.dark) calm(lerp(Color(0xFF2A2B31), p.glow, 0.55f), 0.13f) to calm(lerp(Color(0xFF1B1C20), p.glow, 0.34f), 0.09f) else lerp(Color.White, p.glow, 0.08f) to lerp(Color.White, p.glow, 0.24f)
 @Composable fun Plate(name: String, style: TextStyle, modifier: Modifier = Modifier, label: String = "All music by $name", onClick: () -> Unit) { val p = paint; val sh = CircleShape; val (top, low) = plate(p)
-    Row(modifier.padding(vertical = 3.dp).tap(sh, sink = 0.93f, grow = 1.03f, label = label, onClick = onClick).clip(sh).background(lerp(top, low, 0.5f)).border(1.dp, p.line, sh).padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.padding(vertical = 3.dp).tap(sh, sink = 0.93f, grow = 1.03f, label = label, onClick = onClick).clip(sh).background(lerp(top, low, 0.5f)).border(1.dp, p.edge, sh).padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Raised(name, style, p.text, Modifier.weight(1f, false)); Spacer(Modifier.width(2.dp)); Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 17.dp, p.soft) } }
 
 /** A part of the page. It gathers every shelf that belongs to it. */
@@ -122,7 +122,7 @@ private fun Modifier.melt(left: Boolean) = graphicsLayer { compositingStrategy =
         val fn = ((maxWidth - sd * 2 + gap) / ((if (wide) 140.dp else 100.dp) + gap)).toInt().coerceAtLeast(3); val fw = (maxWidth - sd * 2 - gap * (fn - 1)) / fn
         val high = with(LocalDensity.current) { (h - 130.dp).coerceAtLeast(1.dp).toPx() }; val bare by remember(high) { derivedStateOf { st.firstVisibleItemIndex == 0 && st.firstVisibleItemScrollOffset < high } }; LaunchedEffect(bare) { app.nav.under = !bare }; DisposableEffect(bare) { app.nav.bare = bare; onDispose { app.nav.bare = false } }
         val follows = d.saved.any { it.id == id }; fun follow() { app.library.keep((a?.card ?: self).copy(id = id, title = name, kind = Kind.Artist, art = art, subtitle = "Artist")) }
-        val tight = !wide && !tv && maxWidth < 430.dp; val ready = a != null || mine.isNotEmpty(); val ring = Modifier.border(1.dp, p.line, CircleShape)
+        val tight = !wide && !tv && maxWidth < 430.dp; val ready = a != null || mine.isNotEmpty(); val ring = Modifier.border(1.dp, p.edge, CircleShape)
         /** Everything that can be done with the artist as a whole. On a phone Play lies at the thumb. */
         val keys = @Composable { m: Modifier -> if (ready) Row(m.focusGroup(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             if (wide || tv) { Pill("Play", Icons.Rounded.PlayArrow, true, true) { play() }; Pill("Shuffle", Icons.Rounded.Shuffle, big = true) { shuffle() } }

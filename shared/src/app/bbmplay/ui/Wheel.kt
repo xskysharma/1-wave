@@ -56,7 +56,7 @@ private fun wide(n: Int) = .215f * 12 / n
         val disc = if (p.dark) p.panel.compositeOver(Color.Black) else p.panel.compositeOver(Color.White)
         // Its shade falls on the covers.
         Spacer(Modifier.size(w * (HOLE + .07f)).background(Brush.radialGradient(.80f to Color.Black.copy(if (p.dark) .55f else .28f), 1f to Color.Transparent), CircleShape))
-        Column(Modifier.size(w * HOLE).background(disc, CircleShape).border(1.dp, p.line, CircleShape).semantics(true) { }, Arrangement.Center, Alignment.CenterHorizontally) { val t = count.toString(); val big = with(LocalDensity.current) { (w * if (t.length > 3) .095f else .125f).toSp() }; val small = with(LocalDensity.current) { (w * .046f).coerceAtLeast(12.dp).toSp() }
+        Column(Modifier.size(w * HOLE).background(disc, CircleShape).border(1.dp, p.edge, CircleShape).semantics(true) { }, Arrangement.Center, Alignment.CenterHorizontally) { val t = count.toString(); val big = with(LocalDensity.current) { (w * if (t.length > 3) .095f else .125f).toSp() }; val small = with(LocalDensity.current) { (w * .046f).coerceAtLeast(12.dp).toSp() }
             T(t, Type.hero.copy(fontSize = big, lineHeight = big * 1.1f), color = p.text); T(if (count == 1) "song" else "songs", Type.small.copy(fontSize = small, lineHeight = small * 1.3f), color = p.soft) }
     }
 }

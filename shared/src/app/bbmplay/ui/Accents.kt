@@ -6,7 +6,11 @@ import app.bbmplay.data.Look
 /** A colour in three strengths: [key] fills buttons and is what the settings keep, [day] writes on light pages and [night] on dark ones. */
 class Accent(val name: String, val key: Long, val day: Long, val night: Long)
 
-/** No accent chosen means monochrome. */
+/** Chosen on purpose: black and white, and no accent at all. */
+const val MONO = 0L
+/** The accent of the app itself, until another one is chosen: pink that leans towards purple. */
+val Signature = Accent("Wave", 0xFFD12A82, 0xFFB01A6C, 0xFFFF86BF)
+
 val Accents = listOf(
     Accent("Cherry", 0xFFC8102E, 0xFFB30D28, 0xFFFF7386),
     Accent("Mustard", 0xFFE5A912, 0xFF7A5700, 0xFFF3C044),
@@ -22,7 +26,7 @@ val Accents = listOf(
 
 /** The colours offered up to 2.0.17 live on as the new one nearest to them. */
 private val before = mapOf(0xFFFF7A45 to "Tangerine", 0xFFFF4D6D to "Cherry", 0xFFE0368C to "Orchid", 0xFFA855F7 to "Amethyst", 0xFF5B6CFF to "Royal", 0xFF1FA2FF to "Azure", 0xFF14B8A6 to "Peacock", 0xFF22B455 to "Emerald", 0xFFE5B100 to "Mustard")
-fun accentOf(saved: Long?): Accent? = saved?.let { s -> Accents.firstOrNull { it.key == s } ?: before[s]?.let { n -> Accents.first { it.name == n } } ?: Accent("Custom", s, s, s) }
+fun accentOf(saved: Long?): Accent? = saved?.takeIf { it != MONO }?.let { s -> Accents.firstOrNull { it.key == s } ?: before[s]?.let { n -> Accents.first { it.name == n } } ?: Accent("Custom", s, s, s) }
 
 /** Black or white, whichever is read more easily on [c]. */
 fun inkOn(c: Color): Color = if (contrast(Color.White, c) >= 4.5f) Color.White else Color(0xFF14110F).let { if (contrast(it, c) >= 4.5f) it else Color.Black }
@@ -46,7 +50,7 @@ fun Paint.accentGrounds(): List<Color> { return grounds(dark, pure, ground, high
 
 /** These colours with the chosen accent. A deep fill is raised on a dark page until its edge can be seen. */
 fun Paint.accented(saved: Long?): Paint {
-    val a = accentOf(saved) ?: return copy(accent = text, onAccent = if (dark) Color.Black else Color.White, fill = text, onFill = ground)
+    val a = if (saved != MONO) accentOf(saved) ?: Signature else return copy(accent = text, onAccent = if (dark) Color.Black else Color.White, fill = text, onFill = ground)
     val hard = accentGrounds().let { l -> if (dark) l.maxBy { it.luminance() } else l.minBy { it.luminance() } }
     val ink = readable(Color(if (dark) a.night else a.day), hard); val fill = if (dark) readable(Color(a.key), lerp(ground, high, 0.5f), 3f) else Color(a.key)
     return copy(accent = ink, onAccent = inkOn(ink), fill = fill, onFill = inkOn(fill))
