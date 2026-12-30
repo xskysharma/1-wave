@@ -39,13 +39,13 @@ import kotlin.math.*
 /** A song in a long list, on a raised card of its own: one line for the name and one for who sings. [picked]: null while nothing is being selected. */
 @Composable
 internal fun QuietRow(t: Track, modifier: Modifier = Modifier, number: Int? = null, playing: Boolean? = null, picked: Boolean? = null, order: Int = 0, hold: (() -> Unit)? = null, /** Whether the row ends in a key that plays it. */ plays: Boolean = true, end: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
-    val app = LocalApp.current; val p = paint; val soft = softKeys(); val sh = RoundedCornerShape(if (soft) 20.dp else 16.dp)
+    val app = LocalApp.current; val p = paint; val soft = softKeys(); /** A television has the card too, only flat. */ val card = soft || LocalForm.current == Form.Tv; val sh = RoundedCornerShape(if (card) 20.dp else 16.dp)
     val same by remember(t.id) { app.player.queue.map { it.current?.id == t.id }.distinctUntilChanged() }.collectAsState(app.player.queue.value.current?.id == t.id)
     val here by remember(t.id) { app.library.data.map { t.id in it.downloads }.distinctUntilChanged() }.collectAsState(t.id in app.library.data.value.downloads)
     val now = playing ?: same
-    Row(modifier.fillMaxWidth().padding(horizontal = side() - if (soft) 6.dp else 10.dp).then(if (soft) Modifier.padding(vertical = 4.dp).height(68.dp).softCard(sh, now) else Modifier.height(66.dp)).tap(sh, sink = .985f, hold = hold, onClick = onClick)
+    Row(modifier.fillMaxWidth().padding(horizontal = side() - if (card) 6.dp else 10.dp).then(if (card) Modifier.padding(vertical = 4.dp).height(68.dp).softCard(sh, now) else Modifier.height(66.dp)).tap(sh, sink = .985f, hold = hold, onClick = onClick)
         .then(if (picked != null) Modifier.semantics { selected = picked } else Modifier).clip(sh)
-        .background(if (picked == true) p.text.copy(.12f) else if (now && !soft) p.text.copy(.07f) else Color.Transparent).padding(start = if (soft) 9.dp else 10.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        .background(if (picked == true) p.text.copy(.12f) else if (now && !soft) p.text.copy(.07f) else Color.Transparent).padding(start = if (card) 9.dp else 10.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (number != null) T("$number", Type.small, Modifier.widthIn(min = 26.dp).padding(end = 10.dp), if (now) p.accent else p.soft, align = TextAlign.End)
         Box { Art(t.art, Modifier.size(50.dp), RoundedCornerShape(11.dp), 200); if (now) Box(Modifier.matchParentSize().clip(RoundedCornerShape(11.dp)).background(Color.Black.copy(.5f)), contentAlignment = Alignment.Center) { Dancing() } }
         if (wideRow()) { Row(Modifier.weight(1.25f).padding(start = 13.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) { T(t.title, Type.item.copy(fontSize = 16.sp, lineHeight = 21.sp), Modifier.weight(1f, false), if (now) p.accent else p.text); if (here) { Spacer(Modifier.width(8.dp)); Ic(Icons.Rounded.DownloadForOffline, 14.dp, p.accent) } }

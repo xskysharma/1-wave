@@ -357,10 +357,11 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
         Row(Modifier.fillMaxSize().onFocusChanged { within = it.hasFocus }.then(arrows)) {
         val edge = side(); val aside = rememberScrollState()
         Perched(aside) { Column(
-            Modifier.width(if (tv) 336.dp else 316.dp).fillMaxHeight()
+            // The scroll line stands in a strip of its own beside the cards.
+            Modifier.width(if (tv) 346.dp else 326.dp).fillMaxHeight()
                 // Right leads into the category, and Left out of it to where it stands in the list.
                 .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Right) enter() } }
-                .focusGroup().roll(s = aside).padding(pads()).padding(start = edge)
+                .focusGroup().roll(s = aside).padding(pads()).padding(start = edge, end = 14.dp)
         ) {
             T("Settings", Type.title, Modifier.padding(vertical = 10.dp, horizontal = 4.dp).semantics { heading() })
             SearchSettings(Modifier.padding(bottom = 8.dp))
