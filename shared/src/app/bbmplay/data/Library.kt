@@ -49,6 +49,8 @@ data class Settings(
     val songPanel: Boolean = false, val slimSidebar: Boolean = false,
     /** What stood in that column last, for the tab that brings it back: song, lyrics or queue. */
     val lastPanel: String = "song",
+    /** On a phone: the music ends when the app is swiped out of the recent apps. */
+    val stopSwept: Boolean = false,
 )
 /** A sound of the user's own, under a name. */
 @Serializable data class OwnSound(val name: String, val sound: SoundSettings)

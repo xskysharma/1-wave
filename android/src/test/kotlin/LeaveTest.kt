@@ -79,6 +79,19 @@ class LeaveTest {
     @Test fun sweptAway() { val s = play(); s.onTaskRemoved(null); pass(50); if (tv) return quiet(s)
         assertTrue(app.player.state.value.playing); assertNotNull(session(s)); rule.runOnUiThread { app.player.pause() }; pass(50); s.onTaskRemoved(null); quiet(s) }
 
+    /** What the app would find if it were started anew. */
+    private fun kept(): LibraryData { val sc = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job()); return Library(app.platform.dir, sc).data.value.also { sc.coroutineContext[kotlinx.coroutines.Job]!!.cancel() } }
+    /** With the switch on, the song ends and keeps its place, and the next touch on Play brings it back. */
+    @Test fun sweptAwayAndSilent() { Assume.assumeFalse(tv); assertFalse("off unless asked for", Settings().stopSwept); val s = play(); app.library.settings { it.copy(stopSwept = true) }
+        s.onTaskRemoved(Intent(a, LockActivity::class.java)); pass(50); assertTrue("the lock screen is not the app", app.player.state.value.playing); assertNotNull(session(s))
+        val at = app.player.positionMs; s.onTaskRemoved(Intent(a, MainActivity::class.java)); pass(50); quiet(s)
+        val d = kept(); assertEquals(3, d.queue.size); assertEquals(1, d.queueIndex); assertTrue("$at, ${d.queuePosition}", d.queuePosition >= at && d.queuePosition >= 30_000); assertTrue(d.settings.stopSwept)
+        pass(3000); assertFalse("stays silent", app.engine.playing); rule.runOnUiThread { app.player.resume() }; pass(300); assertTrue("and goes on", app.player.state.value.playing); assertEquals(1, app.player.queue.value.index) }
+    /** A station has no place to keep, but it is still the one that Play brings back. */
+    @Test fun aStationSweptAway() { Assume.assumeFalse(tv); val s = play(); app.library.settings { it.copy(stopSwept = true) }; val f = silence("air.wav")
+        rule.runOnUiThread { app.player.play(listOf(Track(f.path, "A station", listOf(Ref("Radio")), source = Source.Radio))) }; pass(300); assertTrue(app.player.state.value.playing)
+        s.onTaskRemoved(null); pass(50); quiet(s); assertEquals("A station", kept().queue.single().title); pass(20_000); assertFalse("no new try in the background", app.player.state.value.playing); assertFalse(app.engine.playing) }
+
     /** A download that ends before its service stands is not stopped from outside: Android would end the app for it. */
     @Test fun aVeryShortDownload() { LoadService.show(a, Loading(1, "Song", 0f, 0, false)); LoadService.show(a, null); assertNull(shadowOf(a).nextStoppedService)
         val s = Robolectric.buildService(LoadService::class.java).create().startCommand(0, 1).get(); assertTrue(shadowOf(s).isForegroundStopped); assertTrue(shadowOf(s).isStoppedBySelf) }
