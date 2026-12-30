@@ -393,7 +393,7 @@ private fun DesktopLibrary(app: Bbm, modifier: Modifier, slim: Boolean) {
             item { Links(tabs + Tab(Page.RadioPage, "Radio", Icons.Rounded.Radio)) }
             item { Section("Your music"); Links(yours) }
             item {
-                Section("Playlists") { RoundB(Icons.Rounded.Add, "New playlist", 34.dp, 18.dp, p.soft) { menu(Menu.Name(null)) } }
+                Section("Playlists") { RoundB(Icons.Rounded.Add, "New playlist", 34.dp, 18.dp, p.text.copy(.82f)) { menu(Menu.Name(null)) } }
                 if (slim) Line("New playlist", Icons.Rounded.Add, soft = true) { menu(Menu.Name(null)) }
             }
             items(visibleLists.size, { visibleLists[it].id }) { i ->
