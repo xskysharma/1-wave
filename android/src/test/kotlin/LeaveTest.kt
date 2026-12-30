@@ -6,7 +6,6 @@ import android.os.Looper
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
-import app.bbmplay.audio.Repeat
 import app.bbmplay.data.*
 import org.junit.*
 import org.junit.Assert.*
@@ -30,16 +29,15 @@ class LeaveTest {
     private fun to(s: Lifecycle.State) { rule.activityRule.scenario.moveToState(s); pass(50) }
     private fun silence(name: String, sec: Int = 120): File { val n = sec * 16000; val b = ByteBuffer.allocate(44 + n).order(ByteOrder.LITTLE_ENDIAN); b.put("RIFF".toByteArray()).putInt(36 + n).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(8000).putInt(16000).putShort(2).putShort(16).put("data".toByteArray()).putInt(n); return File(a.cacheDir, name).apply { writeBytes(b.array()) } }
     /** Three silent songs in a round, the second one half a minute in. The simulator has no real services to connect to. */
-    private fun play(): PlayService { shadowOf(a).declareComponentUnbindable(ComponentName(a, PlayService::class.java)); pass(500); val s = Robolectric.buildService(PlayService::class.java).create().get().also { made += it }; val l = (0..2).map { silence("still$it.wav") }.map { Track(it.path, it.name, listOf(Ref("Nobody")), seconds = 120, source = Source.File) }
+    private fun play(sec: Int = 120): PlayService { shadowOf(a).declareComponentUnbindable(ComponentName(a, PlayService::class.java)); pass(500); val s = Robolectric.buildService(PlayService::class.java).create().get().also { made += it }; val l = (0..2).map { silence("still$it.wav", sec) }.map { Track(it.path, it.name, listOf(Ref("Nobody")), seconds = sec, source = Source.File) }
         rule.runOnUiThread { app.library.settings { it.copy(glass = false, navigationGlass = false, welcomed = true, findCovers = false, updates = false) }; app.player.play(l, 1); app.player.cycleRepeat(); app.player.seek(30_000) }; pass(100); assertTrue(app.player.state.value.playing); return s }
     private val made = ArrayList<PlayService>(); @After fun clear() = made.forEach { it.end() }
     private fun session(s: PlayService) = PlayService::class.java.getDeclaredField("session").apply { isAccessible = true }.get(s)
     private fun quiet(s: PlayService) { assertFalse("no sound", app.player.state.value.playing); assertFalse(app.engine.playing); assertNull("no session", session(s)); assertTrue("no service", shadowOf(s).isStoppedBySelf) }
 
     /** Android's floating window: with room for three buttons the heart is among them, and it works from there. */
-    @Test @Config(sdk = [36]) fun theHeartInTheFloatingWindow() { Assume.assumeFalse(tv); play(); val m = rule.activity
-        // The simulator's clock can run a silent song to its end at once. On repeat it stays the song whose heart is pressed.
-        rule.runOnUiThread { app.player.cycleRepeat() }; assertEquals(Repeat.One, app.player.queue.value.repeat); pass(200)
+    // The simulator's loudspeaker swallows sound at once, so the song leaps ahead by half a minute at a time: a short one could end between two presses.
+    @Test @Config(sdk = [36]) fun theHeartInTheFloatingWindow() { Assume.assumeFalse(tv); play(1200); val m = rule.activity; pass(200)
         fun names(n: Int) = m.shape(n).actions.map { it.title.toString() }
         assertEquals(listOf("Like", "Pause", "Next"), names(3)); assertEquals(listOf("Previous", "Pause", "Next", "Like"), names(5)); assertEquals("still1.wav", m.shape(3).title); assertEquals("Nobody", m.shape(3).subtitle)
         val t = app.player.queue.value.current!!
