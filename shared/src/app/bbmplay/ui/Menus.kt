@@ -117,12 +117,12 @@ suspend fun openCard(app: Bbm, c: Card): app.bbmplay.data.Collection = when { c.
 private fun outline(d: String, k: Float) = androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toPath().apply { transform(Matrix().apply { scale(k, k) }) }
 
 /** The app's name as it stands in the logo, whatever font the app wears. [tall] is the height of the figure 1. */
-@Composable fun Wordmark(tall: Dp, modifier: Modifier = Modifier, color: Color = paint.text) = Spacer(modifier.semantics { contentDescription = "1-wave" }.size(tall * (LogoArt.NAME_W / LogoArt.NAME_H), tall)
+@Composable fun Wordmark(tall: Dp, modifier: Modifier = Modifier, color: Color = paint.text) = Spacer(modifier.semantics { text = androidx.compose.ui.text.AnnotatedString("1-wave") }.size(tall * (LogoArt.NAME_W / LogoArt.NAME_H), tall)
     .drawWithCache { val name = outline(LogoArt.NAME, size.height / LogoArt.NAME_H); onDrawBehind { drawPath(name, color) } })
 
 /** "Premium" on its glass capsule, as in the logo. The capsule brings its own ground, so the word can be read on every page. */
 @Composable fun Premium(modifier: Modifier = Modifier, size: Float = 11f) { val dark = paint.dark; val tall = (size / 0.636f).dp
-    Spacer(modifier.semantics { contentDescription = "Premium" }.size(tall * (438f / 108f), tall).drawWithCache { val h = this.size.height; val w = this.size.width; val k = h / 108f; val word = outline(LogoArt.PREMIUM, k); val line = maxOf(1f, 3.5f * k)
+    Spacer(modifier.semantics { text = androidx.compose.ui.text.AnnotatedString("Premium") }.size(tall * (438f / 108f), tall).drawWithCache { val h = this.size.height; val w = this.size.width; val k = h / 108f; val word = outline(LogoArt.PREMIUM, k); val line = maxOf(1f, 3.5f * k)
         val fill = Brush.verticalGradient(if (dark) listOf(Color(0xFF4B3B66), Color(0xFF2C2240)) else listOf(Color(0xFFF1ECFB), Color(0xFFDCD1F4))); val edge = if (dark) Color(0xFF8D7BB0) else Color(0xFFC3B3E6)
         val shine = Brush.verticalGradient(listOf(Color.White.copy(if (dark) 0.22f else 0.45f), Color.White.copy(0f)), 0f, h * 0.5f)
         onDrawBehind { drawRoundRect(fill, cornerRadius = CornerRadius(h / 2)); drawRoundRect(shine, Offset(h * 0.09f, h * 0.06f), Size(w - h * 0.18f, h * 0.44f), CornerRadius(h * 0.22f)); drawRoundRect(edge, Offset(line / 2, line / 2), Size(w - line, h - line), CornerRadius((h - line) / 2), Stroke(line))
