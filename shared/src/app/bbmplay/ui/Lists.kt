@@ -84,7 +84,8 @@ private val TvBar = 196.dp
 @Composable private fun Notice(text: String, sub: String?, yes: String, run: () -> Unit, no: String? = null, away: () -> Unit = {}) = Row(Modifier.padding(horizontal = side(), vertical = 6.dp).widthIn(max = 760.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(paint.text.copy(.07f)).padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f).padding(end = 8.dp)) { T(text, Type.item, lines = 2); if (sub != null) T(sub, Type.small, color = paint.soft, lines = 2) }
     Pill(yes, onClick = run); if (no != null) { Spacer(Modifier.width(6.dp)); Pill(no, filled = true, onClick = away) } }
-internal fun span(l: List<Track>): String { val m = l.sumOf { it.seconds.toLong() } / 60; return songCount(l.size) + when { m <= 0 -> ""; m < 60 -> " • $m min"; else -> " • ${m / 60} h ${m % 60} min" } }
+internal fun playTime(l: List<Track>): String { val m = l.sumOf { it.seconds.toLong() } / 60; return when { m <= 0 -> ""; m < 60 -> "$m min"; else -> "${m / 60} h ${m % 60} min" } }
+internal fun span(l: List<Track>): String = listOf(songCount(l.size), playTime(l)).filter { it.isNotEmpty() }.joinToString(" • ")
 
 // ---- playlists
 /** Asks once, then removes the playlist for good. */
@@ -147,8 +148,8 @@ private fun listed(d: LibraryData): List<Listed> {
 @Composable private fun PicksLayer(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().zIndex(1f)) { content() }
 @Composable private fun Picture(x: Listed, size: Dp, shape: Shape) { if (x.own != null) Cover(x.own, size, shape) else Art(x.card?.art, Modifier.size(size), shape, 544, icon(x.card?.kind ?: Kind.Playlist)) }
 private fun sign(x: Listed) = if (x.own?.imported == true) Icons.Rounded.FileDownload else if (x.card != null) (if (x.card.kind == Kind.Podcast) Icons.Rounded.Podcasts else Icons.Rounded.Bookmark) else Icons.Rounded.MusicNote
-@Composable private fun PlaylistTile(x: Listed, w: Dp, picked: Boolean?, hold: () -> Unit, more: () -> Unit, open: () -> Unit) { val app = LocalApp.current; val c = remember(x) { x.own?.let { covers(it.tracks) } ?: listOfNotNull(x.card?.art) }
-    FolderTile(x.name, x.sub, c, w, sign(x), x.id, picked, if (picked != null) ({ Mark(picked) }) else null, if (x.own?.tracks.isNullOrEmpty()) null else ({ app.player.play(x.own!!.tracks, 0, x.name) }), more, hold, open) }
+@Composable private fun PlaylistTile(x: Listed, w: Dp, picked: Boolean?, hold: () -> Unit, more: () -> Unit, open: () -> Unit) { val app = LocalApp.current; val c = remember(x.own, x.card) { x.own?.let { covers(it.tracks) } ?: listOfNotNull(x.card?.art) }; val face = remember(x.own) { x.own?.let { singers(it.tracks, 1).firstOrNull() } }
+    FolderTile(x.name, x.sub, c, w, sign(x), x.id, picked, if (picked != null) ({ Mark(picked) }) else null, if (x.own?.tracks.isNullOrEmpty()) null else ({ app.player.play(x.own!!.tracks, 0, x.name) }), more, face, hold, open) }
 
 /** Keeps the queue as a playlist. One that was saved before is not saved again next to itself: the user is asked what is meant. */
 internal fun saveQueue(app: Bbm, name: String, tracks: List<Track>, menu: (Menu?) -> Unit) {
