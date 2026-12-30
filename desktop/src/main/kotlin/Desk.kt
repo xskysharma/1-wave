@@ -45,6 +45,7 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     var small by androidx.compose.runtime.mutableStateOf(false)
     override fun float() { small = true }
     override fun hasArt(t: Track) = t.art != null && (!t.art!!.startsWith("file:") || runCatching { File(java.net.URI(t.art!!)).exists() }.getOrDefault(false))
+    override fun stations(): java.io.InputStream? = Desk::class.java.getResourceAsStream("/raw/stations.bin")
     override fun badge() = Badge
     override fun share(title: String, text: String) { copy(text.lines().last()); said?.invoke("Link copied") }
     var said: ((String) -> Unit)? = null

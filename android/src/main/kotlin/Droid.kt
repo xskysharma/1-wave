@@ -15,6 +15,7 @@ import android.util.Base64
 import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
@@ -158,7 +159,7 @@ class MainActivity : ComponentActivity() {
         // The mark of the start picture grows towards the eye and the app stands behind it.
         if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { v -> v.iconView?.animate()?.scaleX(1.7f)?.scaleY(1.7f)?.alpha(0f)?.setDuration(300)?.start(); v.animate().alpha(0f).setDuration(340).withEndAction { v.remove() }.start() }
         setContent {
-            val d = app.library.data.collectAsStateIn(); val light = !d.settings.look.night(androidx.compose.foundation.isSystemInDarkTheme()) && !app.nav.open && !app.nav.bare
+            val d = app.library.data.collectAsStateIn(); val queue by app.player.queue.collectAsState(); val light = !d.settings.look.night(androidx.compose.foundation.isSystemInDarkTheme()) && (!app.nav.open || /* The receiver wears the page's own colours. */ queue.current?.live == true) && !app.nav.bare
             androidx.compose.runtime.SideEffect { androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).let { it.isAppearanceLightStatusBars = light; it.isAppearanceLightNavigationBars = light } }
             // The page or the player follows the finger; let go early, it springs back.
             val clock = androidx.compose.runtime.rememberCoroutineScope()
@@ -257,6 +258,7 @@ class Droid(private val c: Context) : Platform, CarOptions {
     override fun float() { activity?.float() }
     override val locks = !BuildConfig.TV; override val lockAllowed get() = BuildConfig.TV || android.provider.Settings.canDrawOverlays(c)
     override fun allowLock() { if (!go(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${c.packageName}"))) && !go(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")))) (c as BbmApplication).bbm.say("Open Android's settings, 1-wave, Display over other apps") }
+    override fun stations(): java.io.InputStream = c.resources.openRawResource(R.raw.stations)
     override fun badge() = android.graphics.BitmapFactory.decodeResource(c.resources, R.raw.badge).apply { setHasMipMap(true) }.asImageBitmap()
     override fun hasArt(t: Track): Boolean { val a = t.art ?: return false; if (!a.startsWith("content:")) return true; return runCatching { if (Build.VERSION.SDK_INT >= 29) c.contentResolver.loadThumbnail(Uri.parse(a), android.util.Size(64, 64), null).recycle() else c.contentResolver.openInputStream(Uri.parse(a))!!.close() }.isSuccess }
     override fun listen(done: (String) -> Unit) { activity?.hear(done) }

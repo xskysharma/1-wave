@@ -27,6 +27,8 @@ interface Platform {
     fun localFlac(path: String): String? = File(path).takeIf { it.isAbsolute && it.isFile }?.inputStream()?.use { flacDetails(it) }
     /** One of the user's own files, for reading. */
     fun openOwn(id: String): java.io.InputStream? = File(id).takeIf { it.isAbsolute && it.isFile }?.inputStream()
+    /** The list of radio stations that travels with the app, packed. */
+    fun stations(): java.io.InputStream? = null
     val form: Form
     val version: String
     val dir: File
@@ -105,7 +107,7 @@ interface Platform {
 /** The app's parts, once per process. */
 class Bbm(val platform: Platform) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, e -> e.printStackTrace() })
-    init { Net.cacheDir = platform.cache; Net.configureProxy(platform.secret("proxy")?.let(ProxyAddress::read)) }
+    init { Net.cacheDir = platform.cache; Radio.packed = platform::stations; Net.configureProxy(platform.secret("proxy")?.let(ProxyAddress::read)) }
     /** Only what lies behind is painted more simply: from the start on a weak device, later on when pictures are seen to come too late. */ var light by mutableStateOf(platform.weak)
     val library = Library(platform.dir, scope)
     val faces = app.bbmplay.data.Faces(java.io.File(platform.cache, "faces.json"))

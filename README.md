@@ -74,7 +74,7 @@ A new look on every device, player buttons within thumb reach, tidier playlists,
 - Songs, albums, artists, playlists, charts, new releases and moods from YouTube Music
 - Lossless concerts in FLAC, many in 24-bit, from the Internet Archive
 - Free albums in FLAC under Creative Commons licences, and free classical recordings from Wikimedia Commons, each with its licence and maker
-- 50,000 radio stations, some of them lossless
+- 50,000 radio stations, some of them lossless, on a receiver of their own with a tuner and presets. 7,700 of them are kept in the app for when the directory is down
 - Music files on your device, and your own Navidrome or Subsonic server
 - Playlists and liked songs brought over from Spotify, Apple Music and YouTube Music with the file each service gives its users, and public playlists by link from YouTube Music, Deezer, Tidal, JioSaavn and Gaana. No password needed; unsure matches are shown for checking
 

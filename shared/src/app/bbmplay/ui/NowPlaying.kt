@@ -381,7 +381,7 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
                 Box(Modifier.size(44.dp).semantics { contentDescription = "Drag to move" }.pointerInput(i, q.tracks) { detectDragGestures({ step = (st.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }?.size ?: 1).coerceAtLeast(1).toFloat(); held = i; shift = 0f }, { val to = (i + (shift / step).roundToInt()).coerceIn(q.tracks.indices); held = -1; shift = 0f; if (to != i) app.player.move(i, to) }, { held = -1; shift = 0f }) { c, a -> c.consume(); shift = (shift + a.y).coerceIn(-i * step, (q.tracks.lastIndex - i) * step) } }, contentAlignment = Alignment.Center) { Ic(Icons.Rounded.DragHandle, 22.dp, p.faint) } })) { app.player.jump(i) } } } } } }
 
 /** The player over the whole screen. It has a shape for every screen: tall, square, lying down, half folded, and the wide ones. */
-@Composable fun NowPlaying(tones: Tones?, modifier: Modifier = Modifier, close: () -> Unit) { val app = LocalApp.current; val q by app.player.queue.collectAsState(); val t = q.current ?: return; val nav = app.nav; val form = LocalForm.current; val menu = LocalMenu.current; val s by app.player.state.collectAsState(); val tv = form == Form.Tv
+@Composable fun NowPlaying(tones: Tones?, modifier: Modifier = Modifier, close: () -> Unit) { val app = LocalApp.current; val q by app.player.queue.collectAsState(); val t = q.current ?: return; if (t.live) { Receiver(t, modifier, close); return }; val nav = app.nav; val form = LocalForm.current; val menu = LocalMenu.current; val s by app.player.state.collectAsState(); val tv = form == Form.Tv
     val showInlineLyrics = app.library.data.collectAsState().value.settings.playerLyrics && nav.side != "lyrics" && nav.side != "queue"
     val ly = rememberLyrics(if (showInlineLyrics) t else null); val has = (ly as? Load.Done)?.v?.synced == true; val bend = app.fold; val den = LocalDensity.current
     val backdrop = remember { HazeState() }
@@ -465,7 +465,7 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(if (small) 0.dp else 8.dp))
                 foot()
             }
-        } } } }; if (form == Form.Phone) Grip(close) } }
+        } } } }; if (form == Form.Phone) Grip(close = close) } }
 
 /** The other side of the heart, on a computer: one press dislikes the song, the next takes that back. */
 @Composable fun Dislike(t: Track, size: Dp = 38.dp, color: Color = paint.text) { val app = LocalApp.current; val d by app.library.data.collectAsState(); val on = t.id in d.hidden
@@ -510,15 +510,16 @@ private fun tearBlue(dark: Boolean) = if (dark) Color(0xFF5BB4FF) else Color(0xF
         else T("Now playing", Type.item.copy(fontSize = 14.sp)) } }
 
 /** The way out of the player: a grip that is pulled down or touched. It lies over every layout, in the middle of the upper edge. */
-@Composable private fun BoxScope.Grip(close: () -> Unit) {
+@Composable internal fun BoxScope.Grip(color: Color = Color.White.copy(0.55f), close: () -> Unit) {
     val shut by rememberUpdatedState(close)
     Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).size(96.dp, 28.dp).pointerInput(Unit) { var y = 0f; detectVerticalDragGestures(onDragStart = { y = 0f }, onDragEnd = { if (y > 24.dp.toPx()) shut() }) { c, d -> c.consume(); y += d } }.tap(CircleShape, onClick = close).semantics { contentDescription = "Close the player" }) {
-        Box(Modifier.align(Alignment.TopCenter).padding(top = 6.dp).size(40.dp, 4.5.dp).background(Color.White.copy(0.55f), CircleShape)) } }
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 6.dp).size(40.dp, 4.5.dp).background(color, CircleShape)) } }
 
 /** The faces of the player on the glass of the app's own bar, with its Home in front. The music plays on when one goes there. */
-@Composable private fun HomeAndFaces() { val nav = LocalApp.current.nav
-    val l = listOf(Triple("home", "Home", Icons.Rounded.Home), Triple("cover", "Player", Icons.Rounded.MusicNote), Triple("lyrics", "Lyrics", Icons.Rounded.Lyrics), Triple("queue", "Up next", Icons.AutoMirrored.Rounded.QueueMusic))
-    val at = when (nav.side) { "lyrics" -> 2; "queue" -> 3; else -> 1 }
+/** A station has no words, so there the bar has one face less. */
+@Composable internal fun HomeAndFaces(live: Boolean = false) { val nav = LocalApp.current.nav
+    val l = listOf(Triple("home", "Home", Icons.Rounded.Home), Triple("cover", "Player", Icons.Rounded.MusicNote), Triple("lyrics", "Lyrics", Icons.Rounded.Lyrics), Triple("queue", "Up next", Icons.AutoMirrored.Rounded.QueueMusic)).let { l -> if (live) listOf(l[0], Triple("cover", "Receiver", Icons.Rounded.Radio), Triple("queue", "Stations", l[3].third)) else l }
+    val at = when (nav.side) { "lyrics" -> if (live) 1 else 2; "queue" -> l.lastIndex; else -> 1 }
     Box(Modifier.widthIn(max = 500.dp).fillMaxWidth().height(Bar.Tall)) { SmokePane()
         Glider(l.size, at, Modifier.fillMaxSize().padding(horizontal = Bar.Inset), glass = true, inset = Bar.Inset, name = { l[it].second }, onPick = { i -> if (i == 0) nav.go(Page.Home) else nav.side = l[i].first }) { i, c -> Ic(l[i].third, Bar.Sign, c) } } }
 
