@@ -19,6 +19,7 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import app.bbmplay.*
+import app.bbmplay.audio.After
 import app.bbmplay.data.*
 import app.bbmplay.data.Card
 import kotlinx.coroutines.*
@@ -122,9 +123,9 @@ internal fun allOf(app: Bbm, id: String, name: String, menu: (Menu?) -> Unit, kn
     OnBack(part.name != "Overview" && page.part == "Overview") { tab = "Overview" }
     fun pick(n: String) { tab = n; sc.launch { if (st.firstVisibleItemIndex > 0) st.scrollToItem(1) } }
     val self = Card(Kind.Artist, id, name, "Artist", art)
-    fun play() { val t = a?.top?.ifEmpty { null } ?: mine; if (t.isNotEmpty()) app.player.play(t, 0, name, station = a?.radio) else app.say("Nothing to play here") }
-    fun shuffle() { if (a == null) return app.player.play(mine, 0, name, shuffle = true); app.scope.launch { val t = runCatching { YtMusic.radio(null, a.shuffle ?: a.radio).tracks }.getOrNull()?.ifEmpty { null } ?: a.top; if (t.isNotEmpty()) app.player.play(t, 0, name, station = a.radio) } }
-    fun station() { app.scope.launch { runCatching { YtMusic.radio(null, a?.radio) }.onSuccess { r -> app.player.play(r.tracks, 0, "Station: $name", station = a?.radio) }.onFailure { app.say("That didn't load") } } }
+    fun play() { val t = a?.top?.ifEmpty { null } ?: mine; if (t.isNotEmpty()) app.player.play(t, 0, name, station = a?.radio, after = After.Similar) else app.say("Nothing to play here") }
+    fun shuffle() { if (a == null) return app.player.play(mine, 0, name, shuffle = true); app.scope.launch { val t = runCatching { YtMusic.radio(null, a.shuffle ?: a.radio).tracks }.getOrNull()?.ifEmpty { null } ?: a.top; if (t.isNotEmpty()) app.player.play(t, 0, name, station = a.radio, after = After.Similar) } }
+    fun station() { app.scope.launch { runCatching { YtMusic.radio(null, a?.radio) }.onSuccess { r -> app.player.play(r.tracks, 0, "Station: $name", station = a?.radio, after = After.Station) }.onFailure { app.say("That didn't load") } } }
     fun others(all: Boolean) { val t = a?.top?.ifEmpty { null } ?: mine; menu(Menu.Quick(name, acts = buildList { if (all && a?.radio != null) add(QuickAct(Icons.Rounded.Sensors, "Start a station", "Endless songs like these") { station() }); if (t.isNotEmpty()) { add(QuickAct(Icons.AutoMirrored.Rounded.PlaylistPlay, "Play top songs next") { app.player.playNext(t); app.say("Plays next") }); add(QuickAct(Icons.AutoMirrored.Rounded.QueueMusic, "Add top songs to Queued songs") { app.player.add(t); app.say("Added to Queued songs") }) }
         if (id.startsWith("UC")) add(QuickAct(Icons.Rounded.Download, "Download all songs") { allOf(app, id, name, menu, a) })
         if (id.startsWith("UC") && !tv) add(QuickAct(Icons.Rounded.IosShare, "Share") { app.platform.share(name, "$name\nhttps://music.youtube.com/channel/$id") }) })) }
@@ -181,7 +182,7 @@ internal fun allOf(app: Bbm, id: String, name: String, menu: (Menu?) -> Unit, kn
                     item { Column { Count(count(mine.size, "Songs")); BigPlay(mine, name, Modifier.padding(horizontal = sd)) } }; g.forEach { (t, x) -> item { Heading(t, modifier = Modifier.padding(top = 14.dp)) }; items(x.size) { i -> SongRow(x[i]) { app.player.play(x, i, name) } } } }
                 else -> { when (s) { Load.Busy -> item { Busy() }; is Load.Failed -> { if (mine.isNotEmpty()) { item { Heading("Your songs") }; items(mine.size) { i -> SongRow(mine[i]) { app.player.play(mine, i, name) } } }; item { Sorry(s.why) { l.again() } } }
                     is Load.Done -> { val top = a!!.top; val new = tiles(parts.filter { it.name == "Albums" || it.name == "Singles" }.flatMap { it.shelves }).filter { year(it) > 0 }.maxByOrNull(::year)
-                        val best = @Composable { m: Modifier -> Grouped(m, inset = 14.dp, radius = 24.dp) { top.take(5).forEachIndexed { i, t -> SongRow(t, number = i + 1, pad = 8.dp) { app.player.play(top, i, name) } } } }
+                        val best = @Composable { m: Modifier -> Grouped(m, inset = 14.dp, radius = 24.dp) { top.take(5).forEachIndexed { i, t -> SongRow(t, number = i + 1, pad = 8.dp) { app.player.play(top, i, name, after = After.Similar) } } } }
                         if (wide && top.isNotEmpty() && new != null) item { Row(Modifier.fillMaxWidth().padding(top = 8.dp)) { Column(Modifier.weight(1f)) { Heading("Top songs", more = { pick("Songs") }); best(Modifier.padding(start = sd, end = 20.dp)) }; Column(Modifier.width(300.dp).padding(end = sd)) { Heading("Newest release", pad = 0.dp); Newest(new, true) } } }
                         else { if (new != null) item { Box(Modifier.padding(horizontal = sd).padding(top = 6.dp, bottom = 10.dp)) { Newest(new, false) } }
                             if (top.isNotEmpty()) item { Column { Heading("Top songs", more = { pick("Songs") }); best(Modifier.padding(horizontal = sd)) } } }

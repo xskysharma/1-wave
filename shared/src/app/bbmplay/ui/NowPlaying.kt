@@ -361,8 +361,8 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
     fun carry(from: Int, to: Int) { upwards = to < from; along = to; app.player.move(from, to) }
     val target = if (held < 0) -1 else (held + (shift / step).roundToInt()).coerceIn(q.tracks.indices)
      LaunchedEffect(q.current?.id) { if (held < 0 && q.index in q.tracks.indices) { if (focus != null) st.scrollToItem(q.index) else st.animateScrollToItem(q.index) } }
-    Column(modifier) { Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Up next", Type.head); T("${(q.tracks.size - q.index - 1).coerceAtLeast(0)} left", Type.small, color = p.soft) }
-            Pill(if (q.once) "Stop at end" else "Play once", if (q.once) Icons.Rounded.Check else Icons.Rounded.PlayArrow) { app.player.playOnce(!q.once); app.say(if (!q.once) "Playing in this order, then stopping" else "Using your playback settings") }
+    Column(modifier) { Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Up next", Type.head); T("${(q.tracks.size - q.index - 1).coerceAtLeast(0)} left" + (if (q.repeat != Repeat.Off) "" else if (q.open) ", then similar songs" else ", then it stops"), Type.small, color = p.soft, lines = 2) }
+            val ends = !q.open && q.repeat == Repeat.Off; Pill(if (ends) "Endless" else "Stop at end", if (ends) Icons.Rounded.AllInclusive else Icons.AutoMirrored.Rounded.LastPage) { if (ends) { app.player.goOn(true); app.say("Similar songs follow this time") } else { app.player.stopAtEnd(); app.say("Only these songs, then it stops") } }
         if (LocalForm.current != Form.Tv) { Spacer(Modifier.width(4.dp))
                 // A press by mistake can be taken back for a while.
                 var gone by remember { mutableStateOf<List<Track>>(emptyList()) }; LaunchedEffect(gone) { if (gone.isNotEmpty()) { delay(9000); gone = emptyList() } }
