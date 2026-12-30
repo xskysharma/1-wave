@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.bbmplay.audio.Repeat
 import app.bbmplay.data.*
 import org.junit.*
 import org.junit.Assert.*
@@ -36,7 +37,9 @@ class LeaveTest {
     private fun quiet(s: PlayService) { assertFalse("no sound", app.player.state.value.playing); assertFalse(app.engine.playing); assertNull("no session", session(s)); assertTrue("no service", shadowOf(s).isStoppedBySelf) }
 
     /** Android's floating window: with room for three buttons the heart is among them, and it works from there. */
-    @Test @Config(sdk = [36]) fun theHeartInTheFloatingWindow() { Assume.assumeFalse(tv); play(); val m = rule.activity; pass(200)
+    @Test @Config(sdk = [36]) fun theHeartInTheFloatingWindow() { Assume.assumeFalse(tv); play(); val m = rule.activity
+        // The simulator's clock can run a silent song to its end at once. On repeat it stays the song whose heart is pressed.
+        rule.runOnUiThread { app.player.cycleRepeat() }; assertEquals(Repeat.One, app.player.queue.value.repeat); pass(200)
         fun names(n: Int) = m.shape(n).actions.map { it.title.toString() }
         assertEquals(listOf("Like", "Pause", "Next"), names(3)); assertEquals(listOf("Previous", "Pause", "Next", "Like"), names(5)); assertEquals("still1.wav", m.shape(3).title); assertEquals("Nobody", m.shape(3).subtitle)
         val t = app.player.queue.value.current!!
