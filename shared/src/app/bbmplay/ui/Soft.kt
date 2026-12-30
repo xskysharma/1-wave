@@ -57,6 +57,9 @@ private class Clay(val top: Color, val bottom: Color, val shade: Color, val shin
 private fun clay(p: Paint) = if (p.dark) Clay(Color(0xFF3A3C44), Color(0xFF1D1E23), Color.Black.copy(0.62f), Color.White.copy(0.10f), Brush.verticalGradient(listOf(Color.White.copy(0.34f), Color.White.copy(0.10f), Color.White.copy(0.05f))))
     else Clay(lerp(p.card, Color.White, 0.8f), lerp(p.card, p.text, 0.10f), lerp(p.soft, p.text, 0.3f).copy(0.27f), Color.White, Brush.verticalGradient(listOf(p.text.copy(0.10f), p.text.copy(0.26f))))
 
+/** A sign on a raised key: in the colour it was asked for where that can be seen on both ends of the key, and otherwise in the page's own. */
+internal fun keyInk(c: Color, p: Paint): Color { val k = clay(p); return if (listOf(k.top, k.bottom).all { val g = it.copy(alpha = 1f); contrast(c.compositeOver(g), g) >= 3f }) c else p.text }
+
 /** A soft edge without blur: thin rings laid over each other, each a little wider and all of them faint. */
 private fun DrawScope.halo(color: Color, wide: Float, move: Offset, inset: Float = 0f, round: Float = size.minDimension / 2) { val n = if (size.minDimension < 46.dp.toPx() || inset < 0f) 5 else 9; val a = 1f - (1f - color.alpha).pow(1.6f / n)
     for (i in n downTo 1) { val e = wide * i / n; val z = Size(size.width + 2 * e, size.height + 2 * e); drawRoundRect(color.copy(alpha = a * (1f - 0.75f * i / n)), Offset(move.x - e, move.y - e), z, CornerRadius(round + e)) } }

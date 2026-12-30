@@ -42,11 +42,11 @@ class WidgetTest {
             val at = Rect(); val room = Rect(0, 0, v.width, v.height)
             for (x in all(v).filter { shown(it) && it.id != View.NO_ID }) {
                 val what = "$name $w x $h ${runCatching { c.resources.getResourceEntryName(x.id) }.getOrDefault("?")}"
-                at.set(0, 0, x.width, x.height); (v as ViewGroup).offsetDescendantRectToMyCoords(x, at)
+                at.set(0, 0, x.width, x.height); (v as ViewGroup).offsetDescendantRectToMyCoords(x, at); if (x.id == R.id.w_play) at.inset(x.width / 9, x.width / 9) // its glow may be cut, the button not
                 assertTrue("$what lies at $at in $room", room.contains(at)); assertTrue("$what has no room: $at", !at.isEmpty || x is TextView && x.text.isEmpty())
                 if (x is ImageButton) assertTrue("$what is too small to touch: ${x.width / density} x ${x.height / density}", x.width / density >= 31 && x.height / density >= 34)
                 if (x is TextView && x.text.isNotEmpty()) assertTrue("$what is cut: ${x.height} of ${x.layout.height}", x.height >= x.layout.height)
-                val p = x.parent as View; if (p !== v) assertTrue("$what leaves its row: ${x.top}..${x.bottom} of ${p.height}", x.top >= 0 && x.bottom <= p.height && x.left >= 0 && x.right <= p.width)
+                val p = x.parent as View; if (p !== v) if (x.id != R.id.w_play /* it glows past its row */) assertTrue("$what leaves its row: ${x.top}..${x.bottom} of ${p.height}", x.top >= 0 && x.bottom <= p.height && x.left >= 0 && x.right <= p.width)
             }
             assertTrue("play is always there", shown(v.findViewById(R.id.w_play)))
         }
@@ -78,6 +78,14 @@ class WidgetTest {
         assertEquals("LIVE", show(356, 244, station.copy(playing = false)).findViewById<TextView>(R.id.w_live).text.toString()); assertTrue(show(356, 244, station.copy(more = true)).findViewById<View>(R.id.w_next).let(::shown))
         assertEquals("Live • India • Kannada • Jazz", show(250, 56, station).findViewById<TextView>(R.id.w_artist).text.toString())
         assertFalse(show(356, 244, song).let { it.findViewById<View>(R.id.w_live).let(::shown) || it.findViewById<View>(R.id.w_dial).let(::shown) })
+    }
+    /** The play button wears the accent of the settings, and its sign can be seen on both ends of the colour. */
+    @Test fun theButtonGlowsInTheAccent() {
+        for (a in app.bbmplay.ui.Accents.map { it.key } + listOf(null, app.bbmplay.ui.MONO, 0xFF00FFFF, 0xFF101010)) {
+            val (from, to, ink) = Widget.glowing(a); for (k in listOf(from, to)) { val l = listOf(Color.luminance(k), Color.luminance(ink)).sorted(); assertTrue("$a ${(l[1] + 0.05) / (l[0] + 0.05)}", (l[1] + 0.05) / (l[0] + 0.05) >= 3) }
+        }
+        fun middle(a: Long?) = (show(356, 244, song.copy(accent = a)).findViewById<ImageButton>(R.id.w_play).drawable as android.graphics.drawable.BitmapDrawable).bitmap.let { it.copy(Bitmap.Config.ARGB_8888, false).getPixel(it.width / 2, it.height * 3 / 4) }
+        assertNotEquals(middle(null), middle(0xFF0B79D0)); assertTrue(Color.blue(middle(0xFF0B79D0)) > Color.red(middle(0xFF0B79D0))); assertTrue(Color.red(middle(null)) > Color.green(middle(null)))
     }
     @Test fun knowsItsSizes() {
         val o = Bundle(); assertEquals(1, Widget.sizes(o).size); assertEquals(1, Widget.sizes(null).size)

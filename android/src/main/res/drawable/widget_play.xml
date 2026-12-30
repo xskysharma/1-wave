@@ -1,3 +1,8 @@
-<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#40000000">
-    <item><shape android:shape="oval"><solid android:color="#FFFFFFFF" /></shape></item>
-</ripple>
+<!-- The play button before the widget is drawn, and in the list of widgets. Widget.kt paints it in the chosen accent. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="64dp" android:height="64dp" android:gravity="center"><shape android:shape="oval"><gradient android:type="radial" android:gradientRadius="32dp" android:startColor="#80FF4790" android:centerColor="#70FF4790" android:endColor="#00FF4790" /></shape></item>
+    <item android:width="50dp" android:height="50dp" android:gravity="center"><shape android:shape="oval"><gradient android:angle="270" android:startColor="#FF8A8D96" android:endColor="#FF45474F" /></shape></item>
+    <item android:width="48dp" android:height="48dp" android:gravity="center"><shape android:shape="oval"><solid android:color="#FF2E3036" /></shape></item>
+    <item android:width="45dp" android:height="45dp" android:gravity="center"><shape android:shape="oval"><gradient android:angle="315" android:startColor="#FFC552D6" android:endColor="#FFFF4790" /></shape></item>
+    <item android:width="22dp" android:height="22dp" android:gravity="center" android:drawable="@drawable/widget_go" />
+</layer-list>

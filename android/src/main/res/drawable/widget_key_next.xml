@@ -1,0 +1,7 @@
+<!-- An icon on a raised round button. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="44dp" android:height="44dp" android:gravity="center"><shape android:shape="oval"><gradient android:type="radial" android:gradientRadius="22dp" android:startColor="#8C000000" android:centerColor="#80000000" android:endColor="#00000000" /></shape></item>
+    <item android:width="40dp" android:height="40dp" android:gravity="center"><shape android:shape="oval"><gradient android:angle="270" android:startColor="#FF8A8D96" android:endColor="#FF303138" /></shape></item>
+    <item android:width="38dp" android:height="38dp" android:gravity="center"><shape android:shape="oval"><gradient android:angle="270" android:startColor="#FF3A3C44" android:endColor="#FF1D1E23" /></shape></item>
+    <item android:width="20dp" android:height="20dp" android:gravity="center" android:drawable="@drawable/widget_next" />
+</layer-list>
