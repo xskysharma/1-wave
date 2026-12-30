@@ -102,7 +102,7 @@ class OwnFiles(private val cache: File, private val tool: Tool) {
         for (batch in files.chunked(32)) {
             ensureActive()
             val out = batch.map { f -> async {
-                known[f.id]?.takeIf { it.at == f.at && (it.v >= READ || !it.track.flac) } ?: gate.withPermit {
+                known[f.id]?.takeIf { it.at == f.at && (it.v >= READ || !it.track.flac) && there(it.track.art) } ?: gate.withPermit {
                     try { Seen(f.at, one(f), READ).also { fresh.incrementAndGet() } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
                 }
             } }.awaitAll()
@@ -118,6 +118,8 @@ class OwnFiles(private val cache: File, private val tool: Tool) {
 
     fun one(f: Found): Track = (if (Formats.ending(f.name) in setOf("flac", "fla")) f.open?.let { o -> runCatching { o().use { FlacFile.read(it) { k -> kept(k).length() > 0 } } }.getOrNull() } else null)?.let { flac(f, it) } ?: other(f)
 
+    /** Whether a picture taken out of a file is still here: it may have been cleared away, and is then taken out again. */
+    private fun there(art: String?) = art == null || !art.startsWith("file:") || runCatching { File(java.net.URI(art)).length() > 0 }.getOrDefault(false)
     private fun kept(key: String) = File(cache, "covers/$key.jpg")
     private fun guess(f: Found) = f.name.substringBeforeLast('.').replace(Regex("^\\d{1,3}[ .-]+"), "").split(" - ", limit = 2)
     /** FLAC is read here: every artist, the place on the album and the exact format, and hundreds of files in the time FFmpeg needs to start for one. */

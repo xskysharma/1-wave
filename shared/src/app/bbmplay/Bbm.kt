@@ -119,6 +119,7 @@ class Bbm(val platform: Platform) {
     val streams = Streams(library, songs, platform::metered, platform::second, ::server).also { songs.renew = it::renewed }
     val engine = platform.engine(songs, streams::key)
     val player = Player(engine, scope, library, streams::of)
+    val covers = KeptCovers(File(platform.dir, "covers"))
     val downloads = Downloads(this)
     val importer = Importer(scope, File(platform.dir, "import.json"), library, YtMusic::candidates, YtMusic::track, ::wholeList, ::ownFlac)
     private suspend fun wholeList(card: Card, found: (Int) -> Unit): app.bbmplay.data.Collection {
@@ -283,6 +284,7 @@ class Bbm(val platform: Platform) {
     init {
         library.data.value.settings.let { YtMusic.region = it.region ?: platform.country; YtMusic.language = it.language ?: platform.language }
         scope.launch { delay(3000); downloads.resume() }
+        scope.launch { covers.open(); delay(6000); downloads.fetchCovers() }
         // The song that was playing last is looked up before anybody presses play; the first search of a session takes longest.
         scope.launch { delay(1500); val t = player.queue.value.current; if (t?.source == Source.YouTube && !player.state.value.playing) try { streams.of(t) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Play asks again and says why. */ } }
         scope.launch { library.unsaved.collect { if (it) say("Your library couldn't be saved. Check the free space on this device") } }
@@ -522,7 +524,7 @@ class Downloads(private val app: Bbm) {
         } else null
         val track = if (details != null) t.copy(quality = details) else t
         val at = app.platform.store(f, track, s.codec, app.library.data.value.settings.downloadPlace)
-        app.library.downloaded(Downloaded(track, at, f.length(), if (track.lossless) track.quality!! else s.codec, s.kbps, System.currentTimeMillis())); work.remove(t.id); leave(t.id); jobs.removeAll { it.track.id == t.id }; round++; fresh.remove(t.id); fresh.add(0, t.id); note()
+        app.library.downloaded(Downloaded(track, at, f.length(), if (track.lossless) track.quality!! else s.codec, s.kbps, System.currentTimeMillis())); work.remove(t.id); leave(t.id); jobs.removeAll { it.track.id == t.id }; round++; fresh.remove(t.id); fresh.add(0, t.id); note(); app.scope.launch { app.covers.keep(track.art) }
         if (jobs.isEmpty()) { done = t; app.platform.loaded(t, round); app.scope.launch { delay(2600); if (done === t) done = null }; if (jobs.isEmpty()) round = 0 }; run()
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
         currentCoroutineContext().ensureActive()
@@ -540,7 +542,14 @@ class Downloads(private val app: Bbm) {
         if (jobs.none { it.open }) app.say("Check Downloads for unfinished songs")
         run()
     } } }
-    fun delete(id: String) { app.library.data.value.downloads[id]?.let { app.platform.remove(it.file) }; app.library.forgetDownload(id) }
+    /** Songs that an earlier version downloaded get their covers too, without being downloaded again. */
+    suspend fun fetchCovers() { var missed = 0
+        for (t in app.library.data.value.downloads.values.map { it.track }) { val art = t.art?.takeIf { it.startsWith("http") } ?: continue; if (app.covers.of(art) != null) continue
+            if (app.library.data.value.settings.downloadWifi && app.platform.metered()) return
+            if (!has(t.id)) continue
+            if (app.covers.keep(art)) missed = 0 else if (++missed == 3) return
+            delay(150) } }
+    fun delete(id: String) { val x = app.library.data.value.downloads[id]; x?.let { app.platform.remove(it.file) }; app.library.forgetDownload(id); x?.let { app.covers.drop(it.track.art, app.library.data.value.downloads.values.map { d -> d.track }) } }
 }
 
 /** New versions, from the app's own releases. */
