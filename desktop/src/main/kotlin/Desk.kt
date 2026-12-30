@@ -30,6 +30,7 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
         val ffmpeg: String = parts?.let { File(it, if (windows) "ffmpeg.exe" else "ffmpeg") }?.takeIf { it.exists() }?.path ?: "ffmpeg"
     }
     override val form get() = Form.Desk
+    override val voice: Voice? by lazy { if (Ear.library == null) null else Ear(File(dir, "voice")) }
     override fun lens() = bend()
     override fun settled(b: androidx.compose.ui.graphics.ImageBitmap) = b.also { it.asSkiaBitmap().setImmutable() }
     override val version: String = System.getProperty("bbmplay.version") ?: "2.0.11"

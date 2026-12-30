@@ -44,7 +44,7 @@ class LayoutTest {
         suspend fun press(what: String, first: Boolean = false) { val l = nodes().filter { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(what) == true && it.config.getOrNull(SemanticsActions.OnClick) != null }; assertTrue("$name: $what is there", l.isNotEmpty()); val n = if (first) l.minBy { it.boundsInRoot.left } else l.first(); n.config[SemanticsActions.OnClick].action!!.invoke(); run() }
         fun shot(n: String) { System.getenv("SHOTS")?.let { File(it).mkdirs(); File(it, "$n.png").writeBytes(sc.render(t).encodeToData()!!.bytes) } } }
     private suspend fun scene(app: Bbm, form: Form, w: Int, h: Int, name: String, den: Float = System.getenv("DEN")?.toFloat() ?: 1f, more: suspend Scene.() -> Unit) { YtMusic.region = "IN"; YtMusic.language = "en"
-        val s = Scene(ImageComposeScene((w * den).toInt(), (h * den).toInt(), Density(den), coroutineContext = Dispatchers.Main) { BbmApp(app, form, still = true) }, name)
+        val s = Scene(ImageComposeScene((w * den).toInt(), (h * den).toInt(), Density(den), coroutineContext = Dispatchers.Main) { if (System.getenv("BAR") == null || form != Form.Desk) BbmApp(app, form, still = true) else androidx.compose.foundation.layout.Column { TitleRow("Neon Rivers • Kabir Sen", true, true, false, {}, {}, {}, lead = { Ways(app.nav, it) }) { it() }; androidx.compose.runtime.CompositionLocalProvider(LocalWays provides true) { BbmApp(app, form, still = true) } } }, name)
         try { s.run(130); s.shot(name); s.more() } finally { s.sc.close(); app.scope.cancel() } }
     private fun want(n: String) = System.getenv("SHOT")?.split(',')?.any { n.startsWith(it) } != false
 
