@@ -241,6 +241,17 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
         if (at < 0) { at = places.count { it < q.index }; l.add(at, now) }
         _queue.value = q.copy(tracks = l, index = at); order = l; again(); remember()
     }
+    /** Brings back the songs that stood at [gone] in [was], the queued songs as they were. What plays goes on; when it plays from this list, they come back there too. */
+    fun unqueued(was: List<Track>, gone: Set<Int>) {
+        val now = library.data.value.queuedSongs; val left = was.indices.filter { it !in gone }
+        // Something else has been done to the list since: then they join its end.
+        if (now.map { it.id } != left.map { was[it].id }) { add(gone.sorted().mapNotNull(was::getOrNull)); return }
+        val q = _queue.value; val live = q.playsQueued(now)
+        library.editQueued { was }
+        if (!live) return
+        val at = (if (q.tracks.size == now.size) left.getOrNull(q.index) else gone.firstOrNull { was.getOrNull(it)?.id == q.current?.id }) ?: return
+        _queue.value = q.copy(tracks = was, index = at); order = was; again(); remember()
+    }
     private fun insert(t: List<Track>, at: Int) {
         if (_queue.value.index < 0) return play(t)
         _queue.update { q -> val l = q.tracks.toMutableList(); l.addAll(at, t); q.copy(tracks = l) }; order = if (_queue.value.shuffled) order + t else _queue.value.tracks; again(); remember()

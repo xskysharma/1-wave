@@ -69,11 +69,9 @@ class WalkTest {
             app.nav.go(Page.Mine2("liked"))
         }
         pass(900)
-        rule.onNodeWithContentDescription("Newest").assertIsSelected()
-        page(true, 0.55f)
-        rule.onNodeWithContentDescription("Title").assertIsSelected()
-        page(false, 0.55f)
-        rule.onNodeWithContentDescription("Newest").assertIsSelected()
+        // The order of a list is remembered, so a sweep doesn't change it by accident: it is chosen from a list.
+        rule.onNodeWithText("Newest", useUnmergedTree = true).performClick(); pass(900); rule.onNodeWithText("Title", useUnmergedTree = true).performClick(); pass(900)
+        assertEquals("Title", app.library.data.value.orders["liked"]); page(true, 0.55f); assertEquals("Title", app.library.data.value.orders["liked"]); assertEquals(Page.Mine2("liked"), app.nav.current.page)
         page(false, 0.55f)
         assertEquals(Page.Home, app.nav.current.page)
         rule.runOnUiThread { app.nav.go(Page.Studio) }; pass(900); val was = app.nav.studio; page(true, 0.25f); assertEquals(was + 1, app.nav.studio); page(false, 0.09f); assertEquals(was, app.nav.studio) }
@@ -159,6 +157,13 @@ class WalkTest {
         val row = step(KeyEvent.KEYCODE_DPAD_DOWN); assertTrue("the shortcuts: $row", row.isNotEmpty() && !row.startsWith("Album")); snap("tv-home-row")
         var n = 0; while (!app.nav.inBar && n++ < 14) step(KeyEvent.KEYCODE_DPAD_DOWN); assertTrue("down leads to the song at last", app.nav.inBar); step(KeyEvent.KEYCODE_DPAD_UP); assertFalse(app.nav.inBar)
     }
+    /** On a television OK steps into a graph, Left and Right walk along it, and Back steps out of it and not off the page. */
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi-keyshidden-dpad") fun graphByRemote() { Assume.assumeTrue(app.platform.form == Form.Tv)
+        app.library.settings { it.copy(welcomed = true, updates = false) }; rule.runOnUiThread { repeat(4) { app.library.listened(Track("id$it", "Song $it", listOf(Ref("Singer $it"))), 300) }; app.nav.go(Page.Rotation) }; pass(2000)
+        fun bar() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().lastOrNull()?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.firstOrNull().orEmpty()
+        var n = 0; while (!bar().startsWith("Day by day") && n++ < 6) { key(KeyEvent.KEYCODE_DPAD_DOWN); pass(300) }; val first = bar(); assertTrue(first, first.startsWith("Day by day. Today")); snap("tv-graph")
+        key(KeyEvent.KEYCODE_DPAD_CENTER); pass(300); key(KeyEvent.KEYCODE_DPAD_LEFT); pass(300); val next = bar(); assertTrue(next, next.startsWith("Day by day") && next != first); key(KeyEvent.KEYCODE_DPAD_RIGHT); pass(300); assertEquals(first, bar())
+        key(KeyEvent.KEYCODE_BACK); pass(300); assertEquals(Page.Rotation, app.nav.current.page); key(KeyEvent.KEYCODE_DPAD_DOWN); pass(300); assertNotEquals(first, bar()) }
     /** Every page of a television by remote alone: what the remote is on is always there and wholly in sight, every row leads on, the rail gives back the place one left, and Back goes one place at a time. */
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi-keyshidden-dpad") fun everyPageByRemote() {
         Assume.assumeTrue(app.platform.form == Form.Tv); val nav = app.nav; val wrong = ArrayList<String>()

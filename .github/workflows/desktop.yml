@@ -57,7 +57,7 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with: { name: "sound-${{ matrix.system }}", path: tools }
       - run: chmod +x tools/*; ls -l tools; tools/ffmpeg* -hide_banner -version | head -n 1; echo "$PWD/tools" >> "$GITHUB_PATH"
-      - run: ./gradlew -Pdesktop :desktop:classpath :desktop:test --tests '*SoundTest*' --tests '*TasteTest*' --tests '*ReadTest*' --tests '*LatinTest*' --tests '*LoadTest*' --tests '*PlayerTest*' --tests '*EngineTest.aBroken*' --tests '*EngineTest.gapless*' --tests '*EngineTest.cross*' --tests '*EngineTest.seeks*' --tests '*EngineTest.says*'
+      - run: ./gradlew -Pdesktop :desktop:classpath :desktop:test --tests '*SoundTest*' --tests '*TasteTest*' --tests '*ReadTest*' --tests '*LatinTest*' --tests '*VoiceTest*' --tests '*LoadTest*' --tests '*PlayerTest*' --tests '*EngineTest.aBroken*' --tests '*EngineTest.gapless*' --tests '*EngineTest.cross*' --tests '*EngineTest.seeks*' --tests '*EngineTest.says*'
       - run: bash packaging/app.sh ${{ matrix.system }} "$(ls tools/ffmpeg*)" app
       - name: Packages for Linux
         if: matrix.system == 'linux-x64'
