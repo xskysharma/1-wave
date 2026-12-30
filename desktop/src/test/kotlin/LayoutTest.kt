@@ -35,7 +35,7 @@ class LayoutTest {
     private class Scene(val sc: ImageComposeScene, val name: String) {
         var t = 0L
         suspend fun run(n: Int = 60) { repeat(n) { t += 32_000_000; sc.render(t); delay(8) } }
-        private fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
+        fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
         fun nodes() = sc.semanticsOwners.flatMap { all(it.unmergedRootSemanticsNode) }
         fun said(what: String) = nodes().filter { n -> n.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(what) == true || n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == what } == true }
         fun keys(what: String) = nodes().count { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(what) == true && it.config.getOrNull(SemanticsActions.OnClick) != null }
@@ -54,9 +54,40 @@ class LayoutTest {
         for ((n, page) in listOf("explore" to Page.Explore, "library" to Page.Mine, "liked" to Page.Mine2("liked"), "settings" to Page.SettingsPage, "studio" to Page.Studio)) for (f in listOf(Form.Desk, Form.Tv)) { val name = "page-${f.name.lowercase()}-$n"; if (!want(name)) continue
             val a = app(f) { it.library.settings { s -> s.copy(look = Look.Dark) } }; a.nav.go(page); if (n == "settings") a.nav.part = "Look"; a.start(); if (f == Form.Desk) scene(a, f, 1300, 860, name) {} else scene(a, f, 960, 540, name) {} }
     }
+    /** Back retraces the way, Forward leads along it again, and a new way ends it. */
+    @Test fun backAndForward() = runBlocking(Dispatchers.Main) { val a = app(Form.Desk); val n = a.nav; assertFalse(n.canNext)
+        n.go(Page.Explore); n.go(Page.RadioPage); val radio = n.current.key; assertTrue(n.back()); assertEquals(Page.Explore, n.current.page); assertTrue(n.back()); assertEquals(Page.Home, n.current.page); assertFalse("nothing before Home", n.canBack)
+        assertTrue(n.next()); assertEquals(Page.Explore, n.current.page); assertTrue(n.next()); assertEquals("the very page, where it was scrolled to", radio, n.current.key); assertFalse(n.next())
+        n.back(); n.back(); n.next(); n.back(); assertEquals(Page.Home, n.current.page); n.next(); n.next(); assertEquals(radio, n.current.key)
+        n.back(); n.go(Page.Mine2("liked")); assertFalse("a new way", n.canNext); a.scope.cancel() }
+    /** With the keyboard alone: arrows reach the page and stay clear of the bar, Space plays, pages turn, and what is written stays text. */
+    @Test fun byKeyboard() = runBlocking(Dispatchers.Main) { val a = app(Form.Desk) { it.library.settings { s -> s.copy(look = Look.Black) } }; val list = a.library.data.value.playlists.first { it.name == "Road trip" }; a.nav.go(Page.OwnList(list.id)); a.start()
+        scene(a, Form.Desk, 1300, 760, "keys-start") {
+            suspend fun hit(k: androidx.compose.ui.input.key.Key, alt: Boolean = false, ctrl: Boolean = false) { for (t in listOf(androidx.compose.ui.input.key.KeyEventType.KeyDown, androidx.compose.ui.input.key.KeyEventType.KeyUp)) { val e = androidx.compose.ui.input.key.KeyEvent(k, t, isAltPressed = alt, isCtrlPressed = ctrl); if (!sc.sendKeyEvent(e)) a.nav.keys!!.invoke(e) }; run(12) }
+            val key = androidx.compose.ui.input.key.Key
+            fun on() = nodes().lastOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true && it.config.getOrNull(SemanticsActions.OnClick) != null }
+            fun name() = on()?.let { n -> n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: all(n).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.joinToString { it.text } }
+            val was = a.player.state.value.playing; hit(key.Spacebar); assertNotEquals("Space", was, a.player.state.value.playing); hit(key.Spacebar); assertEquals(was, a.player.state.value.playing)
+            hit(key.DirectionDown); assertNotNull("the first arrow is on the page", on()); assertTrue(on()!!.boundsInRoot.left > 230); val seen = ArrayList<String>()
+            repeat(14) { hit(key.DirectionDown); on()?.let { n -> seen += name().orEmpty(); if (seen.last().contains("Asha") || seen.last().contains("Kabir") || seen.last().contains("Mira")) assertTrue("clear of the bar: ${seen.last()} ${n.boundsInRoot}", n.boundsInRoot.bottom < 760 - 14 - 66 + 2) } }
+            println("walked: $seen"); shot("keys-list"); assertTrue("walks the songs: $seen", seen.distinct().size >= 5)
+            repeat(3) { hit(key.DirectionUp) }; repeat(5) { if (on()!!.boundsInRoot.right > 240) hit(key.DirectionLeft) }; shot("keys-left"); assertTrue("out to the sidebar: ${name()}", on()!!.boundsInRoot.right < 240)
+            hit(key.DirectionLeft, alt = true); assertEquals(Page.Home, a.nav.current.page); hit(key.DirectionRight, alt = true); assertTrue(a.nav.current.page is Page.OwnList)
+            hit(key.B, ctrl = true); assertTrue(a.library.data.value.settings.slimSidebar); hit(key.B, ctrl = true)
+            hit(key.Slash, ctrl = true); run(20); assertTrue(said("Keyboard shortcuts").isNotEmpty()); shot("keys-sheet"); hit(key.Escape); run(20); assertTrue(said("Keyboard shortcuts").isEmpty())
+            hit(key.F, ctrl = true); run(20); assertTrue(a.nav.spot); assertNotNull("the search is written in", a.nav.writer); val now = a.player.state.value.playing; hit(key.Spacebar); assertEquals("Space is a letter here", now, a.player.state.value.playing); hit(key.Escape); run(20); assertNull(a.nav.writer) } }
+    /** The mouse that rests on a sign learns its name. */
+    @Test fun signsSayTheirName() = runBlocking(Dispatchers.Main) { val a = app(Form.Desk); a.start(); scene(a, Form.Desk, 1300, 860, "named-off") { val at = nodes().first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Controls") == true }.boundsInRoot.center
+        sc.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, at); repeat(20) { delay(40); run(1) }; assertEquals("Controls", a.nav.named?.text); shot("named"); sc.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, androidx.compose.ui.geometry.Offset(600f, 300f)); run(4); assertNull(a.nav.named) } }
+    /** SHOTS only: each page of a window in several widths. */
+    @Test fun survey() = runBlocking(Dispatchers.Main) { if (System.getenv("SURVEY") == null) return@runBlocking; val look = System.getenv("LOOK")?.let { Look.valueOf(it) } ?: Look.Black
+        for (z in System.getenv("SURVEY").split(',')) { val (w, h) = z.split('x').map { it.toInt() }; for (n in listOf("home", "explore", "library", "liked", "album", "playlist", "radio", "studio", "settings", "listing", "own", "queued", "numbers", "player", "lyrics", "queue")) { if (!want(n)) continue; val a = app(Form.Desk) { it.library.settings { s -> s.copy(look = look) } }
+            val c = card(1); hold("open:${c.id}", Collection(c.copy(title = "Paper Boats", subtitle = "Asha Rao • 2024"), (0..14).map(::song), "15 songs"))
+            when (n) { "home" -> {}; "explore" -> a.nav.go(Page.Explore); "library" -> a.nav.go(Page.Mine); "liked" -> a.nav.go(Page.Mine2("liked")); "album" -> a.nav.go(Page.Opened(c)); "playlist" -> a.nav.go(Page.OwnList(a.library.data.value.playlists.first().id)); "radio" -> a.nav.go(Page.RadioPage); "studio" -> a.nav.go(Page.Studio); "settings" -> a.nav.go(Page.SettingsPage); "own" -> a.nav.go(Page.Mine2("own")); "queued" -> a.nav.go(Page.Mine2("queued")); "numbers" -> a.nav.go(Page.Rotation); "player", "lyrics", "queue" -> {}; else -> a.nav.go(Page.Mine2("downloads")) }
+            a.start(); when (n) { "player" -> a.nav.show(); "lyrics", "queue" -> a.nav.side = n }; scene(a, Form.Desk, w, h, "$n-$w-${look.name.lowercase()}") {} } } }
     /** The whole window with its own title bar, in the colours of the page. */
     @Test fun titleBarWearsThePage() = runBlocking(Dispatchers.Main) { for (look in listOf(Look.Dark, Look.Light)) { val a = app(Form.Desk) { it.library.settings { s -> s.copy(look = look) } }; a.start(); YtMusic.region = "IN"; YtMusic.language = "en"; val den = System.getenv("DEN")?.toFloat() ?: 1f
-        val s = Scene(ImageComposeScene((1300 * den).toInt(), (860 * den).toInt(), Density(den), coroutineContext = Dispatchers.Main) { androidx.compose.foundation.layout.Column { TitleRow("Neon Rivers • The Lanterns", look == Look.Dark, true, false, {}, {}, {}) { it() }; BbmApp(a, Form.Desk, still = true) } }, "bar")
+        val s = Scene(ImageComposeScene((1300 * den).toInt(), (860 * den).toInt(), Density(den), coroutineContext = Dispatchers.Main) { androidx.compose.foundation.layout.Column { TitleRow("Neon Rivers • The Lanterns", look == Look.Dark, true, false, {}, {}, {}, lead = { Ways(a.nav, it) }) { it() }; androidx.compose.runtime.CompositionLocalProvider(LocalWays provides true) { BbmApp(a, Form.Desk, still = true) } } }, "bar")
         try { s.run(130); assertEquals(1, s.keys("Minimise")); assertEquals(look == Look.Dark, Chrome.paint?.dark); s.shot("window-${look.name.lowercase()}") } finally { s.sc.close(); a.scope.cancel() } } }
     /** Whatever colour comes, words on the page stay readable, and the title bar goes on where the page begins. */
     @Test fun colourNeverCostsReading() { val accents = listOf(0xFFC8102E, 0xFFE5A912, 0xFF2B47D9, 0xFF7430D6, 0xFF0B7F55, 0xFFFFFFFF, 0xFF000000, 0xFFFFFF00, 0xFF00FFFF).map { androidx.compose.ui.graphics.Color(it) }

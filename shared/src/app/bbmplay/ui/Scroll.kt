@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.*
 import app.bbmplay.*
 import kotlinx.coroutines.*
@@ -91,7 +91,7 @@ private class Glide(val st: ScrollableState) { private var left = 0f; private va
         g.add(y * travel, abs(y - y.roundToInt()) > 0.001f, scope, viewport * 1.25f) } } } }
 
 /** A column that scrolls, with the scroller. */
-@Composable fun Modifier.roll(top: Dp = 0.dp, bottom: Dp = 0.dp, s: ScrollState = rememberScrollState()): Modifier { val r = remember(s) { Poured(s) }; Under(top) { s.canScrollBackward }; return scroller(r, top, bottom).grab(s).verticalScroll(s).wheel(s) { s.viewportSize } }
+@Composable fun Modifier.roll(top: Dp = 0.dp, bottom: Dp = 0.dp, s: ScrollState = rememberScrollState()): Modifier { val r = remember(s) { Poured(s) }; Under(top) { s.canScrollBackward }; Turns(s, r) { s.viewportSize }; return scroller(r, top, bottom).grab(s).verticalScroll(s).wheel(s) { s.viewportSize } }
 
 /** Whether this is drawn inside a page, and not in a window above it. */
 val LocalPage = staticCompositionLocalOf { false }
@@ -102,6 +102,17 @@ val LocalPage = staticCompositionLocalOf { false }
 private val LocalRoom = compositionLocalOf<State<Dp>?> { null }
 /** Hands the width to what is inside. In a list it is known before a row is built: asked for with BoxWithConstraints it would only come while the row is measured, and a whole shelf would then be built in one go within one picture. */
 @Composable fun Room(content: @Composable (Dp) -> Unit) { val r = LocalRoom.current; if (r != null) content(r.value) else BoxWithConstraints { content(maxWidth) } }
+/** Whether a song in this list has room for columns. It is known once for the whole list, and a row hears of it only when it changes. */
+@Composable internal fun wideRow(): Boolean { if (LocalForm.current != Form.Desk || !LocalWide.current) return false; val r = LocalRoom.current ?: return false; return remember(r) { derivedStateOf { r.value >= 860.dp } }.value }
+/** The keys that turn pages reach the scroller of the page that is open. */
+@Composable private fun Turns(st: ScrollableState, reel: Reel, view: () -> Int) { if (!LocalPage.current || LocalForm.current != Form.Desk) return; val nav = LocalApp.current.nav; val scope = rememberCoroutineScope(); val still = LocalStill.current; val den = LocalDensity.current
+    DisposableEffect(st) { val f = { t: Turn -> val by = when (t) { Turn.On, Turn.PageOn -> 1; Turn.Back, Turn.PageBack -> -1; else -> 0 } * (if (t == Turn.On || t == Turn.Back) with(den) { 120.dp.toPx() } else view() * 0.72f)
+            if (by > 0 && !st.canScrollForward || by < 0 && !st.canScrollBackward) false else { scope.launch { if (by != 0f) { if (still) st.scrollBy(by) else st.animateScrollBy(by) } else reel.to(if (t == Turn.First) 0f else 1f) }; true } }
+        nav.turn = f; onDispose { if (nav.turn === f) nav.turn = null } } }
+/** What the arrow keys reach comes clear of the bars that float over the page. The mouse never moves the page by a click. */
+@OptIn(ExperimentalFoundationApi::class)
+private class Clear(val tall: () -> Int, val top: Float, val foot: Float, val keys: () -> Boolean) : BringIntoViewSpec { override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float { if (abs(containerSize - tall()) > 2f) return super.calculateScrollDistance(offset, size, containerSize); if (!keys()) return 0f
+    val above = offset - top; val below = offset + size - (containerSize - foot); return if (above < 0f) above else if (below > 0f) min(below, above) else 0f } }
 /** Where a page stands. On a television the rows around those in sight are built ahead, piece by piece while nothing moves, and are kept for a while: a step of the remote then only has to push the page. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun pageState(): LazyListState = if (LocalForm.current == Form.Tv) rememberLazyListState(remember { androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(440.dp, 300.dp) }) else rememberLazyListState()
@@ -119,4 +130,5 @@ private class Perch(val tall: () -> Int, val gone: () -> Int?) : BringIntoViewSp
 @Composable fun Rows(modifier: Modifier = Modifier, state: LazyListState = pageState(), contentPadding: PaddingValues = PaddingValues(), reverseLayout: Boolean = false, verticalArrangement: Arrangement.Vertical = if (!reverseLayout) Arrangement.Top else Arrangement.Bottom, horizontalAlignment: Alignment.Horizontal = Alignment.Start, content: LazyListScope.() -> Unit) { val r = remember(state, reverseLayout) { Rowed(state, reverseLayout) }
     Under(contentPadding.calculateTopPadding()) { state.canScrollBackward }
     val rise = LocalApp.current.nav.rise; val was = remember { rise }; LaunchedEffect(rise) { if (rise != was && !reverseLayout) { if (state.firstVisibleItemIndex > 6) state.scrollToItem(6); state.animateScrollToItem(0) } }
-    val room = remember { mutableStateOf(0.dp) }; val spec = if (LocalForm.current == Form.Tv && !reverseLayout) remember(state) { Perch({ state.layoutInfo.viewportSize.height }) { if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset else null } } else LocalBringIntoViewSpec.current; CompositionLocalProvider(LocalRoom provides room, LocalBringIntoViewSpec provides spec) { LazyColumn(modifier.layout { m, c -> room.value = c.maxWidth.toDp(); val x = m.measure(c); layout(x.width, x.height) { x.place(0, 0) } }.scroller(r, contentPadding.calculateTopPadding(), contentPadding.calculateBottomPadding()).grab(state, turned = reverseLayout).wheel(state, reverseLayout, true), state, contentPadding, reverseLayout, verticalArrangement, horizontalAlignment, content = content) } }
+    Turns(state, r) { state.layoutInfo.viewportSize.height }; val lead = LocalKeys.current; val den = LocalDensity.current; val dt = contentPadding.calculateTopPadding(); val df = contentPadding.calculateBottomPadding()
+    val room = remember { mutableStateOf(0.dp) }; val spec = if (LocalForm.current == Form.Desk && !reverseLayout && dt > 0.dp) remember(state, dt, df, den) { with(den) { Clear({ state.layoutInfo.viewportSize.height }, dt.toPx(), df.toPx(), { lead.value }) } } else if (LocalForm.current == Form.Tv && !reverseLayout) remember(state) { Perch({ state.layoutInfo.viewportSize.height }) { if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset else null } } else LocalBringIntoViewSpec.current; CompositionLocalProvider(LocalRoom provides room, LocalBringIntoViewSpec provides spec) { LazyColumn(modifier.layout { m, c -> room.value = c.maxWidth.toDp(); val x = m.measure(c); layout(x.width, x.height) { x.place(0, 0) } }.scroller(r, contentPadding.calculateTopPadding(), contentPadding.calculateBottomPadding()).grab(state, turned = reverseLayout).wheel(state, reverseLayout, true), state, contentPadding, reverseLayout, verticalArrangement, horizontalAlignment, content = content) } }

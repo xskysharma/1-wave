@@ -19,7 +19,7 @@ import java.security.MessageDigest
 /** Downloads and updates over a slow line that also breaks, the car's sound, and every corner of the Studio in every shape of screen. */
 class LoadTest {
     private val data = ByteArray(3_000_000).also { java.util.Random(3).nextBytes(it) }; private val asked = java.util.Collections.synchronizedList(ArrayList<String>())
-    @Volatile private var breaks = 0
+    @Volatile private var breaks = 0; @Volatile private var pace = 25L
     private fun serve(f: suspend (String) -> Unit) { val s = HttpServer.create(InetSocketAddress("localhost", 0), 0); s.executor = java.util.concurrent.Executors.newCachedThreadPool()
         s.createContext("/denied") { x -> asked += "denied"; x.sendResponseHeaders(403, -1); x.close() }
         s.createContext("/capped") { x ->
@@ -33,10 +33,10 @@ class LoadTest {
         }
         s.createContext("/") { x -> val r = x.requestHeaders.getFirst("Range").orEmpty(); asked += r; val m = Regex("bytes=(\\d+)-(\\d*)").find(r); val from = m?.groupValues?.get(1)?.toInt() ?: 0; val to = (m?.groupValues?.get(2)?.toIntOrNull() ?: data.lastIndex).coerceAtMost(data.lastIndex)
             if (m != null) { x.responseHeaders.add("Content-Range", "bytes $from-$to/${data.size}"); x.responseHeaders.add("Accept-Ranges", "bytes") }; x.sendResponseHeaders(if (m != null) 206 else 200, (to - from + 1).toLong())
-            runCatching { x.responseBody.use { o -> var at = from; while (at <= to) { val n = minOf(65536, to - at + 1); o.write(data, at, n); o.flush(); at += n; if (breaks > 0 && at - from > 700_000) { breaks--; throw java.io.IOException("cut") }; Thread.sleep(25) } } }; x.close() }
+            runCatching { x.responseBody.use { o -> var at = from; while (at <= to) { val n = minOf(65536, to - at + 1); o.write(data, at, n); o.flush(); at += n; if (breaks > 0 && at - from > 700_000) { breaks--; throw java.io.IOException("cut") }; Thread.sleep(pace) } } }; x.close() }
         s.start(); try { runBlocking(Dispatchers.Main) { f("http://localhost:${s.address.port}") } } finally { s.stop(0) } }
     private class Desk(dir: File, val fake: Shots.Fake = Shots.Fake(Form.Desk, dir)) : Platform by fake { var put: File? = null; val told = ArrayList<Loading?>(); val stored = ArrayList<Pair<Int, String>>()
-        override fun install(file: File) { put = file }; override fun loading(l: Loading?) { told += l }; override suspend fun store(song: File, t: Track, codec: String, place: String): String { stored += song.readBytes().contentHashCode() to place; return "/kept/${t.title}" } }
+        @Volatile var mobile = false; var broken = false; override fun metered() = mobile; override fun install(file: File) { if (broken) throw java.io.IOException("no room"); put = file }; override fun loading(l: Loading?) { told += l }; override suspend fun store(song: File, t: Track, codec: String, place: String): String { stored += song.readBytes().contentHashCode() to place; return "/kept/${t.title}" } }
     private fun app(f: suspend (Bbm, Desk) -> Unit, dir: File = File("build/load-${System.nanoTime()}")): suspend () -> Unit = { dir.mkdirs(); val p = Desk(dir); val a = Bbm(p); try { f(a, p) } finally { a.scope.cancel(); dir.deleteRecursively() } }
     private suspend fun until(what: String, ms: Long = 20_000, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > ms) fail("waited in vain: $what"); delay(20) } }
     private val sha get() = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
@@ -49,6 +49,12 @@ class LoadTest {
         u.fetch(byHand = false); assertFalse(u.card); until("the file") { u.ready != null }; until("the card") { u.card }; assertNull("nothing is installed unasked", p.put); assertTrue("no notification for it", p.told.all { it == null }); u.install(); assertTrue(u.installing); assertArrayEquals(data, p.put!!.readBytes()); u.over(null); assertFalse(u.installing); assertTrue(u.card)
         // Asked for on its way, it goes straight on.
         p.put = null; u.ready!!.delete(); u.ready = null; u.fetch(byHand = false); delay(150); u.fetch(); until("the installation") { p.put != null } }, dir)() }
+    /** When the system refuses, the app says so and can be used and asked again. */
+    @Test fun anUpdateThatCannotBeInstalledSaysSo() = serve { url -> app({ a, p -> p.broken = true; val u = a.updates; u.found = Updates.Release("9.0.0", "", "new.bin", "$url/new.bin", data.size.toLong(), sha); u.fetch(); until("the word") { u.note?.contains("no room") == true }; assertFalse(u.installing); p.broken = false; u.install(); assertNotNull(p.put) })() }
+    /** Wi-Fi goes while a song is on its way: it waits, and goes on where it was when Wi-Fi is back. */
+    @Test fun downloadsStopWhenWifiGoes() = serve { url -> app({ a, p -> pace = 500; val d = a.downloads; d.add(listOf(Track("$url/song", "Song", source = Source.Archive))); until("the first bytes") { d.jobs.single().at == Downloads.At.Loading && d.jobs.single().got > 100_000 }; p.mobile = true
+        until("the stop") { d.jobs.singleOrNull()?.at == Downloads.At.Waiting }; delay(300); val n = asked.size; delay(700); assertEquals("nothing more is asked for", n, asked.size); assertTrue(p.stored.isEmpty())
+        pace = 25; p.mobile = false; until("the song", 40_000) { p.stored.size == 1 }; assertEquals(data.contentHashCode(), p.stored[0].first) })() }
     @Test fun aDamagedUpdateIsNeverInstalled() = serve { url -> app({ a, p -> val u = a.updates; u.found = Updates.Release("9.0.0", "", "new.bin", "$url/new.bin", data.size.toLong(), "0".repeat(64)); u.fetch(); until("the refusal") { u.note != null }; assertNull(p.put); assertNull(u.ready); assertTrue(u.note!!.contains("damaged")) })() }
 
     @Test fun accessDeniedDoesNotLookComplete() = serve { url -> app({ a, p ->

@@ -280,11 +280,14 @@ class Bbm(val platform: Platform) {
             } finally { lookupProgress = null }
         }
     }
+    private fun market() = library.data.value.settings.let { YtMusic.region = it.region ?: platform.country; YtMusic.language = it.language ?: platform.language }
+    /** Takes a backup in. Its country counts at once, not only after the next start. */
+    fun restore(backup: String): Int = library.import(backup).also { market() }
     val verse = Verse(this)
     val extras = Extras(this)
 
     init {
-        library.data.value.settings.let { YtMusic.region = it.region ?: platform.country; YtMusic.language = it.language ?: platform.language }
+        market()
         scope.launch { delay(3000); downloads.resume() }
         scope.launch { covers.open(); delay(6000); downloads.fetchCovers() }
         // The song that was playing last is looked up before anybody presses play; the first search of a session takes longest.
@@ -416,7 +419,16 @@ class Nav {
     /** The Back gesture under way: how far the finger is, and what gives way to it. */
     var peel by mutableFloatStateOf(0f); var peels by mutableStateOf("")
     fun peeled() = when { menu -> ""; spot -> "spot"; open -> if (side == "lyrics" || side == "queue") "" else "player"; inner.isNotEmpty() -> ""; else -> "page" }
-    fun go(p: Page) {
+    /** What Back has just left, the nearest last: a page, or a tab with nothing opened on it. */
+    private class Left(val tab: Page, val entry: Entry?)
+    private val ahead = mutableStateListOf<Left>()
+    val canNext get() = ahead.isNotEmpty() && !menu
+    /** Forward again to where Back came from; the page stands as it was left. */
+    fun next(): Boolean { if (!canNext) return false; val x = ahead.removeAt(ahead.lastIndex); open = false; spot = false; forward = true; if (tab != x.tab) { before.addLast(tab); tab = x.tab }; x.entry?.let { stack += it }; return true }
+    /** What is being written in. */ var writer: Any? = null
+    /** Moves the page that is open. */ var turn: ((app.bbmplay.ui.Turn) -> Boolean)? = null
+    /** The key the mouse rests on. */ var named by mutableStateOf<app.bbmplay.ui.Named?>(null)
+    fun go(p: Page) { ahead.clear()
         if (p == Page.Home) {
             barred = false; open = false; spot = false; side = null; ask = ""
             before.clear(); forward = false; tab = Page.Home
@@ -426,7 +438,7 @@ class Nav {
         }
         val found = spot && ask.isNotEmpty(); val here = !open && !spot; barred = false; open = false; spot = false; forward = true; if (p in Tabs) { if (tab == p && stack.size == 1 && here) rise++; if (tab == p) while (stack.size > 1) stack.removeAt(stack.lastIndex) else { forward = Tabs.indexOf(p) > Tabs.indexOf(tab); before.remove(p); before.addLast(tab); tab = p } } else if (current.page != p) stack += Entry(p, found) }
     /** From the rail of a television: one place at a time, so that Back never walks through all that was looked at. */
-    fun place(p: Page) { if (p in Tabs) go(p) else { barred = false; open = false; forward = true; before.clear(); tab = Page.Home; while (stack.size > 1) stack.removeAt(stack.lastIndex); stack += Entry(p) } }
+    fun place(p: Page) { ahead.clear(); if (p in Tabs) go(p) else { barred = false; open = false; forward = true; before.clear(); tab = Page.Home; while (stack.size > 1) stack.removeAt(stack.lastIndex); stack += Entry(p) } }
     /** The tabs on the way here, so that Back retraces the steps one by one. */
     private val before = ArrayDeque<Page>()
     /** The player shows words or queue beside the picture; on a small screen it opens with the picture. */
@@ -439,10 +451,10 @@ class Nav {
     /** The subject that is open in Settings. */
     /** A picture reaches up behind the clock; and: something of the page has been pushed up under the clock. */ var bare by mutableStateOf(false); var under by mutableStateOf(false); var part by mutableStateOf(""); var studio by mutableIntStateOf(0)
     /** After a fault: everything shut, on the start page. */
-    fun fresh() { spot = false; ask = ""; open = false; side = null; menu = false; shut = null; inner.clear(); before.clear(); stacks.values.forEach { while (it.size > 1) it.removeAt(it.lastIndex) }; tab = Page.Home }
+    fun fresh() { ahead.clear(); spot = false; ask = ""; open = false; side = null; menu = false; shut = null; inner.clear(); before.clear(); stacks.values.forEach { while (it.size > 1) it.removeAt(it.lastIndex) }; tab = Page.Home }
     val canBack get() = menu || side == "queue" || side == "lyrics" || inner.isNotEmpty() || spot || open || rail != null && !railed || stack.size > 1 || tab != Page.Home
     /** From the song at the foot, or on the way out, Back leads to the page before; from Home to the rail. */ val deeper get() = stack.size > 1 || tab != Page.Home
-    fun back(): Boolean { forward = false; when { menu && shut != null -> shut!!(); spot -> if (spotBack?.invoke() != true) spot = false; open -> if ((side == "lyrics" || side == "queue") && side != began) { side = "cover"; stepped = true } else { close(); side = null }; side == "queue" || side == "lyrics" -> side = null; inner.isNotEmpty() && !inBar -> inner.last()(); !inBar && !railed && !leaving && controls?.invoke() == true -> waits = false; stack.size > 1 -> { leaving = true; if (stack.removeAt(stack.lastIndex).found) spot = true }; before.isNotEmpty() -> { leaving = true; tab = before.removeLast() }; tab != Page.Home -> { leaving = true; tab = Page.Home }; rail != null && !railed && run { waits = false; rail?.invoke() == true } -> {}; else -> return false }; return true }
+    fun back(): Boolean { forward = false; when { menu && shut != null -> shut!!(); spot -> if (spotBack?.invoke() != true) spot = false; open -> if ((side == "lyrics" || side == "queue") && side != began) { side = "cover"; stepped = true } else { close(); side = null }; side == "queue" || side == "lyrics" -> side = null; inner.isNotEmpty() && !inBar -> inner.last()(); !inBar && !railed && !leaving && controls?.invoke() == true -> waits = false; stack.size > 1 -> { leaving = true; val x = stack.removeAt(stack.lastIndex); ahead += Left(tab, x); if (x.found) spot = true }; before.isNotEmpty() -> { leaving = true; ahead += Left(tab, null); tab = before.removeLast() }; tab != Page.Home -> { leaving = true; ahead += Left(tab, null); tab = Page.Home }; rail != null && !railed && run { waits = false; rail?.invoke() == true } -> {}; else -> return false }; return true }
 }
 
 /** A place where songs can be kept. */
@@ -478,7 +490,7 @@ class Downloads(private val app: Bbm) {
     var done by mutableStateOf<Track?>(null); private set
     /** The floating panel is open. */
     var shown by mutableStateOf(false)
-    private val work = HashMap<String, kotlinx.coroutines.Job>(); private val parts = HashMap<String, SongCache.Entry>(); private var told = false; private var later: kotlinx.coroutines.Job? = null
+    private val work = HashMap<String, kotlinx.coroutines.Job>(); private val parts = HashMap<String, SongCache.Entry>(); private var told = false; private var later: kotlinx.coroutines.Job? = null; private var guard: kotlinx.coroutines.Job? = null
     val speed: Long get() = jobs.sumOf { it.speed }; val left: Int get() = jobs.count { it.open }
     /** All of it together, the finished ones of this round included. */
     private var round = 0; val share: Float get() { val n = round + jobs.size; return if (n == 0) 1f else (round + jobs.sumOf { it.progress.toDouble() }.toFloat()) / n }
@@ -506,7 +518,10 @@ class Downloads(private val app: Bbm) {
     private fun tell() = app.platform.loading(if (jobs.none { it.at != At.Failed }) null else { val j = jobs.firstOrNull { it.busy } ?: jobs.first { it.at != At.Failed }; Loading(left, j.track.title, share, speed, jobs.none { it.open }) })
     private fun run() { tell(); val s = app.library.data.value.settings
         if (s.downloadWifi && app.platform.metered()) { if (jobs.any { it.at == At.Waiting }) { if (!told) { told = true; app.say("Downloads wait for Wi-Fi") }; later?.cancel(); later = app.scope.launch { delay(15_000); run() } }; return }
-        told = false; while (jobs.count { it.busy } < s.downloadMany.coerceIn(1, 4)) { val j = jobs.firstOrNull { it.at == At.Waiting } ?: break; set(j.track.id) { it.copy(at = At.Finding) }; start(j.track) } }
+        told = false; while (jobs.count { it.busy } < s.downloadMany.coerceIn(1, 4)) { val j = jobs.firstOrNull { it.at == At.Waiting } ?: break; set(j.track.id) { it.copy(at = At.Finding) }; start(j.track) }; watch() }
+    /** Wi-Fi can go while songs are on their way. Then they wait where they are instead of going on over mobile data. */
+    private fun watch() { if (guard?.isActive == true) return; guard = app.scope.launch { while (jobs.any { it.busy }) { delay(2_000)
+        if (app.library.data.value.settings.downloadWifi && app.platform.metered()) { jobs.filter { it.at == At.Finding || it.at == At.Loading }.forEach { j -> work.remove(j.track.id)?.cancel(); parts[j.track.id]?.halted = true; set(j.track.id) { it.copy(at = At.Waiting, speed = 0) } }; if (jobs.any { it.at == At.Waiting }) run() } } } }
     private fun start(t: Track) { work[t.id] = app.scope.launch { try {
         val s = if (t.source == Source.YouTube) {
             val options = app.streams.options(t.id).filterNot { it.hls }
@@ -605,7 +620,7 @@ class Updates(private val app: Bbm) {
     val left: Int? get() = found?.let { if (speed > 0) ((it.size - got).coerceAtLeast(0) / speed).toInt() else null }
     /** Holds the download; what is here stays, and the next start goes on from there. */
     fun stop() { revision++; job?.cancel(); job = null; progress = null; speed = 0; note = null; if (app.downloads.jobs.isEmpty()) app.platform.loading(null) }
-    fun install() { val f = ready ?: return; if (!f.exists()) { ready = null; fetch(); return }; installing = true; note = null; app.platform.install(f); app.scope.launch { delay(60_000); installing = false } }
+    fun install() { val f = ready ?: return; if (!f.exists()) { ready = null; fetch(); return }; installing = true; note = null; runCatching { app.platform.install(f) }.onFailure { over("The new version couldn't be installed: ${it.message ?: "try again"}"); return }; app.scope.launch { delay(60_000); installing = false } }
     /** Runs on when the window is closed, and after a break in the network. What the user started by hand is installed at once; what came by itself waits to be asked. */
     fun fetch(byHand: Boolean = true) { if (byHand) hand = true
         val r = found ?: return; if (job?.isActive == true || installing || ready != null) return; revision++; hand = byHand; progress = (got.toFloat() / r.size.coerceAtLeast(1)).coerceIn(0f, 1f); note = null

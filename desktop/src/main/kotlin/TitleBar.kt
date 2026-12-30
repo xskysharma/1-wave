@@ -28,21 +28,31 @@ import app.bbmplay.ui.Chrome
 
 /** The app's own title bar. It wears the colours of the page below, whatever the theme. */
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-@Composable internal fun WindowScope.WaveTitle(state: WindowState, title: String, dark: Boolean, font: androidx.compose.ui.text.font.FontFamily? = null, close: () -> Unit) {
+@Composable internal fun WindowScope.WaveTitle(state: WindowState, title: String, dark: Boolean, font: androidx.compose.ui.text.font.FontFamily? = null, lead: (@Composable (Color) -> Unit)? = null, close: () -> Unit) {
     val large = state.placement == WindowPlacement.Maximized; val toggle = { state.placement = if (state.placement == WindowPlacement.Maximized) WindowPlacement.Floating else WindowPlacement.Maximized }
-    TitleRow(title, dark, LocalWindowInfo.current.isWindowFocused, large, { state.isMinimized = true }, toggle, close, font) { name ->
+    TitleRow(title, dark, LocalWindowInfo.current.isWindowFocused, large, { state.isMinimized = true }, toggle, close, font, lead) { name ->
         WindowDraggableArea(Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize().pointerInput(state) { awaitEachGesture { val down = awaitFirstDown(requireUnconsumed = false)
             if (down.type == PointerType.Mouse && (currentEvent.awtEventOrNull as? java.awt.event.MouseEvent)?.let { it.button == java.awt.event.MouseEvent.BUTTON1 && it.clickCount == 2 } == true) toggle() } }, contentAlignment = Alignment.Center) { name() } } } }
 
 /** The bar without its window. [middle] is what the window is dragged by. */
-@Composable internal fun TitleRow(title: String, dark: Boolean, active: Boolean, large: Boolean, minimise: () -> Unit, resize: () -> Unit, close: () -> Unit, font: androidx.compose.ui.text.font.FontFamily? = null, middle: @Composable (@Composable () -> Unit) -> Unit) {
+@Composable internal fun TitleRow(title: String, dark: Boolean, active: Boolean, large: Boolean, minimise: () -> Unit, resize: () -> Unit, close: () -> Unit, font: androidx.compose.ui.text.font.FontFamily? = null, /** Stands at the left, in the ink it is given. */ lead: (@Composable (Color) -> Unit)? = null, middle: @Composable (@Composable () -> Unit) -> Unit) {
     val page = Chrome.paint; val ground = page?.ground ?: if (dark) Color(0xFF0D0E11) else Color(0xFFEBEFF1); val ink = page?.text ?: if (dark) Color(0xFFF5F5F7) else Color(0xFF14161A)
     val word by animateFloatAsState(if (active) 0.86f else 0.45f, tween(160), label = "title")
-    Row(Modifier.fillMaxWidth().height(40.dp).then(Chrome.wash?.takeIf { it.ground == ground }?.let { w -> Modifier.background(remember(w) { w.rim() }) } ?: Modifier.background(ground)), verticalAlignment = Alignment.CenterVertically) { Spacer(Modifier.width(Keys))
+    Row(Modifier.fillMaxWidth().height(40.dp).then(Chrome.wash?.takeIf { it.ground == ground }?.let { w -> Modifier.background(remember(w) { w.rim() }) } ?: Modifier.background(ground)), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.width(Keys).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { lead?.invoke(ink) }
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { middle { BasicText(title, style = TextStyle(color = ink.copy(word), fontSize = 13.sp, fontFamily = font, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis) } }
         WindowKeys(ground, ink, active, large, minimise, resize, close) } }
 
 private val Keys = 102.dp
+
+/** Back and Forward, always at the same place above the sidebar. What leads nowhere at the moment is only a faint sign. */
+@Composable internal fun Ways(nav: Nav, ink: Color) = Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Arrow("Back", false, nav.canBack, ink) { nav.back() }; Spacer(Modifier.width(2.dp)); Arrow("Forward", true, nav.canNext, ink) { nav.next() } }
+@Composable private fun Arrow(label: String, right: Boolean, on: Boolean, ink: Color, go: () -> Unit) { val hand = remember { MutableInteractionSource() }; val over by hand.collectIsHoveredAsState(); var down by remember { mutableStateOf(false) }; val act by rememberUpdatedState(go)
+    val c by animateColorAsState(ink.copy(if (on) 0.92f else 0.28f), tween(120), label = "arrow"); val pane by animateFloatAsState(if (!on) 0f else if (down) 0.18f else if (over) 0.10f else 0f, tween(110), label = "pane")
+    // The keyboard has Alt with the arrows for this, and stays with the page.
+    Box(Modifier.width(38.dp).fillMaxHeight().hoverable(hand).semantics { contentDescription = label; role = Role.Button; if (!on) disabled(); onClick { act(); true } }.pointerInput(on) { if (on) detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }) { act() } }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(32.dp)) { drawCircle(ink.copy(pane)); val k = (if (right) 1f else -1f) * 1.dp.toPx(); val x = center.x; val y = center.y; val w = 1.9.dp.toPx()
+            drawPath(Path().apply { moveTo(x + 1.5f * k, y - 5.5f * density); lineTo(x + 7f * k, y); lineTo(x + 1.5f * k, y + 5.5f * density) }, c, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)); drawLine(c, Offset(x - 7f * k, y), Offset(x + 6.4f * k, y), w, StrokeCap.Round) } } }
 private enum class Light(val face: Color, val rim: Color, val sign: Color) { Minimise(Color(0xFFFEBC2E), Color(0xFFDDA01F), Color(0xFF7A4B00)), Resize(Color(0xFF28C840), Color(0xFF1BA731), Color(0xFF0B5A17)), Close(Color(0xFFFF5F57), Color(0xFFE2463F), Color(0xFF7D0A06)) }
 
 /** Three round lights at the top right, closing in the corner. Each answers on the whole height of the bar and halfway to its neighbour; the last one up to the rim of the screen. */

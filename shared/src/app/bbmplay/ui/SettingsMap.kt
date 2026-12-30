@@ -47,7 +47,7 @@ internal enum class Subject(val id: String, val title: String, val icon: ImageVe
         Player -> if (s.stage == Stage.Vinyl) "Record" else s.stage.name
         Sound -> s.quality.label
         Car -> if (app.car) "Connected" else ""
-        Music -> (s.region ?: app.platform.country).let { r -> Regions.firstOrNull { it.first == r }?.second.orEmpty() }
+        Music -> regionName(s.region ?: app.platform.country)
         Downloads -> s.downloads.label
         Network -> s.dns.name
         App -> app.updates.found?.version ?: app.platform.version
@@ -68,6 +68,7 @@ internal fun allSettings(app: Bbm, form: Form): List<Setting> = buildList {
     card(Subject.Look, "Theme", "light dark black amoled system night mode look")
     card(Subject.Look, "Font", "typeface typography letters text family figtree inter serif sans monospace")
     card(Subject.Look, "Accent colour", "accent color tint monochrome")
+    put(Subject.Look, "Keyboard shortcuts", "keys hotkeys control space arrows", form == Form.Desk)
     put(Subject.Look, "Now playing panel", "layout right side column queue window", form == Form.Desk)
     put(Subject.Look, "Compact sidebar", "layout slim narrow icons menu", form == Form.Desk)
     put(Subject.Look, "Frosted glass", "blur transparency panels sheets effects", !tv)

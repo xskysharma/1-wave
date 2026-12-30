@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.RemoteViews
 import app.bbmplay.audio.Repeat
 import app.bbmplay.ui.*
+import androidx.compose.ui.graphics.toArgb
 import coil3.SingletonImageLoader
 import coil3.request.*
 import coil3.toBitmap
@@ -47,6 +48,8 @@ class Widget : AppWidgetProvider() {
         val at: Long = 0, val length: Long = 0,
         /** There is another one to skip to. A station usually plays on its own. */
         val more: Boolean = true,
+        /** The accent chosen in the settings. Without one, buttons glow from purple to pink. */
+        val accent: Long? = null,
     )
     /** A cover, the same cover as a dark soft light to lie behind the words, and what fills the narrow sizes, where the words lie on the cover itself. */
     internal class Cover(val key: String, val picture: Bitmap, val glow: Bitmap, val under: Bitmap = picture) {
@@ -59,12 +62,11 @@ class Widget : AppWidgetProvider() {
         private val drawing = Mutex()
         private var cover: Cover? = null
         private var missing: Pair<String, Long>? = null
-        private const val LIT = 0xFFFF8297.toInt()
 
         /** Follows the player for as long as the app lives. */
         fun follow(c: Context, app: Bbm) = app.scope.launch {
-            combine(app.player.queue, app.player.state, app.library.data.map { it.liked to it.stations }.distinctUntilChanged()) { q, s, (liked, stations) ->
-                listOf(q.current, q.upNext.firstOrNull()?.id, q.shuffled, q.repeat, s.playing, s.waiting, s.error, (if (q.current?.live == true) stations else liked).any { it.id == q.current?.id }, q.tracks.size > 1)
+            combine(app.player.queue, app.player.state, app.library.data.map { Triple(it.liked, it.stations, it.settings.accent) }.distinctUntilChanged()) { q, s, (liked, stations, accent) ->
+                listOf(q.current, q.upNext.firstOrNull()?.id, q.shuffled, q.repeat, s.playing, s.waiting, s.error, (if (q.current?.live == true) stations else liked).any { it.id == q.current?.id }, q.tracks.size > 1, accent)
             }.distinctUntilChanged().collectLatest {
                 draw(c, app)
                 // The clock runs by itself in the launcher; only the line needs a push now and then.
@@ -110,9 +112,9 @@ class Widget : AppWidgetProvider() {
         }
         private fun face(app: Bbm): Face {
             val q = app.player.queue.value; val s = app.player.state.value; val d = app.library.data.value
-            val t = q.current ?: return Face("1-wave", if (d.recent.isEmpty()) "Your music, one tap away" else "Tap to continue", song = false)
+            val t = q.current ?: return Face("1-wave", if (d.recent.isEmpty()) "Your music, one tap away" else "Tap to continue", song = false, accent = d.settings.accent)
             val length = app.player.durationMs.takeIf { it > 0 } ?: (t.seconds * 1000L)
-            return Face(t.title, s.error ?: t.artist, q.upNext.firstOrNull()?.title, live = t.live, playing = s.playing, waiting = s.waiting, liked = (if (t.live) d.stations else d.liked).any { it.id == t.id }, more = !t.live || q.tracks.size > 1,
+            return Face(t.title, s.error ?: t.artist, q.upNext.firstOrNull()?.title, live = t.live, playing = s.playing, waiting = s.waiting, liked = (if (t.live) d.stations else d.liked).any { it.id == t.id }, more = !t.live || q.tracks.size > 1, accent = d.settings.accent,
                 mix = q.shuffled, again = q.repeat, at = app.player.positionMs.coerceIn(0, length.coerceAtLeast(0)), length = length)
         }
 
@@ -170,6 +172,27 @@ class Widget : AppWidgetProvider() {
             return Bitmap.createScaledBitmap(Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888), n * 5, n * 5, true)
         }
 
+        /** The app's own glow, as it looks on a dark page: the glass is dark under every theme. */
+        internal fun glowing(accent: Long?): Triple<Int, Int, Int> = glowFor(accent, themePaint(app.bbmplay.data.Look.Dark, true, false, accent)).let { Triple(it.from.toArgb(), it.to.toArgb(), it.ink.toArgb()) }
+        private val lights = HashMap<List<Any?>, Bitmap>()
+        /** A round button in the accent. The one that plays has a dark collar and glows past its edge, so its picture is a third larger than the button. */
+        private fun lit(c: Context, accent: Long?, icon: Int, disc: Int, glow: Boolean): Bitmap = synchronized(lights) { val d = c.resources.displayMetrics.density; if (lights.size > 24) lights.clear(); lights.getOrPut(listOf(accent, icon, disc, glow, d)) {
+            val side = (if (glow) Math.round(disc * 1.32f / 2) * 2 else disc) * d; val b = Bitmap.createBitmap(side.toInt(), side.toInt(), Bitmap.Config.ARGB_8888); b.density = c.resources.displayMetrics.densityDpi
+            val k = Canvas(b); val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); val m = side / 2; var r = disc * d / 2; val (from, to, on) = glowing(accent)
+            fun soft(x: Int, a: Int) = x and 0xFFFFFF or (a shl 24)
+            if (glow) {
+                ink.shader = RadialGradient(m, m, m, intArrayOf(soft(to, 128), soft(to, 128), soft(to, 45), soft(to, 0)), floatArrayOf(0f, r / m, (1 + r / m) / 2, 1f), Shader.TileMode.CLAMP); k.drawCircle(m, m, m, ink)
+                ink.shader = LinearGradient(0f, m - r, 0f, m + r, 0xFF8A8D96.toInt(), 0xFF45474F.toInt(), Shader.TileMode.CLAMP); k.drawCircle(m, m, r, ink)
+                r -= d; ink.shader = null; ink.color = 0xFF2B2D33.toInt(); k.drawCircle(m, m, r, ink); r -= 1.5f * d
+            }
+            ink.shader = LinearGradient(m - r * 0.7f, m - r * 0.9f, m + r * 0.5f, m + r * 0.9f, from, to, Shader.TileMode.CLAMP); k.drawCircle(m, m, r, ink)
+            // Light from above, and a bright rim.
+            ink.shader = LinearGradient(0f, m - r, 0f, m + r * 0.2f, 0x38FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP); k.drawCircle(m, m, r, ink)
+            ink.shader = LinearGradient(0f, m - r, 0f, m + r, 0x80FFFFFF.toInt(), 0x14FFFFFF, Shader.TileMode.CLAMP); ink.style = android.graphics.Paint.Style.STROKE; ink.strokeWidth = d; k.drawCircle(m, m, r - d / 2, ink)
+            val half = (if (glow) disc * 0.21f else 10f) * d
+            c.getDrawable(icon)!!.mutate().apply { setTint(on); setBounds((m - half).toInt(), (m - half).toInt(), (m + half).toInt(), (m + half).toInt()); draw(k) }
+            shared(b)
+        } }
         private val gleams = HashMap<Triple<Int, Int, Int>, Bitmap>()
         /** Light along the rim that starts in a corner and fades out: upper left, and turned round for lower right. */
         private fun gleam(c: Context, w: Float, h: Float): Bitmap {
@@ -221,12 +244,16 @@ class Widget : AppWidgetProvider() {
             // Low, the words lie near the top of the cover, where the shade is thin otherwise.
             v.setImageViewResource(R.id.w_shade, if (h < 130 && kind == R.layout.widget_square) R.drawable.widget_shade_low else R.drawable.widget_shade)
             see(R.id.w_shade, cover != null)
+            see(R.id.w_mark, cover == null && h >= 136 + 34 * text) // The app's mark, where a cover would leave no emptiness.
             val gleam = gleam(c, w, h); v.setImageViewBitmap(R.id.w_gleam, gleam); v.setImageViewBitmap(R.id.w_gleam_end, gleam)
-            v.setImageViewResource(R.id.w_play, if (f.playing) R.drawable.widget_pause else R.drawable.widget_go); v.setContentDescription(R.id.w_play, if (f.playing) "Pause" else "Play")
+            val disc = when (kind) { R.layout.widget_bar -> 40; R.layout.widget -> 52; R.layout.widget_tall -> 56; else -> 44 }
+            v.setImageViewBitmap(R.id.w_play, lit(c, f.accent, if (f.playing) R.drawable.widget_pause else R.drawable.widget_go, disc, true)); v.setContentDescription(R.id.w_play, if (f.playing) "Pause" else "Play")
             if (f.live) { v.setImageViewResource(R.id.w_like, if (f.liked) R.drawable.widget_starred else R.drawable.widget_star); v.setContentDescription(R.id.w_like, if (f.liked) "Remove from your stations" else "Keep this station") }
             else { v.setImageViewResource(R.id.w_like, if (f.liked) R.drawable.widget_liked else R.drawable.ic_heart); v.setContentDescription(R.id.w_like, if (f.liked) "Remove from liked songs" else "Like") }
-            v.setInt(R.id.w_mix, "setColorFilter", if (f.mix) LIT else Color.WHITE); v.setInt(R.id.w_mix, "setBackgroundResource", if (f.mix) R.drawable.widget_on else R.drawable.widget_press); v.setContentDescription(R.id.w_mix, if (f.mix) "Shuffle is on" else "Shuffle")
-            v.setImageViewResource(R.id.w_again, if (f.again == Repeat.One) R.drawable.widget_repeat_one else R.drawable.car_repeat); v.setInt(R.id.w_again, "setColorFilter", if (f.again == Repeat.Off) Color.WHITE else LIT); v.setInt(R.id.w_again, "setBackgroundResource", if (f.again == Repeat.Off) R.drawable.widget_press else R.drawable.widget_on)
+            if (f.mix) v.setImageViewBitmap(R.id.w_mix, lit(c, f.accent, R.drawable.car_shuffle, 36, false)) else v.setImageViewResource(R.id.w_mix, R.drawable.car_shuffle)
+            v.setContentDescription(R.id.w_mix, if (f.mix) "Shuffle is on" else "Shuffle")
+            if (f.again == Repeat.Off) v.setImageViewResource(R.id.w_again, R.drawable.car_repeat) else v.setImageViewBitmap(R.id.w_again, lit(c, f.accent, if (f.again == Repeat.One) R.drawable.widget_repeat_one else R.drawable.car_repeat, 36, false))
+            if (Build.VERSION.SDK_INT >= 31) v.setColorStateList(R.id.w_progress, "setProgressTintList", f.accent?.let { android.content.res.ColorStateList.valueOf(glowing(it).second) })
             v.setContentDescription(R.id.w_again, when (f.again) { Repeat.Off -> "Repeat"; Repeat.All -> "Repeating all"; Repeat.One -> "Repeating one song" })
 
             // What fits.
