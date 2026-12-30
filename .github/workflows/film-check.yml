@@ -1,4 +1,4 @@
-name: Film on Android (temporary)
+name: Film on Android (temporary, again)
 on: { push: { branches: ['claude/project-thread-rlnfhp'], paths: ['.github/workflows/film-check.yml', 'android/src/androidTest/**'] } }
 permissions: { contents: read }
 concurrency: { group: film-check, cancel-in-progress: true }
