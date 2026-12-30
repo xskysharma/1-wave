@@ -188,6 +188,8 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                     val l = regions(app.platform.country, r); Choice("Country", l.map { it.second }, l.indexOfFirst { it.first == r }, "For charts, new releases and radio") { i -> YtMusic.region = l[i].first; forgetPages(); set { it.copy(region = l[i].first) } }
                     Toggle("Learn what I love", "From what you play, finish, repeat, like and leave. It never leaves this device", s.learns) { set { it.copy(learns = !it.learns) } }
                     Toggle("Leave out explicit songs", "Filter explicit songs from recommendations", s.hideExplicit) { set { it.copy(hideExplicit = !it.hideExplicit) } }
+                    app.platform.voice?.let { v -> var here by remember { mutableStateOf(v.ready) }; val size = "${(v.size + (1L shl 19)) shr 20} MB"
+                        Go("Voice search", if (here) "The voice pack takes $size on this computer. Choose to remove it" else "Tap the blue ring in the search and speak. It fetches a voice pack of $size once", if (here) Icons.Rounded.DeleteOutline else Icons.Rounded.Mic) { if (here) { v.forget(); here = v.ready; app.say("Voice pack removed") } else app.nav.spot = true } }
                 } }
             }
             if (part == "Music") item { Group("Listening diary") { DiaryRow() } }
