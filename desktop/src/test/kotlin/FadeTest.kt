@@ -106,6 +106,9 @@ class FadeTest {
                 fun see(what: String, x: androidx.compose.ui.graphics.Color, y: androidx.compose.ui.graphics.Color, least: Float) { val c = contrast(x, y); if (c < least) wrong += "$w: $what has $c" }
                 if (q.dark && n == "page") { see("card on page", q.card, q.ground, 1.2f); see("pane on page", q.panel, q.ground, 1.2f); see("field on card", q.high, q.card, 1.12f) }
                 see("line against page", edge, q.ground, 1.35f); see("line against card", edge, q.card, 1.2f); see("plain disc", q.disc, q.card, 1.25f); see("accent disc", q.lit, q.card, 1.25f); see("sign on plain disc", q.text, q.disc, 4.5f); see("sign on accent disc", readable(q.accent, q.lit, 3.5f), q.lit, 3.4f)
+                // A raised key, asked for in white, in black or in the page's own colour, always shows its sign; and the glow shows its own.
+                for (asked in listOf(q.text, q.soft, q.ground, androidx.compose.ui.graphics.Color.White, androidx.compose.ui.graphics.Color.Black)) see("sign on a raised key", keyInk(asked, q), if (q.dark) androidx.compose.ui.graphics.Color(0xFF3A3C44) else q.card, 3f)
+                glowFor(a?.key, q).let { see("sign on the glow", it.ink, it.from, 3f); see("sign on the glow", it.ink, it.to, 3f); see("glow on card", it.to, q.card, 2.4f) }
                 // Where the light behind the page is brightest the line still shows.
                 if (n == "page") for (g in grounds(q.dark, q.pure, q.ground, q.high, q.text, q.glow, q.second).let { listOf(it[0], it[2], it[3]) }) see("line in the light", edge, g, 1.25f) } }
         assertTrue(wrong.distinct().joinToString("\n"), wrong.isEmpty()) }
