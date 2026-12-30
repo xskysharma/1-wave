@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.*
@@ -68,7 +69,9 @@ internal fun PicksBar(count: Int, all: Boolean, deeds: List<Deed>, selectAll: ()
         RoundB(Icons.Rounded.Close, "Stop selecting", 40.dp, 20.dp, onClick = close); T("$count selected", Type.item, Modifier.weight(1f).padding(horizontal = 4.dp))
         if (!tv) Pill(if (all) "Select none" else "Select all", onClick = selectAll) } }
     Box(Modifier.fillMaxSize().padding(top = LocalHead.current, bottom = LocalFoot.current + 8.dp).padding(horizontal = if (tv) side() else 14.dp), contentAlignment = if (tv) Alignment.CenterEnd else Alignment.BottomCenter) {
-        if (tv) Column(Modifier.width(TvBar).raisedCard(sh).padding(8.dp)) { head(); Pill(if (all) "Select none" else "Select all", modifier = Modifier.fillMaxWidth(), onClick = selectAll); deeds.forEach { Button(it, Modifier.fillMaxWidth()) } }
+        // Right leads to the first deed from any row, not to the one that happens to stand beside it: that may be Remove.
+        if (tv) { val first = remember { FocusRequester() }; val some by rememberUpdatedState(count > 0)
+            Column(Modifier.width(TvBar).focusProperties { onEnter = { if (some && requestedFocusDirection == FocusDirection.Right) first.requestFocus() } }.focusGroup().raisedCard(sh).padding(8.dp)) { head(); Pill(if (all) "Select none" else "Select all", modifier = Modifier.fillMaxWidth(), onClick = selectAll); deeds.forEachIndexed { i, d -> Button(d, (if (i == 0) Modifier.focusRequester(first) else Modifier).fillMaxWidth()) } } }
         else Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().raisedCard(sh).pointerInput(Unit) { detectTapGestures { } }.padding(8.dp)) { head(); Row(Modifier.fillMaxWidth().padding(top = 2.dp)) { deeds.forEach { Button(it, Modifier.weight(1f)) } } }
     }
 }
