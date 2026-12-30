@@ -153,6 +153,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(b); droid.activity = this; droid.light(); val curtain = (application as BbmApplication).curtain; curtain.rise()
         // The last Back closes the app on a television; the pages register later and come first.
         if (BuildConfig.TV) onBackPressedDispatcher.addCallback(this) { if (!app.nav.back()) { curtain.fall(); finishAndRemoveTask() } }
+        // Before Android 12 the logo of the start is the window's own ground: it must not lie behind the pages.
+        if (Build.VERSION.SDK_INT < 31) window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0B090B.toInt()))
         // The mark of the start picture grows towards the eye and the app stands behind it.
         if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { v -> v.iconView?.animate()?.scaleX(1.7f)?.scaleY(1.7f)?.alpha(0f)?.setDuration(300)?.start(); v.animate().alpha(0f).setDuration(340).withEndAction { v.remove() }.start() }
         setContent {

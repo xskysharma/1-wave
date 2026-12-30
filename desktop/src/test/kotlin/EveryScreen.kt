@@ -24,7 +24,7 @@ class EveryScreen {
     private val sizes = listOf(Size("phone", Form.Phone, 412, 915), Size("flip", Form.Phone, 360, 374), Size("fold", Form.Phone, 750, 830), Size("passport", Form.Phone, 440, 610), Size("side", Form.Phone, 915, 412), Size("tv", Form.Tv, 960, 540), Size("desk", Form.Desk, 1320, 860), Size("slim", Form.Desk, 760, 700))
     private val pages: List<Pair<String, (Bbm) -> Unit>> = listOf("home" to {}, "explore" to { it.nav.go(Page.Explore) }, "library" to { it.nav.go(Page.Mine) }, "liked" to { it.nav.go(Page.Mine2("liked")) }, "queued" to { it.nav.go(Page.Mine2("queued")) },
         "list" to { it.nav.go(Page.OwnList(it.library.data.value.playlists[0].id)) }, "numbers" to { it.nav.go(Page.Rotation) }, "import" to { it.nav.go(Page.ImportPage()) }, "concerts" to { it.nav.go(Page.ConcertsPage) }, "studio" to { it.nav.go(Page.Studio) }, "settings" to { it.nav.go(Page.SettingsPage) },
-        "look" to { it.nav.part = "Look"; it.nav.go(Page.SettingsPage) }, "search" to { it.nav.spot = true }, "player" to { it.nav.open = true }, "lyrics" to { it.nav.open = true; it.nav.side = "lyrics" }, "queue" to { it.nav.open = true; it.nav.side = "queue" })
+        "about" to { it.nav.go(Page.About) }, "look" to { it.nav.part = "Look"; it.nav.go(Page.SettingsPage) }, "search" to { it.nav.spot = true }, "player" to { it.nav.open = true }, "lyrics" to { it.nav.open = true; it.nav.side = "lyrics" }, "queue" to { it.nav.open = true; it.nav.side = "queue" })
 
     @Test fun all() = runBlocking(Dispatchers.Main) { Assume.assumeNotNull(System.getenv("SHOTS")); val out = File(System.getenv("SHOTS")).apply { mkdirs() }; val want = System.getenv("SHOT")?.split(',')
         YtMusic.region = "IN"; YtMusic.language = "en"; val songs = (0..23).map(::song)
