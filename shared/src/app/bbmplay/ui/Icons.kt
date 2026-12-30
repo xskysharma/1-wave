@@ -80,6 +80,8 @@ object Icons {
         val RadioButtonUnchecked by line("RadioButtonUnchecked", false, false, "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0z")
         val RadioButtonChecked by line("RadioButtonChecked", false, false, "M21.801 10A10 10 0 1 1 17 3.335M9 11l3 3L22 4")
         val Podcasts by line("Podcasts", false, false, "M12 17v4M18 11a6 6 0 0 0-3-5.197M2 11a10 10 0 0 1 5-8.662M22 11a10 10 0 0 0-5-8.662M6 11a6 6 0 0 1 3-5.197M9 21h6M12 9h0a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-0a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z")
+        val Videocam by line("Videocam", false, false, "M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z")
+        val Image by line("Image", false, false, "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM7 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21")
         val OpenInFull by line("OpenInFull", false, false, "M15 3h6v6M21 3l-7 7M3 21l7-7M9 21H3v-6")
         val CloseFullscreen by line("CloseFullscreen", false, false, "M14 10l7-7M20 10h-6V4M3 21l7-7M4 14h6v6")
         val NorthWest by line("NorthWest", false, false, "M7 17V7h10M17 17 7 7")

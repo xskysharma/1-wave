@@ -63,6 +63,8 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
         val got: Long get() = synchronized(lock) { if (length <= 0) 0 else minOf(length, have.cardinality().toLong() * PIECE) }
         /** While this is set nothing more is fetched; what is here stays. */
         @Volatile var halted = false
+        /** How many pieces are fetched ahead of the reader before it rests; 0 for everything. A film is large, and is often left half way. */
+        @Volatile var window = 0
         val usable: Boolean get() = synchronized(lock) { !closed && error == null }
         val held: Boolean get() = synchronized(lock) { readers > 0 }
         val idle: Boolean get() = synchronized(lock) { readers == 0 && (complete || System.currentTimeMillis() - touched > 30_000) }
@@ -89,7 +91,7 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
         private suspend fun fetch() {
             var fails = 0; var since = 0L; var renewed = 0L
             while (currentCoroutineContext().isActive) {
-                if (halted) { delay(150); continue }
+                if (halted || window > 0 && synchronized(lock) { pieces > 0 && have.nextClearBit(want) - want > window && have.nextClearBit(want) < pieces }) { delay(150); continue }
                 val i = synchronized(lock) { if (pieces < 0) 0 else { var n = have.nextClearBit(want); if (n >= pieces) n = have.nextClearBit(0); if (n >= pieces) -1 else n } }
                 if (i < 0) break
                 // Several pieces in one go while they are missing in a row.
