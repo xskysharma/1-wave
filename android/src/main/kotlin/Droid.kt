@@ -212,7 +212,6 @@ class Droid(private val c: Context) : Platform, CarOptions {
         override fun of(width: Float, height: Float, edge: Float, depth: Float, through: Float, corner: Float, bright: Float, base: Float): androidx.compose.ui.graphics.RenderEffect { program.setFloatUniform("size", width, height); program.setFloatUniform("edge", edge); program.setFloatUniform("depth", depth); program.setFloatUniform("through", through); program.setFloatUniform("corner", corner); program.setFloatUniform("bright", bright); program.setFloatUniform("base", base); return android.graphics.RenderEffect.createRuntimeShaderEffect(program, "content").asComposeRenderEffect() } }
     private val memory by lazy { c.getSystemService(android.app.ActivityManager::class.java)?.let { m -> if (m.isLowRamDevice) 0L else android.app.ActivityManager.MemoryInfo().also { m.getMemoryInfo(it) }.totalMem } ?: Long.MAX_VALUE }
     override val weak by lazy { BuildConfig.TV && memory < 1_700_000_000L }
-    // Two gigabytes, or a system of 32 bits: what most televisions and sticks are made of.
     override val hasVoice get() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(c.packageManager) != null
     // Named one by one: the shrinker drops what it does not see used.
     private fun faces(weight: FontWeight, vararg ids: Int) = Font(ids[(weight.weight / 100 - 4).coerceIn(0, 4)], weight)
