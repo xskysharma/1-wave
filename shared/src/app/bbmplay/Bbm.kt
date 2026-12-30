@@ -280,11 +280,14 @@ class Bbm(val platform: Platform) {
             } finally { lookupProgress = null }
         }
     }
+    private fun market() = library.data.value.settings.let { YtMusic.region = it.region ?: platform.country; YtMusic.language = it.language ?: platform.language }
+    /** Takes a backup in. Its country counts at once, not only after the next start. */
+    fun restore(backup: String): Int = library.import(backup).also { market() }
     val verse = Verse(this)
     val extras = Extras(this)
 
     init {
-        library.data.value.settings.let { YtMusic.region = it.region ?: platform.country; YtMusic.language = it.language ?: platform.language }
+        market()
         scope.launch { delay(3000); downloads.resume() }
         scope.launch { covers.open(); delay(6000); downloads.fetchCovers() }
         // The song that was playing last is looked up before anybody presses play; the first search of a session takes longest.
@@ -478,7 +481,7 @@ class Downloads(private val app: Bbm) {
     var done by mutableStateOf<Track?>(null); private set
     /** The floating panel is open. */
     var shown by mutableStateOf(false)
-    private val work = HashMap<String, kotlinx.coroutines.Job>(); private val parts = HashMap<String, SongCache.Entry>(); private var told = false; private var later: kotlinx.coroutines.Job? = null
+    private val work = HashMap<String, kotlinx.coroutines.Job>(); private val parts = HashMap<String, SongCache.Entry>(); private var told = false; private var later: kotlinx.coroutines.Job? = null; private var guard: kotlinx.coroutines.Job? = null
     val speed: Long get() = jobs.sumOf { it.speed }; val left: Int get() = jobs.count { it.open }
     /** All of it together, the finished ones of this round included. */
     private var round = 0; val share: Float get() { val n = round + jobs.size; return if (n == 0) 1f else (round + jobs.sumOf { it.progress.toDouble() }.toFloat()) / n }
@@ -506,7 +509,10 @@ class Downloads(private val app: Bbm) {
     private fun tell() = app.platform.loading(if (jobs.none { it.at != At.Failed }) null else { val j = jobs.firstOrNull { it.busy } ?: jobs.first { it.at != At.Failed }; Loading(left, j.track.title, share, speed, jobs.none { it.open }) })
     private fun run() { tell(); val s = app.library.data.value.settings
         if (s.downloadWifi && app.platform.metered()) { if (jobs.any { it.at == At.Waiting }) { if (!told) { told = true; app.say("Downloads wait for Wi-Fi") }; later?.cancel(); later = app.scope.launch { delay(15_000); run() } }; return }
-        told = false; while (jobs.count { it.busy } < s.downloadMany.coerceIn(1, 4)) { val j = jobs.firstOrNull { it.at == At.Waiting } ?: break; set(j.track.id) { it.copy(at = At.Finding) }; start(j.track) } }
+        told = false; while (jobs.count { it.busy } < s.downloadMany.coerceIn(1, 4)) { val j = jobs.firstOrNull { it.at == At.Waiting } ?: break; set(j.track.id) { it.copy(at = At.Finding) }; start(j.track) }; watch() }
+    /** Wi-Fi can go while songs are on their way. Then they wait where they are instead of going on over mobile data. */
+    private fun watch() { if (guard?.isActive == true) return; guard = app.scope.launch { while (jobs.any { it.busy }) { delay(2_000)
+        if (app.library.data.value.settings.downloadWifi && app.platform.metered()) { jobs.filter { it.at == At.Finding || it.at == At.Loading }.forEach { j -> work.remove(j.track.id)?.cancel(); parts[j.track.id]?.halted = true; set(j.track.id) { it.copy(at = At.Waiting, speed = 0) } }; if (jobs.any { it.at == At.Waiting }) run() } } } }
     private fun start(t: Track) { work[t.id] = app.scope.launch { try {
         val s = if (t.source == Source.YouTube) {
             val options = app.streams.options(t.id).filterNot { it.hls }
@@ -605,7 +611,7 @@ class Updates(private val app: Bbm) {
     val left: Int? get() = found?.let { if (speed > 0) ((it.size - got).coerceAtLeast(0) / speed).toInt() else null }
     /** Holds the download; what is here stays, and the next start goes on from there. */
     fun stop() { revision++; job?.cancel(); job = null; progress = null; speed = 0; note = null; if (app.downloads.jobs.isEmpty()) app.platform.loading(null) }
-    fun install() { val f = ready ?: return; if (!f.exists()) { ready = null; fetch(); return }; installing = true; note = null; app.platform.install(f); app.scope.launch { delay(60_000); installing = false } }
+    fun install() { val f = ready ?: return; if (!f.exists()) { ready = null; fetch(); return }; installing = true; note = null; runCatching { app.platform.install(f) }.onFailure { over("The new version couldn't be installed: ${it.message ?: "try again"}"); return }; app.scope.launch { delay(60_000); installing = false } }
     /** Runs on when the window is closed, and after a break in the network. What the user started by hand is installed at once; what came by itself waits to be asked. */
     fun fetch(byHand: Boolean = true) { if (byHand) hand = true
         val r = found ?: return; if (job?.isActive == true || installing || ready != null) return; revision++; hand = byHand; progress = (got.toFloat() / r.size.coerceAtLeast(1)).coerceIn(0f, 1f); note = null

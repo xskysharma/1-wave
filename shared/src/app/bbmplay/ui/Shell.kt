@@ -108,9 +108,9 @@ private val Songs = Winding + setOf(Key.MediaPlayPause, Key.MediaPlay, Key.Media
 private val Channels = setOf(Key.ChannelUp, Key.ChannelDown)
 private val Once = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Back, Key.Escape, Key.Search, Key.Menu, Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.MediaNext, Key.MediaPrevious)
 
-private fun shortcut(app: Bbm, form: Form, e: KeyEvent): Boolean {
+internal fun shortcut(app: Bbm, form: Form, e: KeyEvent): Boolean {
     if (e.type != KeyEventType.KeyDown) return false
-    val cmd = e.isCtrlPressed || e.isMetaPressed
+    val cmd = (e.isCtrlPressed || e.isMetaPressed) && !e.isAltPressed // AltGr arrives as Ctrl and Alt together, and writes letters such as the Polish ś.
     // Leave cursor and text selection shortcuts to search while it owns the keyboard.
     if (app.nav.spot && cmd && e.key in listOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown)) return false
     when (e.key) {
@@ -244,7 +244,7 @@ private fun PlayerBar(app: Bbm, w: Dp, panel: Boolean) {
             if (desk && panel) { val shown = d.settings.songPanel && nav.side.let { it == null || it == "cover" }
                 RoundB(Icons.Rounded.PanelRight, if (shown) "Hide the Now playing panel" else "Show the Now playing panel", bit, 19.dp, if (shown) p.accent else p.soft) { nav.side = null; app.library.settings { it.copy(songPanel = !shown) } } }
             if (app.platform.floats) RoundB(Icons.Rounded.PictureInPictureAlt, "Small player", bit, 19.dp, p.soft) { app.platform.float() }
-            if (desk) { val v = d.settings.volume; var was by remember { mutableFloatStateOf(1f) }; RoundB(if (v == 0f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, "Mute", bit, 20.dp, p.soft) { if (v > 0) { was = v; app.player.volume(0f) } else app.player.volume(was) }
+            if (desk) { val v = d.settings.volume; val was = remember { floatArrayOf(0.6f) }; /* Only where it comes to rest, not what it passes on the way down to nothing. */ LaunchedEffect(v) { if (v > 0f) { delay(400); was[0] = v } }; RoundB(if (v == 0f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, "Mute", bit, 20.dp, p.soft) { if (v > 0) { was[0] = v; app.player.volume(0f) } else app.player.volume(was[0]) }
                 if (!tight) Slide(v, 0f..1f, "Volume", Modifier.width(if (w >= 900.dp) 96.dp else 70.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); if (e.type == PointerEventType.Scroll) { val y = e.changes.first().scrollDelta.y; app.player.volume((app.library.data.value.settings.volume - y * 0.04f).coerceIn(0f, 1f)) } } } }, step = 0.05f, thick = 5.dp) { app.player.volume(it) } }
         } }
     }
