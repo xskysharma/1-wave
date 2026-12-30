@@ -43,7 +43,7 @@ import app.bbmplay.audio.*
 import kotlinx.coroutines.*
 
 /** A plain pane; [lit] fills it with the page's light where something is switched on. */
-fun Modifier.pane(shape: Shape, lit: Float = 0f): Modifier = composed { val p = paint; clip(shape).background(p.card).then(if (lit > 0f) Modifier.background(p.glow.copy(0.20f * lit)) else Modifier).border(1.dp, if (lit > 0f) lerp(p.line, p.glow, lit * 0.6f) else p.line, shape) }
+fun Modifier.pane(shape: Shape, lit: Float = 0f): Modifier = composed { val p = paint; raisedCard(shape).then(if (lit > 0f) Modifier.background(p.glow.copy(0.20f * lit)).border(1.dp, lerp(p.edge, p.glow, lit * 0.6f), shape) else Modifier) }
 
 // Older backups may contain a partial or oversized bank. Never index it directly.
 internal fun SoundSettings.studioSafe(): SoundSettings {
@@ -71,8 +71,8 @@ fun StudioView(modifier: Modifier = Modifier, padding: PaddingValues = PaddingVa
     BoxWithConstraints(modifier.fillMaxWidth()) { val wide = maxWidth >= 760.dp; val side = if (maxWidth < 420.dp) 18.dp else 24.dp; val tall = maxHeight
         val head = @Composable { Row(Modifier.fillMaxWidth().padding(start = side, end = if (close != null) 14.dp else side, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (close == null && !tv && !LocalWide.current) { RoundB(Icons.AutoMirrored.Rounded.ArrowBack, "Back", 44.dp, 23.dp, fill = p.high.part(0.8f)) { nav.back() }; Spacer(Modifier.width(12.dp)) }; Column(Modifier.weight(1f)) { T("Studio", Type.title.copy(fontSize = 28.sp), Modifier.semantics { heading() }); T(app.player.format?.ifEmpty { null } ?: "Shape the sound of everything you play", Type.small, color = p.soft) }
-            RoundB(Icons.AutoMirrored.Rounded.Undo, "Undo", 40.dp, 20.dp, if (back.isEmpty()) p.faint.part(0.8f) else p.text) { back.removeLastOrNull()?.let { o -> ahead += d.sound.studioSafe(); live = null; app.library.sound { o } } }
-            RoundB(Icons.AutoMirrored.Rounded.Redo, "Redo", 40.dp, 20.dp, if (ahead.isEmpty()) p.faint.part(0.8f) else p.text) { ahead.removeLastOrNull()?.let { o -> back += d.sound.studioSafe(); live = null; app.library.sound { o } } }
+            Stands { RoundB(Icons.AutoMirrored.Rounded.Undo, "Undo", 40.dp, 20.dp, if (back.isEmpty()) p.faint.part(0.8f) else p.text) { back.removeLastOrNull()?.let { o -> ahead += d.sound.studioSafe(); live = null; app.library.sound { o } } }
+            RoundB(Icons.AutoMirrored.Rounded.Redo, "Redo", 40.dp, 20.dp, if (ahead.isEmpty()) p.faint.part(0.8f) else p.text) { ahead.removeLastOrNull()?.let { o -> back += d.sound.studioSafe(); live = null; app.library.sound { o } } } }
             Spacer(Modifier.width(6.dp)); Box(Modifier.tap(CircleShape, role = Role.Switch, label = if (s.on) "Turn the studio off" else "Turn the studio on") { app.library.sound { it.copy(on = !it.on) } }.padding(6.dp)) { Switch(s.on) }
             if (close != null && !tv) { Spacer(Modifier.width(8.dp)); RoundB(Icons.Rounded.Close, "Close", 42.dp, 22.dp, fill = p.text.copy(0.10f), onClick = close) } } }
         val scope1 = @Composable { h: Dp, edit: Boolean -> Scope(s, h, edit, { i, v -> slide { it.copy(sliders = it.sliders.toMutableList().also { l -> l[i] = v }) } }, { i, b -> slide { it.copy(parametric = it.parametric.toMutableList().also { l -> if (i in l.indices) l[i] = b }) } }, ::done) }

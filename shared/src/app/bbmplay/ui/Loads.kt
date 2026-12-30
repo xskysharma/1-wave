@@ -41,7 +41,7 @@ import kotlin.math.*
 
 /** One song on its way: how much, how fast, how long, and what can be done about it. */
 @Composable fun LoadRow(j: Downloads.Job, pad: Dp, first: Boolean) { val app = LocalApp.current; val l = app.downloads; val p = paint; val tv = LocalForm.current == Form.Tv; val id = j.track.id; val bad = j.failed != null; val f = animateFloatAsState(j.progress, spring(1f, 90f), label = "load")
-    Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 5.dp).clip(RoundedCornerShape(24.dp)).background(p.text.copy(0.055f)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 5.dp).raisedCard(RoundedCornerShape(24.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Art(j.track.art, Modifier.size(50.dp), RoundedCornerShape(12.dp), 160); Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) { T(j.track.title, Type.item); T(j.words, Type.small.copy(fontFeatureSettings = "tnum"), color = if (bad) lerp(p.text, Color(0xFFFF5C5C), 0.7f) else p.soft, lines = 2)
             if (!bad) Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(p.text.copy(0.12f)).drawBehind { drawRoundRect(p.accent, size = Size(size.width * f.value, size.height), cornerRadius = CornerRadius(size.height)) }.semantics { progressBarRangeInfo = ProgressBarRangeInfo(j.progress, 0f..1f) }) }
@@ -57,7 +57,7 @@ import kotlin.math.*
 
 /** Where songs are kept, how much room is there, and the way to change it. */
 @Composable fun PlaceRow(modifier: Modifier = Modifier) { val app = LocalApp.current; val d by app.library.data.collectAsState(); val p = paint; val menu = LocalMenu.current; val id = d.settings.downloadPlace; val now by produceState(Place(id, "…"), id, app.downloads.fresh.size) { value = withContext(Dispatchers.IO) { app.platform.placed(id) } }; val sh = RoundedCornerShape(24.dp)
-    Row(modifier.fillMaxWidth().tap(sh, sink = 0.985f, label = "Change where songs are kept") { menu(Menu.Where) }.clip(sh).background(p.text.copy(0.055f)).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(p.accent.copy(0.18f)), contentAlignment = Alignment.Center) { Ic(Icons.Rounded.Folder, 21.dp, p.accent) }; Spacer(Modifier.width(14.dp))
+    Row(modifier.fillMaxWidth().tap(sh, sink = 0.985f, label = "Change where songs are kept") { menu(Menu.Where) }.raisedCard(sh).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(p.accent.copy(0.18f)), contentAlignment = Alignment.Center) { Ic(Icons.Rounded.Folder, 21.dp, p.accent) }; Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) { T("Kept in ${now.name}", Type.item, lines = 2); listOfNotNull(now.about.ifEmpty { null }, if (now.free >= 0) "${Downloads.mb(now.free)} free" else null).joinToString(" • ").let { if (it.isNotEmpty()) T(it, Type.small, color = p.soft) } }; Spacer(Modifier.width(8.dp)); T("Change", Type.item.copy(fontSize = 14.sp), color = p.accent) } }
 
 /** The floating pane: all that is on its way, what has just arrived, and where it goes. */
