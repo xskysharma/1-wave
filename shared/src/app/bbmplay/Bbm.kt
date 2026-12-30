@@ -105,6 +105,14 @@ interface Platform {
     fun hasArt(t: Track): Boolean = t.art != null
     fun licences(): String
     fun soft(b: coil3.request.ImageRequest.Builder): coil3.request.ImageRequest.Builder = b
+    /** A file of the user's or of the app, to be read from any place in it. */
+    fun channel(id: String): java.nio.channels.FileChannel? = (if (id.startsWith("file:")) File(java.net.URI(id)) else File(id)).takeIf { it.isAbsolute && it.isFile }?.let { java.io.RandomAccessFile(it, "r").channel }
+    /** A song of any kind as one long WAV, at no more than [most] Hz: a file, or an address on this device. */
+    fun decoded(address: String, most: Int): Decoded? = null
+    /** The system's own way of finding Cast devices, beside the app's; closed when nobody looks any more. */
+    fun findCast(found: (app.bbmplay.cast.CastDevice) -> Unit): AutoCloseable? = null
+    /** While [on], this device hands out music to another one and must not fall asleep. */
+    fun carry(on: Boolean) {}
     /** Whether lossless music can go past the system's mixer to a USB DAC. */
     val exact: Boolean get() = false
 }
@@ -124,8 +132,10 @@ class Bbm(val platform: Platform) {
     }
     val songs = SongCache(File(platform.cache, "songs"), scope) { library.data.value.settings.cacheMb.toLong() shl 20 }
     val streams = Streams(library, songs, platform::metered, platform::second, ::server).also { songs.renew = it::renewed }
-    val engine = platform.engine(songs, streams::key)
-    val player = Player(engine, scope, library, streams::of)
+    /** Sends the music to televisions and speakers at home. */
+    val cast = app.bbmplay.cast.Cast(platform.engine(songs, streams::key), platform, songs, streams::key, scope) { t -> t.art?.let { a -> if (a.startsWith("http")) app.bbmplay.ui.resolveArt(this, a, 1000) else a } ?: app.bbmplay.ui.resolveArt(this, t.art, 1000) }
+    val engine: Engine = cast
+    val player = Player(engine, scope, library, streams::of).also { cast.mover = it::move; cast.say = ::say }
     val covers = KeptCovers(File(platform.dir, "covers"))
     val downloads = Downloads(this)
     val importer = Importer(scope, File(platform.dir, "import.json"), library, YtMusic::candidates, YtMusic::track, ::wholeList, ::ownFlac)

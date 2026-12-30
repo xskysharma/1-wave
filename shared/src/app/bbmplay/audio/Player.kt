@@ -54,6 +54,10 @@ interface Engine {
     fun pause()
     fun seek(ms: Long)
     fun volume(v: Float)
+    /** For the sleep timer: [x] of the volume [v] that was set. */
+    fun fade(x: Float, v: Float) = volume(v * x)
+    /** How loud another device is that plays in this one's place; null when the sound comes from here. */
+    val level: Float? get() = null
     fun sound(s: SoundSettings)
     fun level(track: Track, lufs: Double?)
     /** The song for close listening, once all of it is on this device. Null until then. */
@@ -219,15 +223,26 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
     }
     fun previous() { if (positionMs > 4000 && _queue.value.current?.live != true || _queue.value.index <= 0) { seek(0); resume() } else jump(_queue.value.index - 1) }
     fun jump(i: Int, byHand: Boolean = true) { if (i !in _queue.value.tracks.indices) return; leave(); _queue.update { it.copy(index = i) }; retried = null; tries = 0; start(0) }
-    fun volume(v: Float) { engine.volume(v); library.settings { it.copy(volume = v) } }
+    /** The volume of the device that plays: of this one, or of the one the music was sent to. */
+    val volume get() = engine.level ?: library.data.value.settings.volume
+    fun volume(v: Float) { val away = engine.level != null; engine.volume(v); if (!away) library.settings { it.copy(volume = v) } }
     private var before = 0f
     /** Silence, and with the next touch as loud as before. What was silent from the start comes back quietly. */
-    fun mute() { val v = library.data.value.settings.volume; if (v > 0f) { before = v; volume(0f) } else volume(if (before > 0f) before else 0.3f) }
+    fun mute() { val v = volume; if (v > 0f) { before = v; volume(0f) } else volume(if (before > 0f) before else 0.3f) }
     fun stop() { generation++; turn++; sleep(null); growing?.cancel(); preparing?.cancel(); preparing = null; prepared = null; leave(); pause(); coming = null; engine.load(null, 0, false); _queue.value = QueueState(repeat = _queue.value.repeat); _state.value = PlayState(); rest = false; remember() }
 
     /** The app was closed on a television: the sound and its decoder go, the song and its place stay. Nothing on its way may still begin to play. */
     fun close() { val t = _queue.value.current ?: return pause(); val at = if (t.live) 0L else positionMs; sleep(null); growing?.cancel(); preparing?.cancel(); preparing = null; prepared = null; pause(); finish()
         rest = true; resting = at; engine.load(null, 0, false); _state.value = PlayState(); remember() }
+
+    /** The sound goes to another device or comes back: the same song goes on at the same place. [to] changes the device; [play] says how it goes on, null as it was. */
+    fun move(play: Boolean?, to: () -> Unit) {
+        val at = positionMs; val on = play ?: _state.value.playing; val t = _queue.value.current; val idle = rest; val h = heard; val c = counted
+        preparing?.cancel(); preparing = null; prepared = null
+        to()
+        if (t == null || idle && !on) { reconnect?.cancel(); reconnect = null; if (t != null) _state.update { it.copy(playing = false, waiting = false) }; return }
+        start(at, on); heard = h; counted = c
+    }
 
     // ---- the queue
     /** Plays what is there in its order and then stops, whatever was chosen before. */
@@ -357,12 +372,12 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
 
     // ---- sleep
     fun sleep(minutes: Int?) {
-        sleeping?.cancel(); engine.volume(library.data.value.settings.volume)
+        sleeping?.cancel(); engine.fade(1f, library.data.value.settings.volume)
         _state.update { it.copy(sleepAt = minutes?.let { m -> System.currentTimeMillis() + m * 60_000L }, sleepAfterSong = false) }
         if (minutes != null) sleeping = scope.launch {
             delay((minutes * 60_000L - 20_000).coerceAtLeast(0)); fun v() = library.data.value.settings.volume
-            for (i in 20 downTo 1) { engine.volume(v() * i / 20f); delay(1000) }
-            pause(); engine.volume(v()); _state.update { it.copy(sleepAt = null) }
+            for (i in 20 downTo 1) { engine.fade(i / 20f, v()); delay(1000) }
+            pause(); engine.fade(1f, v()); _state.update { it.copy(sleepAt = null) }
         }
     }
     fun sleepAfterSong() { sleep(null); preparing?.cancel(); preparing = null; prepared = null; _state.update { it.copy(sleepAfterSong = true) }; engine.next(null) }

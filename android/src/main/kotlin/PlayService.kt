@@ -24,11 +24,18 @@ import kotlinx.coroutines.flow.*
 /** Shows the app's player to Android: notification, lock screen, headsets, watches and cars. */
 @OptIn(UnstableApi::class)
 class SessionPlayer(private val app: Bbm, private val select: (List<MediaItem>) -> Unit = {}) : SimpleBasePlayer(Looper.getMainLooper()) {
-    private val ears = app.scope.launch { combine(app.player.queue, app.player.state, app.verse.line) { q, s, l -> Triple(q, s, l) }.collect { invalidateState() } }
+    private val ears = app.scope.launch { combine(app.player.queue, app.player.state, app.verse.line, androidx.compose.runtime.snapshotFlow { app.cast.on to app.cast.level }) { q, s, l, c -> listOf(q, s, l, c) }.collect { invalidateState() } }
+    /** While another device plays, Android's volume keys and slider are those of that device. */
+    private fun State.Builder.away(cmd: Player.Commands): State.Builder { val v = app.cast.level; if (app.cast.on == null || v == null) return setAvailableCommands(cmd)
+        return setAvailableCommands(cmd.buildUpon().addAll(COMMAND_GET_DEVICE_VOLUME, COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS, COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS).build()).setDeviceInfo(DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE).setMaxVolume(STEPS).build()).setDeviceVolume(Math.round(v * STEPS)).setIsDeviceMuted(v == 0f) }
+    override fun handleSetDeviceVolume(v: Int, flags: Int) = done { app.player.volume(v / STEPS.toFloat()) }
+    override fun handleIncreaseDeviceVolume(flags: Int) = done { app.player.volume((app.player.volume + 1f / STEPS).coerceAtMost(1f)) }
+    override fun handleDecreaseDeviceVolume(flags: Int) = done { app.player.volume((app.player.volume - 1f / STEPS).coerceAtLeast(0f)) }
+    override fun handleSetDeviceMuted(on: Boolean, flags: Int) = done { if (on != (app.player.volume == 0f)) app.player.mute() }
     override fun getState(): State {
         val q = app.player.queue.value; val s = app.player.state.value; val from = (q.index - 20).coerceAtLeast(0); val near = q.tracks.drop(from).take(80)
         val cmd = Player.Commands.Builder().addAll(COMMAND_PLAY_PAUSE, COMMAND_PREPARE, COMMAND_STOP, COMMAND_SEEK_TO_DEFAULT_POSITION, COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, COMMAND_SEEK_TO_MEDIA_ITEM, COMMAND_SEEK_BACK, COMMAND_SEEK_FORWARD, COMMAND_SET_REPEAT_MODE, COMMAND_SET_SHUFFLE_MODE, COMMAND_GET_CURRENT_MEDIA_ITEM, COMMAND_GET_TIMELINE, COMMAND_GET_METADATA, COMMAND_SET_MEDIA_ITEM, COMMAND_CHANGE_MEDIA_ITEMS, COMMAND_RELEASE).build()
-        val b = State.Builder().setAvailableCommands(cmd).setPlayWhenReady(s.playing, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST).setShuffleModeEnabled(q.shuffled).setRepeatMode(when (q.repeat) { Repeat.Off -> REPEAT_MODE_OFF; Repeat.All -> REPEAT_MODE_ALL; Repeat.One -> REPEAT_MODE_ONE })
+        val b = State.Builder().away(cmd).setPlayWhenReady(s.playing, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST).setShuffleModeEnabled(q.shuffled).setRepeatMode(when (q.repeat) { Repeat.Off -> REPEAT_MODE_OFF; Repeat.All -> REPEAT_MODE_ALL; Repeat.One -> REPEAT_MODE_ONE })
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build())
         if (near.isEmpty()) return b.setPlaybackState(STATE_IDLE).build()
         val i = (q.index - from).coerceIn(near.indices)
@@ -52,7 +59,7 @@ class SessionPlayer(private val app: Bbm, private val select: (List<MediaItem>) 
     override fun handleSeek(i: Int, ms: Long, cmd: Int) = done { when (cmd) {
         COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> app.player.next(); COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> app.player.previous()
         else -> { val q = app.player.queue.value; val at = (q.index - 20).coerceAtLeast(0) + i; if (at != q.index && i != C.INDEX_UNSET) app.player.jump(at) else app.player.seek(if (ms == C.TIME_UNSET) 0 else ms) } } }
-    companion object { fun item(app: Bbm, t: Track, prefix: String = "", browse: Boolean = false, line: String? = null): MediaItem = MediaItem.Builder().setMediaId(prefix + t.id).setMediaMetadata(MediaMetadata.Builder().setTitle(if (line == null) t.title else "${t.title} • ${t.artist}").setArtist(line?.ifEmpty { null } ?: t.artist).setAlbumTitle(t.album?.name).setArtworkUri(resolveArt(app, t.art, 1000)?.let(Uri::parse)).setIsPlayable(true).setIsBrowsable(false).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).build()).build() }
+    companion object { private const val STEPS = 25; fun item(app: Bbm, t: Track, prefix: String = "", browse: Boolean = false, line: String? = null): MediaItem = MediaItem.Builder().setMediaId(prefix + t.id).setMediaMetadata(MediaMetadata.Builder().setTitle(if (line == null) t.title else "${t.title} • ${t.artist}").setArtist(line?.ifEmpty { null } ?: t.artist).setAlbumTitle(t.album?.name).setArtworkUri(resolveArt(app, t.art, 1000)?.let(Uri::parse)).setIsPlayable(true).setIsBrowsable(false).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).build()).build() }
 }
 
 /** The cover in full size for the lock screen and the notification, from the same place as in the app; the app's own mark when a song has none. */
