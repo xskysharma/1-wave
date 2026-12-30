@@ -58,4 +58,15 @@ class FixesTest {
     @Test fun lettersWrittenWithAltGrAreNotShortcuts() = library { a ->
         fun press(alt: Boolean) = shortcut(a, Form.Desk, KeyEvent(Key.S, KeyEventType.KeyDown, isCtrlPressed = true, isAltPressed = alt))
         assertFalse(press(true)); assertTrue("Ctrl and S still does", press(false)) }
+
+    /** Browsers open a second line and say nothing on it. The page has to come all the same, and the code is in digits everybody has. */
+    @Test fun aSilentLineDoesNotHoldUpTheTelevision() { val was = java.util.Locale.getDefault(); val dir = kotlin.io.path.createTempDirectory().toFile(); val links = java.util.Collections.synchronizedList(ArrayList<String>())
+        try { java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG-u-nu-arab")); val h = Handoff(dir, java.net.InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)) as java.net.Inet4Address, { links += it }, {}); assertTrue(h.code, h.code.matches(Regex("[0-9]{6}"))); assertTrue(h.open())
+            try { val at = java.net.URI(h.address!!); java.net.Socket(at.host, at.port).use { Thread.sleep(150)
+                fun ask(code: String?) = (java.net.URI(h.address + if (code == null) "/" else "/send").toURL().openConnection(java.net.Proxy.NO_PROXY) as java.net.HttpURLConnection).run { connectTimeout = 3000; readTimeout = 3000; if (code != null) { requestMethod = "POST"; doOutput = true; setRequestProperty("X-Code", code); outputStream.use { it.write("https://example.org/list".toByteArray()) } }; responseCode }
+                assertEquals(200, ask(null)); assertEquals(200, ask(h.code)); assertEquals(listOf("https://example.org/list"), links); repeat(8) { runCatching { ask("x") } }; assertTrue("eight wrong codes close it", runCatching { ask(h.code) }.isFailure) } } finally { h.close() } } finally { java.util.Locale.setDefault(was); dir.deleteRecursively() } }
+    @Test fun oneAccentedLetterIsReadRight() { assertEquals("Beyonc\u00e9 - Halo", ListFiles.decode("Beyonc\u00e9 - Halo".toByteArray(charset("windows-1252")))); assertEquals("Beyonc\u00e9", ListFiles.decode("Beyonc\u00e9".toByteArray())) }
+    /** A station that was added to the queue once more stands in it twice; its list closed the app. */
+    @Test fun aStationMayStandInTheQueueTwice() = open(Form.Phone, 412, 915) { val l = (0..3).map { Track("https://example.org/r$it", "Station $it", listOf(Ref("India")), source = Source.Radio) }
+        a.player.play(l, 0, "Radio"); a.player.add(listOf(l[0])); a.nav.show(); a.nav.side = "queue"; pass(1200); assertEquals(5, a.player.queue.value.tracks.size); assertTrue(says("Station 3")) }
 }
