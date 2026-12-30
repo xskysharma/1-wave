@@ -4,7 +4,7 @@ A="$ANDROID_HOME/platform-tools/adb"; P=app.bbmplay.tv; name=$1; apk=$2; here=$(
 sh() { $A shell "$@"; }
 sh pm uninstall $P >/dev/null 2>&1; $A install --no-incremental -g "$apk" | tail -1
 sh am start -W -n $P/app.bbmplay.MainActivity >/dev/null; sleep 6; sh am force-stop $P
-D=/data/data/$P/files; own=$(sh stat -c %U /data/data/$P | tr -d '\r')
+sh id; D=/data/data/$P/files; own=$(sh stat -c %U /data/data/$P | tr -d '\r')
 rm -rf /tmp/lib; mkdir -p /tmp/lib/library; python3 "$here/data.py" /tmp/lib/library; cp -r /tmp/covers /tmp/lib/covers
 $A push /tmp/lib/library/. $D/library/ >/dev/null; sh mkdir -p $D/covers; $A push /tmp/covers/. $D/covers/ >/dev/null; sh "chown -R $own:$own $D; restorecon -R $D"
 # As right after an update from a file: nothing is compiled yet but what the package itself asks for.
