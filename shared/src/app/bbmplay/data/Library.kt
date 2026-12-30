@@ -193,11 +193,11 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     /** Songs liked elsewhere. They stand behind the ones liked here. */
     fun likeAll(t: List<Track>) = change { d -> val have = d.liked.mapTo(HashSet()) { it.id }; d.copy(liked = d.liked + t.filter { have.add(it.id) }, hidden = d.hidden - have) }
     fun addTo(id: String, t: List<Track>) = playlist(id) { p -> val have = p.tracks.mapTo(HashSet()) { it.id }; p.copy(tracks = p.tracks + t.filter { it.id !in have }) }
-    fun delete(id: String) = delete(setOf(id))
-    /** Removes playlists, and saved ones from elsewhere, completely. */
     /** Gives a playlist a picture of its own, or takes it away. */
     fun picture(id: String, art: String?) { val old = data.value.playlists.firstOrNull { it.id == id }?.art; change { d -> d.copy(playlists = d.playlists.map { if (it.id == id) it.copy(art = art) else it }) }; if (old != art) scope.launch(Dispatchers.IO) { OwnCovers.drop(old) } }
-    fun delete(ids: Set<String>) { val l = data.value.playlists.filter { it.id in ids }.mapNotNull { it.art }; remove(ids); if (l.isNotEmpty()) scope.launch(Dispatchers.IO) { l.forEach(OwnCovers::drop) } }
+    fun delete(id: String) = delete(setOf(id))
+    /** Removes playlists, and saved ones from elsewhere, completely. Their own pictures go a little later, for as long as it can be taken back. */
+    fun delete(ids: Set<String>) { val l = data.value.playlists.filter { it.id in ids }.mapNotNull { it.art }; remove(ids); if (l.isNotEmpty()) scope.launch(Dispatchers.IO) { delay(app.bbmplay.UNDO + 1500); val used = data.value.playlists.mapTo(HashSet()) { it.art }; l.forEach { if (it !in used) OwnCovers.drop(it) } } }
     private fun remove(ids: Set<String>) = change { d -> d.copy(playlists = d.playlists.filter { it.id !in ids }, saved = d.saved.filter { it.id !in ids }, combined = d.combined.filter { it.into !in ids }) }
     fun arrangePlaylists(grid: Boolean = data.value.playlistGrid, sort: Int = data.value.playlistSort) = change { it.copy(playlistGrid = grid, playlistSort = sort) }
     fun order(list: String, by: String?) = change { d -> d.copy(orders = if (by == null) d.orders - list else (d.orders - list + (list to by)).let { m -> if (m.size > 400) m.entries.drop(m.size - 400).associate { it.key to it.value } else m }) }
