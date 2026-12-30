@@ -188,7 +188,7 @@ private fun plate(t: Track) = plates[(t.title.hashCode() and 0x7fffffff) % plate
                 Row(verticalAlignment = Alignment.CenterVertically) { if (on != null) { Dancing(12.dp); Spacer(Modifier.width(7.dp)) }; T(if (on != null) "ON AIR" else "LIVE RADIO", Type.tag, color = white.soft) }
                 T(on?.title ?: "Tune in to the world", (if (wide) Type.title else Type.head.copy(fontSize = 24.sp, lineHeight = 28.sp)), Modifier.padding(top = 5.dp), lines = 2)
                 T(on?.let { listOfNotNull(it.artist.ifEmpty { null }, it.quality).joinToString(" • ") } ?: if (where != null) "Start with what $where listens to" else "News, music and talk, live", Type.small, Modifier.padding(top = 4.dp), white.soft, 2)
-                if (on != null || ready) Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                if (on != null || ready) Row(Modifier.padding(top = 14.dp).then(if (LocalForm.current == Form.Tv) Modifier.lane().focusGroup() else Modifier), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     if (on != null) { PlayPause(48.dp, Color.White, white.onFill)
                         RoundB(if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (kept) "Remove the station on air" else "Keep the station on air", 44.dp, 21.dp, fill = Color.White.copy(.16f)) { app.library.station(on) }
                         RoundB(Icons.Rounded.OpenInFull, "Open the player", 44.dp, 19.dp, fill = Color.White.copy(.16f)) { app.nav.show() } }
@@ -229,7 +229,7 @@ private fun plate(t: Track) = plates[(t.title.hashCode() and 0x7fffffff) % plate
 @Composable private fun Popular(l: List<Station>, title: String, now: String?, play: (Track) -> Unit) {
     val st = rememberLazyListState(); val form = LocalForm.current; val lead = remember { FocusRequester() }
     Column { Steps(st, form == Form.Desk && LocalWide.current, false) { Heading(title, if (l.any { it.plays > 0 }) "Most played in the last 24 hours" else null) }
-        LazyRow((if (form == Form.Tv) Modifier.focusRestorer(lead) else Modifier.focusGroup()).grab(st, true), st, PaddingValues(horizontal = side(), vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyRow((if (form == Form.Tv) Modifier.lane().focusRestorer(lead) else Modifier.focusGroup()).grab(st, true), st, PaddingValues(horizontal = side(), vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(l.size, { l[it].track.id }) { i -> StationCard(l[i], l[i].track.id == now, if (i == 0) Modifier.focusRequester(lead) else Modifier) { play(l[i].track) } } } }
 }
 @Composable private fun StationCard(s: Station, now: Boolean, modifier: Modifier, play: () -> Unit) {
@@ -250,7 +250,7 @@ private fun plate(t: Track) = plates[(t.title.hashCode() and 0x7fffffff) % plate
 @Composable private fun KindRow(chosen: Int, pick: (Int) -> Unit) {
     val st = rememberLazyListState(); val form = LocalForm.current; val lead = remember { FocusRequester() }; val p = paint; val sh = RoundedCornerShape(24.dp)
     Column(Modifier.padding(top = 8.dp)) { Steps(st, form == Form.Desk && LocalWide.current, false) { Heading("What are you in the mood for?") }
-        LazyRow((if (form == Form.Tv) Modifier.focusRestorer(lead) else Modifier.focusGroup()).grab(st, true), st, PaddingValues(horizontal = side(), vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyRow((if (form == Form.Tv) Modifier.lane().focusRestorer(lead) else Modifier.focusGroup()).grab(st, true), st, PaddingValues(horizontal = side(), vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(Kinds.size) { i -> val k = Kinds[i]; val on = chosen == i + 1; val c = calm(k.color, .17f)
                 Column((if (i == 0) Modifier.focusRequester(lead) else Modifier).width(108.dp).tap(sh, grow = 1.04f, role = androidx.compose.ui.semantics.Role.Tab, label = k.name) { pick(i + 1) }.semantics { selected = on }.raisedCard(sh).then(if (on) Modifier.border(2.dp, p.accent, sh) else Modifier).padding(horizontal = 8.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(52.dp).clip(CircleShape).background(c), contentAlignment = Alignment.Center) { Ic(if (on) Icons.Rounded.Check else k.icon, 25.dp, Color.White) }
