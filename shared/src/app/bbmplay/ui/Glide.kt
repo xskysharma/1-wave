@@ -54,7 +54,7 @@ fun Glider(count: Int, chosen: Int, modifier: Modifier = Modifier, vertical: Boo
         Canvas(Modifier.matchParentSize()) { val d = DrawScopeLike(size, this); val r = CornerRadius(radius.toPx().coerceAtMost(size.minDimension / 2)); val g = glow.value
             if (g > 0.01f) { val q = d.pane(min(a.value, b.value), max(a.value, b.value)); path.reset(); path.addRoundRect(RoundRect(q, r)); drawPath(path, p.text.copy((if (tv) 0.20f else 0.085f) * g))
                 if (!tv && (spot != Offset.Zero)) clipPath(path) { val z = 84.dp.toPx(); drawCircle(Brush.radialGradient(listOf(Color.White.copy((if (p.dark) 0.26f else 0.75f) * g), Color.Transparent), spot, z), z, spot) }
-                drawPath(path, Brush.verticalGradient(listOf(Color.White.copy((if (tv) 0.9f else 0.30f) * g), Color.White.copy((if (tv) 0.7f else 0.06f) * g)), q.top, q.bottom), style = Stroke((if (tv) 2 else 1).dp.toPx())) }
+                if (!tv) drawPath(path, Brush.verticalGradient(listOf(Color.White.copy(0.30f * g), Color.White.copy(0.06f * g)), q.top, q.bottom), style = Stroke(1.dp.toPx())) }
             if (glass && shown.value > 0.01f) { val e = 2.dp.toPx() * lift.value; val q = d.pane(s.from, s.to).inflate(e); val k = CornerRadius(r.x + e); val x = shown.value; val w = 0.8.dp.toPx(); val rim = Rect(q.left + w / 2, q.top + w / 2, q.right - w / 2, q.bottom - w / 2)
                 val b = shade?.value ?: if (p.dark) 0f else 1f
                 drawRoundRect(lerp(Color.White.copy(0.175f), Color.Black.copy(0.105f), b), q.topLeft, q.size, k, alpha = x)
@@ -69,6 +69,8 @@ fun Glider(count: Int, chosen: Int, modifier: Modifier = Modifier, vertical: Boo
         // Repeat the labels in contrasting ink, and only where the bright pane is. While it is carried it also magnifies a little.
         Box(Modifier.matchParentSize().clearAndSetSemantics { }.focusProperties { canFocus = false }.drawWithContent { if (shown.value < 0.02f) return@drawWithContent; val e = 2.5.dp.toPx() * lift.value; val q = DrawScopeLike(size, this).pane(s.from, s.to).inflate(e); path.reset(); path.addRoundRect(RoundRect(q, CornerRadius((radius.toPx().coerceAtMost(size.minDimension / 2)) + e)))
             clipPath(path) { if (!glass) drawRoundRect(selection, q.topLeft, q.size, alpha = shown.value * 0.20f); scale(1f + 0.10f * lift.value, q.center) { this@drawWithContent.drawContent() } } }) { cells(ink, false) }
+        // The remote's ring lies over all of it, in the colour of the words: on the chosen button and in a light theme it is as plain as anywhere else.
+        if (tv) Canvas(Modifier.matchParentSize()) { val g = glow.value; if (g > 0.01f) { val w = 3.dp.toPx(); val q = DrawScopeLike(size, this).pane(min(a.value, b.value), max(a.value, b.value)).deflate(w / 2); drawRoundRect(p.text.copy(alpha = g), q.topLeft, q.size, CornerRadius((radius.toPx().coerceAtMost(size.minDimension / 2) - w / 2).coerceAtLeast(0f)), style = Stroke(w)) } }
     }
 }
 private class DrawScopeLike(val size: Size, d: Density) : Density by d
