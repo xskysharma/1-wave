@@ -39,6 +39,8 @@ class LeaveTest {
     @Test @Config(sdk = [36]) fun theHeartInTheFloatingWindow() { Assume.assumeFalse(tv); play(); val m = rule.activity; pass(200)
         fun names(n: Int) = m.shape(n).actions.map { it.title.toString() }
         assertEquals(listOf("Like", "Pause", "Next"), names(3)); assertEquals(listOf("Previous", "Pause", "Next", "Like"), names(5)); assertEquals("still1.wav", m.shape(3).title); assertEquals("Nobody", m.shape(3).subtitle)
+        // The simulator plays far faster than real time: a song that runs could end between two looks.
+        rule.runOnUiThread { app.player.pause() }; pass(100); assertFalse(app.player.state.value.playing)
         val t = app.player.queue.value.current!!
         fun pressHeart(expected: Boolean) {
             m.shape(3).actions[0].actionIntent.send()
