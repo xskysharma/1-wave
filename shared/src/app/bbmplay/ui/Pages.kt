@@ -202,7 +202,7 @@ private fun HomeFeed(regionKey: String) {
             val hello = @Composable { m: Modifier -> Row(m, verticalAlignment = Alignment.CenterVertically) { AnimatedContent(day, Modifier.weight(1f, false), transitionSpec = { (fadeIn(tween(400)) + slideInVertically { it / 3 }) togetherWith fadeOut(tween(200)) }, label = "day") { T(it.words, if (LocalLow.current) Type.title.copy(fontSize = 24.sp) else Type.title) }; Spacer(Modifier.width(12.dp)); Smiley(if (LocalLow.current) 48.dp else 62.dp, day = day) } }
             Column(Modifier.fillMaxWidth().padding(horizontal = side())) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { if (tall) { Crest(tall = 48.dp); Spacer(Modifier.weight(1f)) } else hello(Modifier.weight(1f)); if (crest) Crest(tall = if (LocalLow.current) 40.dp else 46.dp)
                 
-                Stands { HomeUpdates(); if (form == Form.Phone) { RoundB(Icons.Rounded.Insights, "My music in numbers", 44.dp, 23.dp) { app.nav.go(Page.Rotation) }; GearB() } } }; if (tall) hello(Modifier.padding(top = 14.dp)) } }
+                Stands { HomeUpdates(); NumbersB(); GearB() } }; if (tall) hello(Modifier.padding(top = 14.dp)) } }
         if (choosing) item("artist-picker") {
             val shelves = (home.state.value as? Load.Done)?.v?.shelves.orEmpty()
             val options = remember(shelves, lately) {

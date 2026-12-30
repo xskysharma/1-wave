@@ -44,8 +44,7 @@ private suspend fun playCard(app: Bbm, c: Card) {
     val app = LocalApp.current; val day = daytime()
     Column(Modifier.fillMaxWidth().padding(horizontal = side())) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Crest(tall = 40.dp); Spacer(Modifier.weight(1f)); Stands { updates()
-            RoundB(Icons.Rounded.Insights, "My music in numbers", 44.dp, 23.dp) { app.nav.go(Page.Rotation) } }; GearB()
+            Crest(tall = 40.dp); Spacer(Modifier.weight(1f)); Stands { updates(); NumbersB() }; GearB()
         }
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             T(day.words, if (LocalLow.current) Type.title.copy(fontSize = 24.sp) else Type.title, Modifier.weight(1f, false).semantics { heading() })
@@ -70,19 +69,19 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
 
 /** Large pictures that lead the page, one at a time with the next one looking in. */
 @Composable internal fun PhoneHero(cards: List<Card>) {
-    val app = LocalApp.current; val menu = LocalMenu.current; val low = LocalLow.current; val st = rememberLazyListState(); val shape = RoundedCornerShape(30.dp)
-    Room { room -> val w = (room - side() * 2 - (if (cards.size > 1) 26.dp else 0.dp)).coerceAtMost(420.dp); val h = if (low) 180.dp else w * 0.86f
+    val app = LocalApp.current; val menu = LocalMenu.current; val low = LocalLow.current; val st = rememberLazyListState(); val shape = RoundedCornerShape(26.dp)
+    Room { room -> val w = if (cards.size > 1) (room * 0.58f).coerceIn(200.dp, 280.dp) else (room - side() * 2).coerceAtMost(280.dp); val h = if (low) 160.dp else w * 0.86f
         LazyRow(Modifier.grab(st, true, fling = rememberSnapFlingBehavior(st)), st, PaddingValues(horizontal = side(), vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), flingBehavior = rememberSnapFlingBehavior(st)) {
             items(cards.size, key = { cards[it].id }) { i -> val c = cards[i]
                 Box(Modifier.size(w, h).raisedCard(shape).tap(shape, sink = 0.98f, hold = { menu(Menu.ForCard(c)) }, label = "Open ${c.title}") { app.open(c) }) {
                     Art(c.art, Modifier.fillMaxSize(), shape, 960, icon(c.kind))
                     CoverVeil(c.art, shape, 0.50f)
-                    Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 20.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.Bottom) {
-                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                            T(c.title, Type.title.copy(fontSize = 25.sp, lineHeight = 29.sp), color = Color.White, lines = 2)
+                    Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 15.dp, end = 11.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            T(c.title, Type.title.copy(fontSize = 19.sp, lineHeight = 23.sp, letterSpacing = (-0.4).sp), color = Color.White, lines = 2)
                             val sub = c.subtitle.ifBlank { c.kind.name }; T(sub, Type.small, Modifier.padding(top = 3.dp), Color.White.copy(.90f))
                         }
-                        PlayDisc(c, 54.dp, dark = true)
+                        PlayDisc(c, 44.dp, dark = true)
                     }
                 }
             }
