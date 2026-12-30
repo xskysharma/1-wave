@@ -4,12 +4,12 @@ on:
     branches: ['claude/project-thread-bdu4pz']
     paths: ['.github/workflows/check.yml']
 permissions: { contents: read, actions: read }
-concurrency: { group: relcheck, cancel-in-progress: true }
+concurrency: { group: relcheck-tv, cancel-in-progress: true }
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy: { matrix: { include: [{ v: '2.0.21', ref: a5aa02f }, { v: new, ref: '' }] } }
+    strategy: { matrix: { include: [{ v: '2.0.21', ref: a5aa02f41f4e6d68b0c2ea6c08077ec072d8a82d }, { v: new, ref: '' }] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { ref: '${{ matrix.ref }}' }
@@ -50,22 +50,3 @@ jobs:
           mkdir -p /tmp/covers; for i in $(seq 0 39); do convert -size 544x544 -seed $i plasma:fractal -quality 85 /tmp/covers/$i.jpg; done
           A=$ANDROID_HOME/platform-tools/adb; $A shell wm size; $A shell wm density; $A shell svc power stayon true
           for v in 2.0.21 new 2.0.21 new; do PICS=$([ $v = new ] && echo 1) timeout 400 bash .github/tvperf/run.sh $v $v-signed.apk || true; done
-  text:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { form: [phone, tv, desk], look: [Light, Cream, Mist, Dark, Black] } }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: '21' }
-      - env: { FADE: '${{ matrix.form }}', LOOK: '${{ matrix.look }}' }
-        run: |
-          bash gradlew -q -Pdesktop :desktop:test --tests '*FadeTest*' > log 2>&1 && r=0 || r=$?
-          python3 - <<'P'
-          import glob, xml.etree.ElementTree as E
-          for f in glob.glob('desktop/build/test-results/test/*Fade*.xml'):
-              for c in E.parse(f).getroot().iter('testcase'):
-                  print(c.get('name'), c.get('time'), 'skipped' if c.find('skipped') is not None else '')
-                  for x in c.findall('failure'): print('FADED', (x.get('message') or '')[:6000])
-          P
-          exit $r
