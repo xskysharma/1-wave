@@ -119,7 +119,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                     Toggle("Now playing panel", "The cover and what comes next, on the right of a wide window", s.songPanel) { set { it.copy(songPanel = !it.songPanel) } }
                     Toggle("Compact sidebar", "Only the icons, so that the music has more room", s.slimSidebar) { set { it.copy(slimSidebar = !it.slimSidebar) } }
                 } }
-                item { Group("Effects") { if (form != Form.Tv) Toggle("Frosted glass", "Blur behind sheets and panels", s.glass) { set { it.copy(glass = !it.glass) } }; if (form != Form.Tv) Toggle("Navigation glass", "Clear glass for the bottom bar and mini-player in every theme. Its icons turn black or white to suit what is behind. Off makes it solid", s.navigationGlass) { set { it.copy(navigationGlass = !it.navigationGlass) } }; Toggle("3D touch", if (form == Form.Tv) "What the remote is on lifts and catches the light" else "Buttons, cards and covers tilt under your touch", s.touch3d) { set { it.copy(touch3d = !it.touch3d) } }; Toggle("Animated reactions", "A face when you like, unlike or dislike a song, and the greeting in the search", s.kiss) { set { it.copy(kiss = !it.kiss) } } } }
+                item { Group("Effects") { if (form != Form.Tv) Toggle("Frosted glass", "Blur behind sheets and panels", s.glass) { set { it.copy(glass = !it.glass) } }; if (form != Form.Tv) Toggle("Navigation glass", "Clear glass for the bottom bar and mini-player in every theme. Its icons turn black or white to suit what is behind. Off makes it solid", s.navigationGlass) { set { it.copy(navigationGlass = !it.navigationGlass) } }; if (form != Form.Tv) Toggle("3D touch", "Buttons, cards and covers tilt under your touch", s.touch3d) { set { it.copy(touch3d = !it.touch3d) } }; Toggle("Animated reactions", "A face when you like, unlike or dislike a song, and the greeting in the search", s.kiss) { set { it.copy(kiss = !it.kiss) } } } }
             }
             if (part == "Player") {
                 item { Group("Player") {
@@ -354,12 +354,12 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
     if (both) CompositionLocalProvider(LocalSeek provides seek) { var within by remember { mutableStateOf(false) }
         if (form == Form.Desk) DisposableEffect(Unit) { val f = { !within && runCatching { chosenRow.value?.requestFocus() == true }.getOrDefault(false) }; app.nav.begin = f; onDispose { if (app.nav.begin === f) app.nav.begin = null } }
         Row(Modifier.fillMaxSize().onFocusChanged { within = it.hasFocus }.then(arrows)) {
-        val edge = side()
-        Column(
+        val edge = side(); val aside = rememberScrollState()
+        Perched(aside) { Column(
             Modifier.width(if (tv) 336.dp else 316.dp).fillMaxHeight()
                 // Right leads into the category, and Left out of it to where it stands in the list.
                 .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Right) enter() } }
-                .focusGroup().roll().padding(pads()).padding(start = edge)
+                .focusGroup().roll(s = aside).padding(pads()).padding(start = edge)
         ) {
             T("Settings", Type.title, Modifier.padding(vertical = 10.dp, horizontal = 4.dp).semantics { heading() })
             SearchSettings(Modifier.padding(bottom = 8.dp))
@@ -368,7 +368,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                 subjects.groupBy { it.shelf }.forEach { (name, entries) -> key(name) { Shelf(name, entries) } }
                 Brand(Modifier.padding(top = 10.dp))
             }
-        }
+        } }
         var inDetails by remember { mutableStateOf(false) }
         fun toList() = listOf(last.value, chosenRow.value).any { it != null && runCatching { it.requestFocus() }.getOrDefault(false) } || runCatching { searchFocus.requestFocus() }.getOrDefault(false)
         val page = Modifier.weight(1f).fillMaxHeight().onFocusChanged { inDetails = it.hasFocus }.focusRequester(into)

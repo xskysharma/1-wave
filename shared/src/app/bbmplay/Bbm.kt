@@ -108,7 +108,7 @@ interface Platform {
 class Bbm(val platform: Platform) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, e -> e.printStackTrace() })
     init { Net.cacheDir = platform.cache; Radio.packed = platform::stations; Net.configureProxy(platform.secret("proxy")?.let(ProxyAddress::read)) }
-    /** Only what lies behind is painted more simply: from the start on a weak device, later on when pictures are seen to come too late. */ var light by mutableStateOf(platform.weak)
+    /** Only what lies behind is painted more simply: from the start on a television, whose graphics chip is small, elsewhere when pictures are seen to come too late. */ var light by mutableStateOf(platform.weak || platform.form == Form.Tv)
     val library = Library(platform.dir, scope)
     val faces = app.bbmplay.data.Faces(java.io.File(platform.cache, "faces.json"))
     private var serverFor: Triple<String, String, String>? = null; private var serverNow: Server? = null

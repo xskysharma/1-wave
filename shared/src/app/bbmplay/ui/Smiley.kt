@@ -59,6 +59,8 @@ private val Daytime?.prop get() = when (this) { Daytime.Morning -> Prop.Sun; Day
         if (mood == 0) { launch { m.lid.animateTo(restLid, tween(500)) }; if (day != null) launch { m.joy.animateTo(restJoy, tween(400)) } }
         delay(700); if (mood == 0 && act?.isActive != true) when (day) { Daytime.Afternoon -> { m.glint.snapTo(0f); m.glint.animateTo(1f, tween(800)) }; Daytime.Night, Daytime.Morning -> {}; else -> { m.joy.animateTo(1f, tween(160)); delay(600); if (mood == 0) m.joy.animateTo(0f, tween(260)) } }
         // Then something small every few seconds, never all the time.
+        // On a television it greets and then rests: from the sofa nobody looks for it, and the remote has the chip to itself.
+        if (tv) return@LaunchedEffect
         while (true) { delay((3200L..7200L).random()); if (act?.isActive == true) continue
             if (mood == 0) when (day) {
                 Daytime.Night -> { m.turn.snapTo(0f); m.turn.animateTo(360f, tween(2600, easing = LinearEasing)); m.turn.snapTo(0f); continue }

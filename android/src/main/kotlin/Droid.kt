@@ -143,12 +143,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private val notes = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    /** Not every television is as quick as its memory promises. When a quarter of the pictures takes twice its time, what lies behind the player is painted more simply. The start itself doesn't count. */
-    private fun watch() { val from = android.os.SystemClock.uptimeMillis() + 10_000; var n = 0; var late = 0; val each = 1_000_000_000L / ((if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay)?.refreshRate ?: 60f).coerceAtLeast(24f).toLong()
-        runCatching { window.addOnFrameMetricsAvailableListener(object : android.view.Window.OnFrameMetricsAvailableListener { override fun onFrameMetricsAvailable(w: android.view.Window, m: android.view.FrameMetrics, lost: Int) {
-            if (android.os.SystemClock.uptimeMillis() < from || m.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME) == 1L) return; n++; if (m.getMetric(android.view.FrameMetrics.TOTAL_DURATION) > each * 2) late++
-            if (n >= 180) { if (late >= 45) { app.light = true; val me = this; runCatching { w.removeOnFrameMetricsAvailableListener(me) } }; n = 0; late = 0 } } }, android.os.Handler(mainLooper)) } }
-
     override fun onCreate(b: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0)); if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         super.onCreate(b); droid.activity = this; droid.light(); val curtain = (application as BbmApplication).curtain; curtain.rise()
@@ -167,7 +161,8 @@ class MainActivity : ComponentActivity() {
             val keep = androidx.compose.runtime.saveable.rememberSaveableStateHolder(); if (small) FloatingPicture(app) else keep.SaveableStateProvider("app") { BbmApp(app) }
         }
         if (b == null) read(intent)
-        swift(); if (BuildConfig.TV && !app.light) watch()
+        // The colour behind the start is covered from then on; a television need not paint it under every picture.
+        swift(); if (BuildConfig.TV) window.decorView.postDelayed({ window.setBackgroundDrawable(null) }, 3_000)
         if (droid.floats) app.scope.launch { kotlinx.coroutines.flow.combine(app.player.state.map { it.playing }.distinctUntilChanged(), app.library.data.map { it.settings.autoFloat to it.settings.floatShape }.distinctUntilChanged(), androidx.compose.runtime.snapshotFlow { app.nav.open to app.nav.side }, app.player.queue.map { it.current?.id }.distinctUntilChanged(), app.library.data.map { it.liked }.distinctUntilChanged { a, b -> a === b }) { a, f, o, t, l -> listOf(a, f, o, t, l.any { it.id == t }) }.distinctUntilChanged().takeWhile { !isDestroyed }.collect { runCatching { setPictureInPictureParams(shape()) } } }
         // Once the cover has come to rest, Android learns where it stands: the home gesture grows the small window out of it.
         if (droid.floats) app.scope.launch { androidx.compose.runtime.snapshotFlow { app.coverAt?.toList() }.distinctUntilChanged().takeWhile { !isDestroyed }.collectLatest { delay(250); if (!isDestroyed && !small) runCatching { setPictureInPictureParams(shape()) } } }
@@ -219,7 +214,8 @@ class Droid(private val c: Context) : Platform, CarOptions {
     override fun lens(): app.bbmplay.ui.GlassLens? = if (Build.VERSION.SDK_INT < 33 || c.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true) null else runCatching { Bend() }.getOrNull()
     @androidx.annotation.RequiresApi(33) private class Bend : app.bbmplay.ui.GlassLens { private val program = android.graphics.RuntimeShader(app.bbmplay.ui.Smoke.LENS)
         override fun of(width: Float, height: Float, edge: Float, depth: Float, through: Float, corner: Float, bright: Float, base: Float): androidx.compose.ui.graphics.RenderEffect { program.setFloatUniform("size", width, height); program.setFloatUniform("edge", edge); program.setFloatUniform("depth", depth); program.setFloatUniform("through", through); program.setFloatUniform("corner", corner); program.setFloatUniform("bright", bright); program.setFloatUniform("base", base); return android.graphics.RenderEffect.createRuntimeShaderEffect(program, "content").asComposeRenderEffect() } }
-    override val weak by lazy { BuildConfig.TV && c.getSystemService(android.app.ActivityManager::class.java)?.let { m -> m.isLowRamDevice || android.app.ActivityManager.MemoryInfo().also { m.getMemoryInfo(it) }.totalMem < 1_700_000_000L } == true }
+    private val memory by lazy { c.getSystemService(android.app.ActivityManager::class.java)?.let { m -> if (m.isLowRamDevice) 0L else android.app.ActivityManager.MemoryInfo().also { m.getMemoryInfo(it) }.totalMem } ?: Long.MAX_VALUE }
+    override val weak by lazy { BuildConfig.TV && memory < 1_700_000_000L }
     override val hasVoice get() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(c.packageManager) != null
     // Named one by one: the shrinker drops what it does not see used.
     private fun faces(weight: FontWeight, vararg ids: Int) = Font(ids[(weight.weight / 100 - 4).coerceIn(0, 4)], weight)
