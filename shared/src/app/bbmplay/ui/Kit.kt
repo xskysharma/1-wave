@@ -159,8 +159,8 @@ fun Chips(items: List<String>, chosen: Int, modifier: Modifier = Modifier, pad: 
     // The chosen one is always seen whole.
     LaunchedEffect(chosen) { if (chosen < 0) return@LaunchedEffect; val l = st.layoutInfo; val v = l.visibleItemsInfo.firstOrNull { it.index == chosen }; val over = v?.let { it.offset + it.size - (l.viewportEndOffset - l.afterContentPadding) }; if (v == null) st.scrollToItem(chosen) else if (v.offset < 0) st.animateScrollBy(v.offset.toFloat()) else if (over!! > 0) st.animateScrollBy(over.toFloat()) }
     LazyRow(modifier.then(if (LocalForm.current == Form.Tv) Modifier.lane().focusRestorer() else Modifier.focusGroup()).grab(st, true), st, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    items(items.size) { i -> val on = i == chosen; val p = paint; val c by animateColorAsState(if (on) p.fill else p.card, label = "chip")
-        Box(Modifier.height(40.dp).tap(CircleShape, role = Role.Tab) { onPick(i) }.semantics { selected = on }.clip(CircleShape).background(c).border(1.dp, if (on) Color.Transparent else p.edge, CircleShape).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) { T(items[i], Type.item.copy(fontSize = 13.5.sp), color = if (on) p.onFill else p.text) } }
+    items(items.size) { i -> val on = i == chosen; val p = paint; val soft = softKeys(); val g = if (soft && on) rememberGlow(true) else null; val c by animateColorAsState(if (on) p.fill else p.card, label = "chip")
+        Box(Modifier.height(40.dp).tap(CircleShape, role = Role.Tab) { onPick(i) }.semantics { selected = on }.then(if (g != null) Modifier.glowing(g, true) else if (soft) Modifier.raised() else Modifier.clip(CircleShape).background(c).border(1.dp, if (on) Color.Transparent else p.edge, CircleShape)).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) { T(items[i], Type.item.copy(fontSize = 13.5.sp), color = g?.ink ?: if (on) p.onFill else p.text) } }
 } }
 @Composable fun side(): Dp = if (LocalForm.current == Form.Tv) 51.dp else if (LocalWide.current) 32.dp else 20.dp
 
@@ -233,7 +233,7 @@ fun icon(k: Kind) = when (k) { Kind.Album -> Icons.Rounded.Album; Kind.Artist ->
 fun Heading(text: String, strap: String? = null, modifier: Modifier = Modifier, pad: Dp = side(), more: (() -> Unit)? = null) { val p = paint; val sh = RoundedCornerShape(if (strap != null) 26.dp else 24.dp)
     Row(modifier.fillMaxWidth().padding(horizontal = pad).then(if (more != null) Modifier.tap(sh, sink = 0.985f, grow = 1.01f, onClick = more) else Modifier).heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { if (strap != null) T(strap.uppercase(), Type.tag, color = p.accent, modifier = Modifier.padding(bottom = 1.dp)); T(text, Type.head.copy(fontSize = 22.sp, lineHeight = 28.sp), modifier = Modifier.semantics { heading() }) }
-        if (more != null) Lens(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 32.dp) }
+        if (more != null) { if (softKeys()) Box(Modifier.size(34.dp).raised(), contentAlignment = Alignment.Center) { Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 19.dp, p.text) } else Lens(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 32.dp) } }
 }
 
 /** A shelf: songs stand in stacks of four, everything else in one row. */
@@ -279,6 +279,7 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, icon: Imag
 /** A slider that answers fingers, the mouse and the arrow keys. */
 @Composable
 fun Slide(value: Float, range: ClosedFloatingPointRange<Float>, label: String, modifier: Modifier = Modifier, step: Float = (range.endInclusive - range.start) / 20, middle: Float? = null, thick: Dp = 6.dp, onDone: () -> Unit = {}, onCancel: () -> Unit = {}, onChange: (Float) -> Unit) { val p = paint; val now by rememberUpdatedState(value); val change by rememberUpdatedState(onChange); val done by rememberUpdatedState(onDone); var focus by remember { mutableStateOf(false) }; var hold by remember { mutableStateOf(false) }
+    val glow = if (softKeys()) rememberGlow() else null; val flat = LocalApp.current.light
     val tv = LocalForm.current == Form.Tv; val fat = animateFloatAsState(if (hold || focus) 1.7f else 1f, spring(stiffness = 600f), label = "fat")
     Canvas(modifier.fillMaxWidth().height(36.dp).spotted().onFocusChanged { focus = it.isFocused }.onPreviewKeyEvent { e -> val d = when (e.key) { Key.DirectionLeft -> -step; Key.DirectionRight -> step; else -> 0f }; if (d != 0f) { if (e.type == KeyEventType.KeyDown) change((now + d).coerceIn(range)) else done(); true } else false }.focusable()
         .semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(value, range); setProgress { change(it.coerceIn(range)); done(); true } }
@@ -286,21 +287,21 @@ fun Slide(value: Float, range: ClosedFloatingPointRange<Float>, label: String, m
         .pointerInput(range) { detectHorizontalDragGestures({ hold = true }, { hold = false; done() }, { hold = false; onCancel() }) { c, _ -> c.consume(); change((range.start + (c.position.x / size.width).coerceIn(0f, 1f) * (range.endInclusive - range.start))) } }) {
         if (focus && tv) { val e = 8.dp.toPx(); drawRoundRect(p.text, Offset(-e, 0f), Size(size.width + 2 * e, size.height), CornerRadius(size.height), style = Stroke(3.dp.toPx())) }; val h = thick.toPx() * fat.value; val y = size.height / 2; fun x(v: Float) = size.width * ((v - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
         drawRoundRect(p.text.copy(0.16f), Offset(0f, y - h / 2), Size(size.width, h), CornerRadius(h)); val a = x(middle ?: range.start); val b = x(value)
-        drawRoundRect(p.accent, Offset(min(a, b), y - h / 2), Size(abs(b - a), h), CornerRadius(h)); val k = h * 0.95f + 2.dp.toPx(); val at = Offset(b.coerceIn(k, (size.width - k).coerceAtLeast(k)), y); drawCircle(Color.Black.copy(0.14f), k + 1.dp.toPx(), at + Offset(0f, 1.dp.toPx())); drawCircle(Color.White, k, at)
+        if (glow != null) drawRoundRect(Brush.horizontalGradient(listOf(glow.from, glow.to), min(a, b), max(a, b) + 1f), Offset(min(a, b), y - h / 2), Size(abs(b - a), h), CornerRadius(h)) else drawRoundRect(p.accent, Offset(min(a, b), y - h / 2), Size(abs(b - a), h), CornerRadius(h)); val k = h * 0.95f + 2.dp.toPx(); val at = Offset(b.coerceIn(k, (size.width - k).coerceAtLeast(k)), y); if (glow != null) knob(p, at, k + 1.dp.toPx(), flat) else { drawCircle(Color.Black.copy(0.14f), k + 1.dp.toPx(), at + Offset(0f, 1.dp.toPx())); drawCircle(Color.White, k, at) }
     } }
 @Composable fun Switch(on: Boolean) {
-    val p = paint
+    val p = paint; val glow = if (softKeys()) rememberGlow() else null
     val x by animateFloatAsState(if (on) 1f else 0f, if (LocalStill.current) snap() else tween(170), label = "switch")
     Canvas(Modifier.size(50.dp, 30.dp)) {
-        val track = lerp(if (p.dark) Color(0xFF41444B) else lerp(p.card, p.text, .24f), p.accent.copy(alpha = 1f), x)
+        val track = lerp(if (p.dark) Color(0xFF41444B) else lerp(p.card, p.text, .24f), (glow?.to ?: p.accent).copy(alpha = 1f), x)
         // Pick whichever thumb has higher contrast against the actual, animated track.
-        val light = track.luminance() > .179f
+        val light = if (glow != null && x > .5f) glow.ink != Color.White else track.luminance() > .179f
         val thumb = if (light) Color.Black else Color.White
         val ink = if (light) Color.White else Color.Black
         val half = size.height / 2
         val center = Offset(half + (size.width - size.height) * x, half)
         val radius = half - 3.dp.toPx()
-        drawRoundRect(track, cornerRadius = CornerRadius(half))
+        drawRoundRect(track, cornerRadius = CornerRadius(half)); if (glow != null && x > 0f) drawRoundRect(Brush.horizontalGradient(listOf(glow.from, glow.to)), cornerRadius = CornerRadius(half), alpha = x)
         drawRoundRect(p.text.copy(.38f), cornerRadius = CornerRadius(half), style = Stroke(1.dp.toPx()))
         drawCircle(thumb, radius, center)
         val pen = 2.dp.toPx()

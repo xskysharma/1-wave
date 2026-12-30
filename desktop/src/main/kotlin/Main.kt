@@ -122,8 +122,8 @@ fun main(args: Array<String>) {
     }
     val starting = if (Desk.windows) road(desk) else null
     words.take(); if (args.isNotEmpty()) words.give(args.joinToString(" "))
-    main = desk; val app = runBlocking(Dispatchers.Main) { Bbm(desk) }; desk.said = { app.say(it) }
-    Runtime.getRuntime().addShutdownHook(Thread { app.library.save() })
+    main = desk; val app = runBlocking(Dispatchers.Main) { Bbm(desk) }; desk.said = { app.say(it) }; if (Learn.on) runBlocking(Dispatchers.Main) { Learn.fill(app) }
+    /* Java may write down its start after this (packaging/app.sh). A click on the icon meanwhile must open the app, not hand its wish to one that is leaving. */ Runtime.getRuntime().addShutdownHook(Thread { app.library.save(); runCatching { instanceLock?.release() } })
     if (Desk.windows) runCatching { com.sun.jna.NativeLibrary.getInstance("shell32").getFunction("SetCurrentProcessExplicitAppUserModelID").invokeInt(arrayOf(com.sun.jna.WString("xskysharma.1wave"))) }
     if (ram in 1..(10L shl 30) || System.getProperty("skiko.renderApi") == "SOFTWARE_FAST") app.light = true
     pictures(desk, (if (app.light) 96L else 160L) shl 20, app.covers); MediaKeys.start(app); if (Desk.windows) lines = { (it.awtEventOrNull as? java.awt.event.MouseWheelEvent)?.let { e -> if (e.scrollType == java.awt.event.MouseWheelEvent.WHEEL_BLOCK_SCROLL) 20f else e.scrollAmount.toFloat() } ?: 3f }
@@ -160,7 +160,7 @@ fun main(args: Array<String>) {
                         withContext(Dispatchers.IO) { starting.delete() }
                     }
                 }
-                LaunchedEffect(Unit) { desk.window = window; MediaKeys.raise = { front() }; MediaKeys.quit = { quit() }; if (life == 0 && ends == 0) MediaKeys.panel(app, window); window.minimumSize = java.awt.Dimension(420, 560); while (true) { val t = withContext(Dispatchers.IO) { words.take() }; if (t.isNotEmpty()) { front(); t.filter { it.isNotBlank() }.forEach { app.link(it) } }; delay(700) } }
+                LaunchedEffect(Unit) { desk.window = window; var was = st.placement; desk.wider = { on -> if (on) { if (st.placement != WindowPlacement.Fullscreen) { was = st.placement; st.placement = WindowPlacement.Fullscreen } } else if (st.placement == WindowPlacement.Fullscreen) st.placement = was }; MediaKeys.raise = { front() }; MediaKeys.quit = { quit() }; if (life == 0 && ends == 0) MediaKeys.panel(app, window); window.minimumSize = java.awt.Dimension(420, 560); while (true) { val t = withContext(Dispatchers.IO) { words.take() }; if (t.isNotEmpty()) { front(); t.filter { it.isNotBlank() }.forEach { app.link(it) } }; delay(700) } }
                 // As on a phone: where pictures keep coming too late while the player is open, only what lies behind is painted more simply.
                 LaunchedEffect(Unit) { snapshotFlow { shown && app.nav.open && playing && !st.isMinimized }.collectLatest { on -> if (on && !app.light) { delay(1500); var last = withFrameNanos { it }; var n = 0; var late = 0; while (!app.light) withFrameNanos { t -> n++; if (t - last > 34_000_000) late++; last = t; if (n >= 180) { if (late >= 45) app.light = true; n = 0; late = 0 } } } } }
                 CompositionLocalProvider(androidx.compose.ui.platform.LocalPlatformPrefetchScheduler provides Ahead, LocalAwake provides (shown && !st.isMinimized), LocalPaint provides frame) {
@@ -169,6 +169,7 @@ fun main(args: Array<String>) {
                     Box(Modifier.fillMaxWidth().weight(1f)) { CompositionLocalProvider(LocalWays provides (custom && st.placement != WindowPlacement.Fullscreen)) { BbmApp(app) }; Opening(app) }
                 }
             }
+                LaunchedEffect(Unit) { if (Learn.on) Learn.walk(app) else if (Desk.windows) withContext(Dispatchers.IO) { Learn.here() } }
                 if (System.getenv("BBMPLAY_TRY") != null) LaunchedEffect(Unit) { pace(File(desk.dir, "pace.txt"), window, app) }
             }
             if (small) Floating(app, title, { small = false; if (!shown && !isTraySupported) front() }) { front(); if (q.current != null) app.nav.show() } } }

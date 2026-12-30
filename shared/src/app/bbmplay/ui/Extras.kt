@@ -34,8 +34,12 @@ interface OwnSheet : Menu { @Composable fun ColumnScope.Body(close: () -> Unit) 
 
 // ---- rows for the settings
 @Composable private fun Way(name: String, about: String, i: ImageVector, go: () -> Unit) = Row(Modifier.fillMaxWidth().found(name).tap(RoundedCornerShape(16.dp), sink = 0.985f, onClick = go).padding(vertical = 14.dp, horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) { Lens(i, 36.dp); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { T(name, Type.item, lines = 2); T(about, Type.small, color = paint.soft, lines = 3) }; Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 22.dp, paint.faint) }
+/** Which words are shown: those that are sung, those and their meaning, or the meaning alone. */
+private val Tongues = listOf("Original", "Original and translation", "Translation only")
+private fun tongue(s: Settings) = if (!s.translate) 0 else if (s.translateOnly) 2 else 1
+private fun speak(app: Bbm, i: Int) = app.library.settings { it.copy(translate = i > 0, translateOnly = i == 2) }
 @Composable fun LyricsRows() { val app = LocalApp.current; val s = app.library.data.collectAsState().value.settings; val codes = Translate.Languages
-    Toggle("Translate lyrics", "Shown below each line. The words of the song are sent to Google Translate", s.translate) { app.library.settings { it.copy(translate = !it.translate) } }
+    Choice("Translate lyrics", Tongues, tongue(s), "The original, its meaning under each line, or the translation alone. The words of the song are sent to Google Translate") { i -> speak(app, i) }
     if (s.translate) Choice("Translate into", codes.map { it.second }, codes.indexOfFirst { it.first == Translate.target(s.translateTo, app.platform.language) }) { i -> app.library.settings { it.copy(translateTo = codes[i].first) } }
     if (LocalForm.current == Form.Phone) Toggle("Keep the screen on", "While lyrics are open and the song plays", s.lyricsAwake) { app.library.settings { it.copy(lyricsAwake = !it.lyricsAwake) } } }
 @Composable fun SkipRow() { val app = LocalApp.current; val s = app.library.data.collectAsState().value.settings
@@ -90,7 +94,7 @@ data class LoopSheet(val t: Track) : OwnSheet { @Composable override fun ColumnS
 /** Translate and share, in the corner of the lyrics. On a television both would only be in the remote's way. */
 @Composable fun BoxScope.LyricsCorner(t: Track, l: Lyrics, at: () -> Int) { val app = LocalApp.current; val s = app.library.data.collectAsState().value.settings; val menu = LocalMenu.current; if (LocalForm.current == Form.Tv) return
     Column(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp), Alignment.End) { LoopSign()
-        RoundB(Icons.Rounded.Language, if (s.translate) "Hide the translation" else "Translate the lyrics", 42.dp, 22.dp, if (s.translate) Color.Black else Color.White, if (s.translate) Color.White.copy(0.92f) else Color.Black.copy(0.34f)) { app.library.settings { it.copy(translate = !it.translate) }; if (!s.translate) app.say("Translated by Google") }
+        RoundB(Icons.Rounded.Language, "Translation: ${Tongues[tongue(s)]}", 42.dp, 22.dp, if (s.translate) Color.Black else Color.White, if (s.translate) Color.White.copy(0.92f) else Color.Black.copy(0.34f)) { menu(Menu.Pick("Lyrics", Tongues, tongue(s)) { i -> speak(app, i); if (i > 0 && !s.translate) app.say("Translated by Google") }) }
         RoundB(Icons.Rounded.IosShare, "Share a lyric card", 42.dp, 21.dp, Color.White, Color.Black.copy(0.34f)) { menu(CardSheet(t, l, at())) } } }
 /** The screen stays on while words run. */
 @Composable fun Awake() { val app = LocalApp.current; val s = app.library.data.collectAsState().value.settings; val play by app.player.state.collectAsState(); val on = s.lyricsAwake && play.playing && LocalForm.current == Form.Phone

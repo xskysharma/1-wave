@@ -2,20 +2,20 @@
 
 <p align="center"><strong>All your music in one app, without ads and without an account.</strong><br>
 Android phones and tablets · Android TV · Windows 10 and 11 · Linux<br>
-Version 2.0.22 · Developed by Aakash Sharma</p>
+Version 2.0.25 · Developed by Aakash Sharma</p>
 
-## Download 1-wave 2.0.22
+## Download 1-wave 2.0.25
 
 | Device | File |
 | --- | --- |
-| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.22-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.22/1-wave-2.0.22-Android.apk) |
-| Android TV, Google TV, Fire TV | [1-wave-2.0.22-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.22/1-wave-2.0.22-Android-TV.apk) |
-| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.22-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.22/1-wave-2.0.22-Windows-x64-Setup.exe) |
-| Windows 11 on Snapdragon | [1-wave-2.0.22-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.22/1-wave-2.0.22-Windows-ARM64-Setup.exe) |
-| Windows 10 and 11 (Intel, AMD), no install | [1-wave-2.0.22-Windows-x64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.22/1-wave-2.0.22-Windows-x64-Portable.zip) | 
-| Windows 11 on Snapdragon, no install | [1-wave-2.0.22-Windows-ARM64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.22/1-wave-2.0.22-Windows-ARM64-Portable.zip) |
-| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.22-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.22/1-wave-2.0.22-Linux-x86_64.deb) |
-| Any other Linux | [1-wave-2.0.22-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.22/1-wave-2.0.22-Linux-x86_64.AppImage) |
+| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.25-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Android.apk) |
+| Android TV, Google TV, Fire TV | [1-wave-2.0.25-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Android-TV.apk) |
+| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.25-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-x64-Setup.exe) |
+| Windows 11 on Snapdragon | [1-wave-2.0.25-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-ARM64-Setup.exe) |
+| Windows 10 and 11 (Intel, AMD), no install | [1-wave-2.0.25-Windows-x64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-x64-Portable.zip) | 
+| Windows 11 on Snapdragon, no install | [1-wave-2.0.25-Windows-ARM64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-ARM64-Portable.zip) |
+| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.25-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Linux-x86_64.deb) |
+| Any other Linux | [1-wave-2.0.25-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Linux-x86_64.AppImage) |
 
 All releases: https://github.com/xskysharma/1-wave/releases
 
@@ -65,6 +65,18 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 <td width="50%" valign="top" align="center"><strong>Lyrics panel · 2.0.22</strong><br><br><img src="docs/images/Screenshot_2026-12-30_225910.png" width="100%" alt="1-wave 2.0.22 desktop Lyrics panel"></td>
 </tr>
 </table>
+
+## What's new in 2.0.25
+
+- **A new look.** Raised buttons with a pink to purple glow, clearer cards and slightly taller glass bars. The song that plays now stands right under the greeting on phones.
+- **Playlists play only their own songs.** When a playlist, album or your liked songs end, the music stops. Similar songs follow only if you turn on **Endless after playlists too** in Studio.
+- **Languages.** Choose the languages for suggestions in Settings > Music, and filter your own lists by language.
+- **Google Cast.** Play on Chromecast, Google TV and Nest speakers on the same Wi-Fi, from Android, Windows and Linux.
+- **In numbers.** New graphs by day, week, month and year, with your top artists, albums and songs.
+- **Sorting and undo.** The same sorting in every list, remembered for each one, and Undo after removing songs, playlists and downloads.
+- **Windows and Linux.** Voice search that runs on your computer after a one-time 32 MB download, song lists in columns, Back and Forward, and the whole app by keyboard.
+- **Android widget.** Raised buttons, a glowing play button in your accent colour, and tidier sizes.
+- **Fixes.** Around 30 faults fixed, a lighter side menu on Android TV, and colours that stand out in every theme.
 
 ## What's new in 2.0.22
 

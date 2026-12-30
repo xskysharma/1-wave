@@ -55,8 +55,8 @@ interface CarOptions {
 }
 
 /** A sign in a small plain field. [on] is on the bright field of what is chosen. */
-@Composable internal fun Lens(i: ImageVector, size: Dp = 38.dp, on: Boolean = false, turn: () -> Float = { 0f }) { val p = paint; val bright = p.dark && on
-    Box(Modifier.size(size).background(if (bright) Color.White else p.disc, RoundedCornerShape(30)), contentAlignment = Alignment.Center) { Ic(i, size * .54f, if (bright) Color(0xFF191C21) else p.text, Modifier.graphicsLayer { rotationZ = turn() }) }
+@Composable internal fun Lens(i: ImageVector, size: Dp = 38.dp, on: Boolean = false, turn: () -> Float = { 0f }) { val p = paint
+    Box(Modifier.size(size).background(if (on) p.fill else p.lit, CircleShape), contentAlignment = Alignment.Center) { Ic(i, size * .54f, if (on) p.onFill else readable(p.accent, p.lit, 3.5f), Modifier.graphicsLayer { rotationZ = turn() }) }
 }
 
 /** A look, seen before it is chosen: a small screen in its own colours, with the accent on it. */
@@ -82,10 +82,7 @@ interface CarOptions {
 
 @Composable
 fun SettingsView() {
-    val p = paint
-    CompositionLocalProvider(LocalPaint provides p.copy(accent = p.text, onAccent = p.ground, glow = p.soft, second = p.faint, fill = p.text, onFill = p.ground)) {
-        SettingsContent()
-    }
+    SettingsContent()
 }
 
 @Composable
@@ -206,8 +203,8 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                     val sizes = listOf(256, 512, 1024, 2048, 5120, 10240)
                     Choice("Playback cache size", sizes.map { if (it < 1024) "$it MB" else "${it / 1024} GB" }, sizes.indexOf(s.cacheMb), "Songs you heard play again without the network") { i -> set { it.copy(cacheMb = sizes[i]) } }
                     var used by remember { mutableStateOf<Long?>(null) }
-                    LaunchedEffect(Unit) { used = withContext(Dispatchers.IO) { app.songs.size } }
-                    Go("Clear playback cache", used?.let { "${it shr 20} MB in use" }, Icons.Rounded.CleaningServices) { app.songs.clear(); used = 0; app.say("Emptied") }
+                    LaunchedEffect(Unit) { used = withContext(Dispatchers.IO) { app.songs.size + app.cinema.films.size } }
+                    Go("Clear playback cache", used?.let { "${it shr 20} MB in use" }, Icons.Rounded.CleaningServices) { app.songs.clear(); app.cinema.films.clear(); used = 0; app.say("Emptied") }
                 } }
             }
             if (part == "Network") {
@@ -335,7 +332,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
     @Composable fun Panel(title: String, modifier: Modifier = Modifier, body: @Composable () -> Unit) {
         Column(modifier.fillMaxWidth().padding(vertical = if (both) 6.dp else 8.dp)) {
             T(title, Type.small.copy(fontWeight = FontWeight.SemiBold), Modifier.padding(start = 14.dp, bottom = 6.dp).semantics { heading() }, p.soft)
-            Column(Modifier.fillMaxWidth().background(p.panel, RoundedCornerShape(if (both) 20.dp else 24.dp)).padding(4.dp)) { body() }
+            Column(Modifier.fillMaxWidth().raisedCard(RoundedCornerShape(if (both) 20.dp else 24.dp)).padding(4.dp)) { body() }
         }
     }
     @Composable fun Shelf(title: String, entries: List<Subject>, modifier: Modifier = Modifier) = Panel(title, modifier) {
@@ -410,10 +407,10 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                 }
                 Spacer(Modifier.width(14.dp))
                 T(here?.title ?: "Settings", Type.head.copy(fontSize = 23.sp, lineHeight = 28.sp), Modifier.weight(1f).padding(vertical = 4.dp).semantics { heading() }, lines = 2)
-                if (here != null) RoundB(Icons.Rounded.Search, "Find a setting", 48.dp, 23.dp, color = p.text) {
+                if (here != null) Stands { RoundB(Icons.Rounded.Search, "Find a setting", 48.dp, 23.dp, color = p.text) {
                     open = ""
                     find = true
-                }
+                } }
             }
             LaunchedEffect(find, here?.id) {
                 if (find && here == null) list.scrollToItem(0)

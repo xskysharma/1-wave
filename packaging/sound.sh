@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds a small FFmpeg from its own source: every kind of sound and the covers inside music files, but no video. LGPL 3.
+# Builds a small FFmpeg from its own source: every kind of sound, the covers inside music files, and on computers the two kinds of video that music videos come in. LGPL 3.
 # Usage: sound.sh <linux-x64|windows-x64|windows-arm64|android-arm64|android-arm> <out file> [folder for the sources]
 # Needs: a C compiler and nasm; for Windows MinGW (x64) or llvm-mingw (arm64) in the PATH; for Android ANDROID_NDK_HOME.
 set -euo pipefail
@@ -21,12 +21,14 @@ if [[ $target != android-* ]] && [ ! -f "$pre/lib/libz.a" ]; then get madler/zli
 if [ $target = linux-x64 ]; then if [ ! -f "$pre/lib/libmbedtls.a" ]; then get Mbed-TLS/mbedtls $tls mbedtls "--recurse-submodules --shallow-submodules"; make -s -C "$src/mbedtls/library" -j$cpus CC=$cc CFLAGS="$cflags -fPIC" static; cp "$src/mbedtls/library/"*.a "$pre/lib/"; cp -r "$src/mbedtls/include/"* "$pre/include/"; fi; extra+=(--enable-mbedtls); fi
 # Every sound decoder that FFmpeg has itself, and the pictures that covers are.
 sound="$(awk '/\/\* audio codecs \*\//{on=1} /\/\* subtitles \*\//{on=0} /\/\* external libraries \*\//{on=0} on' "$f/libavcodec/allcodecs.c" | grep -oE 'ff_[a-z0-9_]+_decoder' | sed 's/^ff_//; s/_decoder$//' | paste -sd,)"
+# Computers show music videos through it; Android has decoders of its own.
+film=(); if [[ $target != android-* ]]; then film=(--enable-decoder=vp9,h264 --enable-parser=vp9,h264 --enable-encoder=rawvideo --enable-muxer=rawvideo --enable-filter=fps); fi
 cd "$work/ff"
 [ -f config.h ] || "$f/configure" --prefix="$pre" --enable-version3 --disable-autodetect --disable-debug --disable-doc --disable-avdevice --disable-ffplay --disable-ffprobe --disable-shared --enable-static --enable-zlib \
   --disable-decoders --enable-decoder="$sound,mjpeg,png,bmp,gif,webp" --disable-encoders --enable-encoder=pcm_s16le,pcm_s24le,pcm_f32le,mjpeg --disable-hwaccels \
   --disable-parsers --enable-parser=aac,aac_latm,ac3,adx,amr,cook,dca,dolby_e,flac,ftr,g723_1,g729,gsm,mjpeg,mlp,mpegaudio,opus,png,sbc,sipr,tak,vorbis,xma,ahx \
   --disable-muxers --enable-muxer=pcm_s16le,pcm_s24le,pcm_f32le,wav,flac,mp3,opus,ogg,ipod,mov,mp4,matroska,matroska_audio,image2,ffmetadata,null \
   --disable-protocols --enable-protocol=file,pipe,fd,http,https,httpproxy,tcp,tls,crypto,data,hls --disable-filters --enable-filter=aresample,aformat,anull,atempo,asetrate,silenceremove,scale,format,null \
-  --extra-cflags="$cflags -I$pre/include" --extra-ldflags="$ld -L$pre/lib" "${extra[@]}" > configure.txt || { tail -n 5 configure.txt; tail -n 20 ffbuild/config.log; exit 1; }
+  --extra-cflags="$cflags -I$pre/include" --extra-ldflags="$ld -L$pre/lib" "${film[@]}" "${extra[@]}" > configure.txt || { tail -n 5 configure.txt; tail -n 20 ffbuild/config.log; exit 1; }
 make -s -j$cpus $( [[ $target = windows* ]] && echo ffmpeg.exe || echo ffmpeg ) 2> make.txt || { grep -m20 -E "error|undefined" make.txt; exit 1; }
 cp ffmpeg$( [[ $target = windows* ]] && echo .exe || true ) "$out"; $strip "$out"; ls -l "$out"

@@ -8,7 +8,7 @@ GNU General Public License 3
   tinyasr, Windows and Linux only, and the voice pack it reads (https://github.com/dkaraush/tinyasr), trained mainly on YODAS (CC BY 3.0)
 
 GNU Lesser General Public License 3
-  FFmpeg n9.0.3 (https://ffmpeg.org), built from its own source for sound only: packaging/sound.sh has the source and every option
+  FFmpeg n9.0.3 (https://ffmpeg.org), built from its own source for sound, and on computers for the pictures of music videos (VP9, H.264): packaging/sound.sh has the source and every option
 
 Apache License 2.0
   Kotlin, kotlinx.coroutines, kotlinx.serialization, kotlinx-datetime, atomicfu

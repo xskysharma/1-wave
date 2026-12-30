@@ -9,7 +9,7 @@ import kotlinx.serialization.encodeToString
 import java.io.File
 import java.time.*
 
-@Serializable data class Playlist(val id: String, val name: String, val tracks: List<Track> = emptyList(), val made: Long = 0, val about: String = "", /** Brought from another service or a file. */ val imported: Boolean = false, /** Where an imported list came from: bringing it over again adds to it. */ val origin: String? = null)
+@Serializable data class Playlist(val id: String, val name: String, val tracks: List<Track> = emptyList(), val made: Long = 0, val about: String = "", /** Brought from another service or a file. */ val imported: Boolean = false, /** Where an imported list came from: bringing it over again adds to it. */ val origin: String? = null, /** A picture the user chose for it. */ val art: String? = null)
 /** Copies of one playlist that were put together, as they were before, so that it can be taken back. */
 @Serializable data class Combined(val into: String, val originals: List<Playlist>)
 @Serializable enum class Look { System, Dark, Black, Light, /** Warm off-white. */ Cream, /** Bluish off-white. */ Mist;
@@ -44,7 +44,7 @@ data class Settings(
     val appFont: AppFont = AppFont.Wave,
     val dns: DnsMode = DnsMode.System,
     /** Liked songs are downloaded by themselves; the screen stays on while words run; lyrics also in another language, and in which (empty: the device's); a server of one's own for the listening diary. */
-    val keepLiked: Boolean = false, val lyricsAwake: Boolean = true, val translate: Boolean = false, val translateTo: String = "", val listenHost: String = "",
+    val keepLiked: Boolean = false, val lyricsAwake: Boolean = true, val translate: Boolean = false, val translateTo: String = "", val translateOnly: Boolean = false, val listenHost: String = "",
     /** In a large window: the song and what comes next in a column of their own, and the sidebar drawn together to its icons. */
     val songPanel: Boolean = false, val slimSidebar: Boolean = false,
     /** What stood in that column last, for the tab that brings it back: song, lyrics or queue. */
@@ -199,9 +199,12 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     /** Songs liked elsewhere. They stand behind the ones liked here. */
     fun likeAll(t: List<Track>) = change { d -> val have = d.liked.mapTo(HashSet()) { it.id }; d.copy(liked = d.liked + t.filter { have.add(it.id) }, hidden = d.hidden - have) }
     fun addTo(id: String, t: List<Track>) = playlist(id) { p -> val have = p.tracks.mapTo(HashSet()) { it.id }; p.copy(tracks = p.tracks + t.filter { it.id !in have }) }
+    /** Gives a playlist a picture of its own, or takes it away. */
+    fun picture(id: String, art: String?) { val old = data.value.playlists.firstOrNull { it.id == id }?.art; change { d -> d.copy(playlists = d.playlists.map { if (it.id == id) it.copy(art = art) else it }) }; if (old != art) scope.launch(Dispatchers.IO) { OwnCovers.drop(old) } }
     fun delete(id: String) = delete(setOf(id))
-    /** Removes playlists, and saved ones from elsewhere, completely. */
-    fun delete(ids: Set<String>) = change { d -> d.copy(playlists = d.playlists.filter { it.id !in ids }, saved = d.saved.filter { it.id !in ids }, combined = d.combined.filter { it.into !in ids }) }
+    /** Removes playlists, and saved ones from elsewhere, completely. Their own pictures go a little later, for as long as it can be taken back. */
+    fun delete(ids: Set<String>) { val l = data.value.playlists.filter { it.id in ids }.mapNotNull { it.art }; remove(ids); if (l.isNotEmpty()) scope.launch(Dispatchers.IO) { delay(app.bbmplay.UNDO + 1500); val used = data.value.playlists.mapTo(HashSet()) { it.art }; l.forEach { if (it !in used) OwnCovers.drop(it) } } }
+    private fun remove(ids: Set<String>) = change { d -> d.copy(playlists = d.playlists.filter { it.id !in ids }, saved = d.saved.filter { it.id !in ids }, combined = d.combined.filter { it.into !in ids }) }
     fun arrangePlaylists(grid: Boolean = data.value.playlistGrid, sort: Int = data.value.playlistSort) = change { it.copy(playlistGrid = grid, playlistSort = sort) }
     fun order(list: String, by: String?) = change { d -> d.copy(orders = if (by == null) d.orders - list else (d.orders - list + (list to by)).let { m -> if (m.size > 400) m.entries.drop(m.size - 400).associate { it.key to it.value } else m }) }
     /** Puts what was taken from the user's lists back where it was in [was]; everything that changed since then stays. */
@@ -267,8 +270,8 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
         val here = data.value.playlists.mapTo(HashSet()) { it.id }
         change { d -> d.copy(
             liked = (d.liked + o.liked.filter { it.id !in d.hidden }).distinctBy { it.id }, queuedSongs = d.queuedSongs.ifEmpty { o.queuedSongs }, masterRestore = o.masterRestore, saved = (d.saved + o.saved).distinctBy { it.id }, stations = (d.stations + o.stations).distinctBy { it.id }, recent = (d.recent + o.recent).distinctBy { it.id }.take(200),
-            playlists = d.playlists.map { p -> o.playlists.firstOrNull { it.id == p.id }?.let { q -> p.copy(tracks = (p.tracks + q.tracks).distinctBy { it.id }) } ?: p } + o.playlists.filter { q -> d.playlists.none { it.id == q.id } },
-            curves = (d.curves + o.curves).distinctBy { it.name }, sounds = (d.sounds + o.sounds).distinctBy { it.name }, tongues = o.tongues + d.tongues, sung = o.sung + d.sung, sound = o.sound, settings = o.settings.copy(musicFolders = d.settings.musicFolders, chosenFoldersOnly = d.settings.chosenFoldersOnly, downloadPlace = d.settings.downloadPlace, volume = d.settings.volume, homeSound = d.settings.homeSound, dns = d.settings.dns, translate = d.settings.translate, listenHost = d.settings.listenHost), hidden = d.hidden + (o.hidden - d.liked.mapTo(HashSet()) { it.id })) }
+            playlists = d.playlists.map { p -> o.playlists.firstOrNull { it.id == p.id }?.let { q -> p.copy(tracks = (p.tracks + q.tracks).distinctBy { it.id }) } ?: p } + o.playlists.filter { q -> d.playlists.none { it.id == q.id } }.map { if (OwnCovers.file(it.art)?.isFile == true) it else it.copy(art = null) },
+            curves = (d.curves + o.curves).distinctBy { it.name }, sounds = (d.sounds + o.sounds).distinctBy { it.name }, tongues = o.tongues + d.tongues, sung = o.sung + d.sung, sound = o.sound, settings = o.settings.copy(musicFolders = d.settings.musicFolders, chosenFoldersOnly = d.settings.chosenFoldersOnly, downloadPlace = d.settings.downloadPlace, volume = d.settings.volume, homeSound = d.settings.homeSound, dns = d.settings.dns, translate = d.settings.translate, translateOnly = d.settings.translateOnly, listenHost = d.settings.listenHost), hidden = d.hidden + (o.hidden - d.liked.mapTo(HashSet()) { it.id })) }
         // An older backup may bring its copies along.
         change { d -> val (lists, put) = combineCopies(d.playlists) { it.id !in here }; d.copy(playlists = lists, combined = d.combined + put) }
         // Importing a backup never opts this device into a third-party resolver.
@@ -313,7 +316,7 @@ internal fun combineCopies(lists: List<Playlist>, fresh: (Playlist) -> Boolean =
         val base = g.maxBy { it.tracks.size }; val have = base.tracks.mapTo(HashSet()) { it.id }
         put += Combined(base.id, g.toList())
         listOf(base.copy(name = playlistTitle(base), tracks = base.tracks + (g - base).flatMap { it.tracks }.filter { have.add(it.id) },
-            made = g.maxOf { it.made }, about = base.about.ifBlank { g.firstOrNull { it.about.isNotBlank() }?.about.orEmpty() }, imported = g.any { it.imported }))
+            art = base.art ?: g.firstNotNullOfOrNull { it.art }, made = g.maxOf { it.made }, about = base.about.ifBlank { g.firstOrNull { it.about.isNotBlank() }?.about.orEmpty() }, imported = g.any { it.imported }))
     }
     return out to put
 }
