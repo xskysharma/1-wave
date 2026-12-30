@@ -19,17 +19,11 @@ import app.bbmplay.audio.*
 import app.bbmplay.data.*
 import kotlinx.coroutines.launch
 
-/** A round key of frosted glass with a body: a soft shadow below, light along the upper rim, a gleam that has gone through it at the foot. [lit] is the same key in bright glass. */
+/** A round key of clear glass: one flat tone and a fine rim, without gloss or shadow. [lit] is the same key in bright glass. */
 @Composable fun Modifier.gem(lit: Float = 0f): Modifier = if (paint.dark) glassKey(lit) else background(paint.key(lit), CircleShape)
 /** The same key on a light page: flat, in the colour of that page. Clear glass turns grey there. */
 private fun Paint.key(lit: Float) = lerp(card, text, 0.07f + 0.11f * lit)
-private fun Modifier.glassKey(lit: Float): Modifier = drawBehind { val r = size.minDimension / 2; val c = center; val px = 1.dp.toPx()
-    for (i in 4 downTo 1) drawCircle(Color.Black.copy(0.065f), r + i * 1.1f * px, Offset(c.x, c.y + (1.4f + i * 1.3f) * px))
-    drawCircle(Brush.verticalGradient(listOf(lerp(Color.White.copy(0.26f), Color.White, lit), lerp(Color.White.copy(0.09f), Color(0xFFDCDDE6), lit)), c.y - r, c.y + r), r, c)
-    drawCircle(Brush.radialGradient(0f to Color.White.copy(0.30f + 0.5f * lit), 1f to Color.Transparent, center = Offset(c.x - r * 0.25f, c.y - r * 0.75f), radius = r * 1.15f), r, c)
-    drawCircle(Brush.radialGradient(0.62f to Color.Transparent, 1f to Color.Black.copy(0.16f - 0.06f * lit), center = Offset(c.x, c.y - r * 0.16f), radius = r * 1.16f), r, c)
-    drawArc(Brush.verticalGradient(listOf(Color.Transparent, Color.White.copy(0.34f)), c.y, c.y + r), 35f, 110f, false, Offset(c.x - r + 1.6f * px, c.y - r + 1.6f * px), Size((r - 1.6f * px) * 2, (r - 1.6f * px) * 2), style = Stroke(1.5f * px, cap = StrokeCap.Round))
-    drawCircle(Brush.linearGradient(listOf(Color.White.copy(0.75f), Color.White.copy(0.10f), Color.White.copy(0.32f)), Offset(c.x - r, c.y - r), Offset(c.x + r, c.y + r)), r - 0.5f * px, c, style = Stroke(px)) }
+private fun Modifier.glassKey(lit: Float): Modifier = background(Color.White.copy(0.13f + 0.83f * lit), CircleShape).border(1.dp, Color.White.copy(0.20f), CircleShape)
 
 /** Play and pause are one shape: the two bars lean together into the arrow. */
 @Composable fun Morph(playing: Boolean, size: Dp, color: Color) { val k = animateFloatAsState(if (playing) 1f else 0f, if (LocalStill.current) snap() else spring(0.72f, 520f), label = "morph"); val a = remember { Path() }
@@ -58,7 +52,7 @@ private fun Modifier.glassKey(lit: Float): Modifier = drawBehind { val r = size.
     Box((if (focus != null) Modifier.focusRequester(focus) else Modifier).size(size).tap(CircleShape, sink = 0.88f, grow = 1.08f, out = fill == paint.text, hold = { menu(Menu.Controls) }) { app.platform.tick(); app.player.toggle() }.semantics { contentDescription = if (s.playing) "Pause" else "Play" }.then(if (outlined) Modifier.background(paint.text.copy(.06f), CircleShape).border(1.5.dp, paint.text.copy(.75f), CircleShape) else if (glass) Modifier.gem(1f) else Modifier.clip(CircleShape).background(fill)), contentAlignment = Alignment.Center) { val c = if (outlined) paint.text else if (glass) Color(0xFF14151A) else color
         if (s.waiting && s.playing) CircularProgressIndicator(Modifier.size(size * 0.5f), c, strokeWidth = 3.dp) else Morph(s.playing, size * if (glass) 0.46f else 0.52f, c) } }
 
-/** The keys under a song. Large, they are glass with a body of their own; small, in a bar that is glass itself, plain signs. */
+/** The keys under a song. Large, they are flat glass; small, in a bar that is glass itself, plain signs. */
 @Composable fun Transport(big: Dp = 76.dp, focus: FocusRequester? = null, spread: Boolean = true) { val app = LocalApp.current; val q by app.player.queue.collectAsState(); val glass = big >= 44.dp; val gap = if (spread) 0.dp else 8.dp
     Row(Modifier.fillMaxWidth().focusGroup(), if (spread) Arrangement.SpaceBetween else Arrangement.Center, Alignment.CenterVertically) { val side = big * if (glass) 0.62f else 0.8f; val near = big * if (glass) 0.80f else 0.94f
         Way(Icons.Rounded.Shuffle, if (q.shuffled) "Shuffle is on" else "Shuffle", q.shuffled, side, glass, false) { app.player.toggleShuffle() }; Spacer(Modifier.width(gap))
