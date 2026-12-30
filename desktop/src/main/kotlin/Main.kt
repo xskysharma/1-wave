@@ -122,8 +122,8 @@ fun main(args: Array<String>) {
     }
     val starting = if (Desk.windows) road(desk) else null
     words.take(); if (args.isNotEmpty()) words.give(args.joinToString(" "))
-    main = desk; val app = runBlocking(Dispatchers.Main) { Bbm(desk) }; desk.said = { app.say(it) }
-    Runtime.getRuntime().addShutdownHook(Thread { app.library.save() })
+    main = desk; val app = runBlocking(Dispatchers.Main) { Bbm(desk) }; desk.said = { app.say(it) }; if (Learn.on) runBlocking(Dispatchers.Main) { Learn.fill(app) }
+    /* Java may write down its start after this (packaging/app.sh). A click on the icon meanwhile must open the app, not hand its wish to one that is leaving. */ Runtime.getRuntime().addShutdownHook(Thread { app.library.save(); runCatching { instanceLock?.release() } })
     if (Desk.windows) runCatching { com.sun.jna.NativeLibrary.getInstance("shell32").getFunction("SetCurrentProcessExplicitAppUserModelID").invokeInt(arrayOf(com.sun.jna.WString("xskysharma.1wave"))) }
     if (ram in 1..(10L shl 30) || System.getProperty("skiko.renderApi") == "SOFTWARE_FAST") app.light = true
     pictures(desk, (if (app.light) 96L else 160L) shl 20, app.covers); MediaKeys.start(app); if (Desk.windows) lines = { (it.awtEventOrNull as? java.awt.event.MouseWheelEvent)?.let { e -> if (e.scrollType == java.awt.event.MouseWheelEvent.WHEEL_BLOCK_SCROLL) 20f else e.scrollAmount.toFloat() } ?: 3f }
@@ -169,6 +169,7 @@ fun main(args: Array<String>) {
                     Box(Modifier.fillMaxWidth().weight(1f)) { CompositionLocalProvider(LocalWays provides (custom && st.placement != WindowPlacement.Fullscreen)) { BbmApp(app) }; Opening(app) }
                 }
             }
+                LaunchedEffect(Unit) { if (Learn.on) Learn.walk(app) else if (Desk.windows) withContext(Dispatchers.IO) { Learn.here() } }
                 if (System.getenv("BBMPLAY_TRY") != null) LaunchedEffect(Unit) { pace(File(desk.dir, "pace.txt"), window, app) }
             }
             if (small) Floating(app, title, { small = false; if (!shown && !isTraySupported) front() }) { front(); if (q.current != null) app.nav.show() } } }
