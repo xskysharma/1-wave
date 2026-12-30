@@ -99,7 +99,13 @@ class PlayService : MediaLibraryService() {
     }
     /** Taken out first, the session's notification goes with it and can't come back. */
     fun end() { buttons?.cancel(); if (carHosts.isNotEmpty()) { carHosts.clear(); (application as BbmApplication).car.controller(false) }; session?.let { session = null; if (isSessionAdded(it)) removeSession(it); it.player.release(); it.release() } }
-    override fun onTaskRemoved(i: Intent?) { val a = application as BbmApplication; if (BuildConfig.TV) a.curtain.fall() else if (!app.player.state.value.playing) a.hush(); app.library.save() }
+    /** Swiped out of the recent apps: a phone plays on unless the user wants it to end. The lock screen is a task of its own and doesn't count, and a car that shows the app keeps its music. */
+    override fun onTaskRemoved(i: Intent?) { val a = application as BbmApplication
+        if (BuildConfig.TV) a.curtain.fall() else {
+            if (app.library.data.value.settings.stopSwept && carHosts.isEmpty() && i?.component?.className != LockActivity::class.java.name) app.player.close()
+            if (!app.player.state.value.playing) a.hush()
+        }
+        app.library.save() }
     override fun onDestroy() { end(); (application as BbmApplication).let { if (it.service === this) it.service = null }; super.onDestroy() }
 
     /** What a car's screen can browse, and what a voice can ask for. */

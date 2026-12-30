@@ -120,7 +120,7 @@ fun main(args: Array<String>) {
     Runtime.getRuntime().addShutdownHook(Thread { app.library.save() })
     if (Desk.windows) runCatching { com.sun.jna.NativeLibrary.getInstance("shell32").getFunction("SetCurrentProcessExplicitAppUserModelID").invokeInt(arrayOf(com.sun.jna.WString("xskysharma.1wave"))) }
     if (ram in 1..(10L shl 30) || System.getProperty("skiko.renderApi") == "SOFTWARE_FAST") app.light = true
-    pictures(desk, (if (app.light) 96L else 160L) shl 20); MediaKeys.start(app); if (Desk.windows) lines = { (it.awtEventOrNull as? java.awt.event.MouseWheelEvent)?.let { e -> if (e.scrollType == java.awt.event.MouseWheelEvent.WHEEL_BLOCK_SCROLL) 20f else e.scrollAmount.toFloat() } ?: 3f }
+    pictures(desk, (if (app.light) 96L else 160L) shl 20, app.covers); MediaKeys.start(app); if (Desk.windows) lines = { (it.awtEventOrNull as? java.awt.event.MouseWheelEvent)?.let { e -> if (e.scrollType == java.awt.event.MouseWheelEvent.WHEEL_BLOCK_SCROLL) 20f else e.scrollAmount.toFloat() } ?: 3f }
     // Arm only after data and audio initialization. A second launch cannot reset this marker.
     starting?.let { marker ->
         runCatching { marker.writeText(System.getProperty("skiko.renderApi")) }
@@ -160,7 +160,7 @@ fun main(args: Array<String>) {
                 CompositionLocalProvider(androidx.compose.ui.platform.LocalPlatformPrefetchScheduler provides Ahead, LocalAwake provides (shown && !st.isMinimized), LocalPaint provides frame) {
                 Column(Modifier.fillMaxSize()) {
                     if (custom && st.placement != WindowPlacement.Fullscreen) WaveTitle(st, title, night, appTypeface(app, app.library.data.collectAsState().value.settings.appFont), closeWindow)
-                    Box(Modifier.fillMaxWidth().weight(1f)) { BbmApp(app) }
+                    Box(Modifier.fillMaxWidth().weight(1f)) { BbmApp(app); Opening(app) }
                 }
             }
                 if (System.getenv("BBMPLAY_TRY") != null) LaunchedEffect(Unit) { pace(File(desk.dir, "pace.txt"), window, app) }

@@ -31,6 +31,10 @@ MIT License
 Data that is asked for while the app runs, Creative Commons BY-NC-SA 4.0
   SponsorBlock (https://sponsor.ajay.app), the marks for talking in music videos, by Ajay Ramachandran and its contributors
 
+Public domain (CC0 1.0)
+  Radio Browser (https://www.radio-browser.info), the public register of radio stations that is asked while the app runs
+  Verified Radio Streams (https://github.com/eyalev/verified-radio-streams), the list of stations inside the app for when the register can't be reached
+
 BSD 3-Clause License
   Protocol Buffers, Copyright 2008 Google Inc.
   Skia, Copyright (c) 2011 Google Inc.

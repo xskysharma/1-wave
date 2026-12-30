@@ -43,7 +43,7 @@ class Streams(private val library: Library, private val cache: SongCache, privat
         library.data.value.downloads[t.id]?.takeIf { !again || t.source == Source.File }?.let { d -> if (File(d.file).exists() || d.file.startsWith("content:")) return Stream(d.file, d.codec, d.kbps, size = d.size) }
         when (t.source) {
             Source.File -> return Stream(t.id, t.quality ?: "File")
-            Source.Radio -> return Stream(t.id, t.quality ?: "Radio", hls = ".m3u8" in t.id)
+            Source.Radio -> { val url = if (again) Radio.another(t) else t.id; return Stream(url, t.quality ?: "Radio", hls = ".m3u8" in url) }
             Source.Archive -> return cache.finished(t.id)?.let { Stream(it.path, t.quality.orEmpty()) } ?: Stream(t.id, t.quality.orEmpty())
             Source.Server -> return Stream((server() ?: throw Unplayable("Your music server isn't set up")).stream(t.id), t.quality.orEmpty())
             Source.YouTube -> Unit

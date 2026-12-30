@@ -88,6 +88,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
     private var loading: Job? = null; private var preparing: Job? = null; private var growing: Job? = null; private var sleeping: Job? = null
     private var prepared: Pair<String, Stream>? = null
     private var retried: String? = null
+    private var spare = 0
     private var retryPoint = 0L
     /** While the line is down the song waits here and is tried again; how often, and since when. */
     private var reconnect: Job? = null; private var tries = 0; private var downSince = 0L
@@ -353,9 +354,12 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
             if (_state.value.playing && retried != track.id) {
                 retryPoint = at
                 retried = track.id
+                spare = 0
                 start(at)
                 return@launch
             }
+            // A station has other streams to try; only then is it said to be off the air.
+            if (_state.value.playing && track.live && !line && spare < 3) { spare++; start(0); return@launch }
             // Fetched anew it stops at the very same place, close to the end: the song is shorter than its listing says, and over.
             val end = track.expectedEnd(durationMs)
             if (_state.value.playing && !line && !track.live && at > 0 && kotlin.math.abs(at - retryPoint) < 3000 && end - at in 0..20_000) { generation++; coming = null; over(); return@launch }
@@ -370,7 +374,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
             // A tunnel or a sleeping router: the song keeps its place and goes on by itself. Pause still ends the wait.
             if (tries == 0) downSince = System.nanoTime()
             val again = line && _state.value.playing && System.nanoTime() - downSince < 600_000_000_000L
-            _state.update { it.copy(error = message, playing = again, waiting = again) }
+            _state.update { it.copy(error = if (track.live && !again) "This station is off the air right now" else message, playing = again, waiting = again) }
             remember()
             if (again) { val ticket = generation; val pause = minOf(2000L shl tries.coerceAtMost(4), 20_000L); tries++
                 reconnect = scope.launch { delay(pause); if (ticket == generation && rest) start(resting) } }

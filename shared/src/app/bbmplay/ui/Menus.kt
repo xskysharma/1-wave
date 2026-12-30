@@ -112,11 +112,30 @@ suspend fun openCard(app: Bbm, c: Card): app.bbmplay.data.Collection = when { c.
 @Composable fun Crest(modifier: Modifier = Modifier, tall: Dp = 46.dp, words: Boolean = true, name: Boolean = true, end: (@Composable () -> Unit)? = null) { val inner = tall * 0.70f
     Row(modifier.height(tall).then(if (words) Modifier else Modifier.width(tall)).raisedCard(CircleShape).padding(start = tall * 0.15f, end = if (words) tall * 0.24f else 0.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(inner), contentAlignment = Alignment.Center) { Logo(inner) }
-        if (words) { Spacer(Modifier.width(tall * 0.18f)); if (name) { Column(Modifier.weight(1f, end != null)) { T("1-wave", Type.head.copy(fontSize = (tall.value * 0.35f).sp, lineHeight = (tall.value * 0.41f).sp)); Premium(Modifier.padding(top = 2.dp), (tall.value * 0.20f).coerceAtLeast(9f)) } } else Premium(size = tall.value * 0.29f); end?.invoke() } } }
+        if (words) { Spacer(Modifier.width(tall * 0.18f)); if (name) { Column(Modifier.weight(1f, end != null)) { Wordmark(tall * 0.27f); Premium(Modifier.padding(top = tall * 0.09f), (tall.value * 0.20f).coerceAtLeast(9f)) } } else Premium(size = tall.value * 0.29f); end?.invoke() } } }
 
-/** "Premium" on a small plain capsule. */
-@Composable fun Premium(modifier: Modifier = Modifier, size: Float = 11f) { val p = paint
-    Box(modifier.background(p.text.copy(0.10f), CircleShape).padding(horizontal = (size * 0.82f).dp, vertical = (size * 0.23f).dp)) { T("Premium", Type.small.copy(fontSize = size.sp, lineHeight = (size * 1.25f).sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)) } }
+private fun outline(d: String, k: Float) = androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toPath().apply { transform(Matrix().apply { scale(k, k) }) }
+
+/** The app's name as it stands in the logo, whatever font the app wears. [tall] is the height of the figure 1. */
+@Composable fun Wordmark(tall: Dp, modifier: Modifier = Modifier, color: Color = paint.text) = Spacer(modifier.semantics { text = androidx.compose.ui.text.AnnotatedString("1-wave") }.size(tall * (LogoArt.NAME_W / LogoArt.NAME_H), tall)
+    .drawWithCache { val name = outline(LogoArt.NAME, size.height / LogoArt.NAME_H); onDrawBehind { drawPath(name, color) } })
+
+/** "Premium" on its glass capsule, as in the logo. The capsule brings its own ground, so the word can be read on every page. */
+@Composable fun Premium(modifier: Modifier = Modifier, size: Float = 11f) { val dark = paint.dark; val tall = (size / 0.636f).dp
+    Spacer(modifier.semantics { text = androidx.compose.ui.text.AnnotatedString("Premium") }.size(tall * (438f / 108f), tall).drawWithCache { val h = this.size.height; val w = this.size.width; val k = h / 108f; val word = outline(LogoArt.PREMIUM, k); val line = maxOf(1f, 3.5f * k)
+        val fill = Brush.verticalGradient(if (dark) listOf(Color(0xFF4B3B66), Color(0xFF2C2240)) else listOf(Color(0xFFF1ECFB), Color(0xFFDCD1F4))); val edge = if (dark) Color(0xFF8D7BB0) else Color(0xFFC3B3E6)
+        val shine = Brush.verticalGradient(listOf(Color.White.copy(if (dark) 0.22f else 0.45f), Color.White.copy(0f)), 0f, h * 0.5f)
+        onDrawBehind { drawRoundRect(fill, cornerRadius = CornerRadius(h / 2)); drawRoundRect(shine, Offset(h * 0.09f, h * 0.06f), Size(w - h * 0.18f, h * 0.44f), CornerRadius(h * 0.22f)); drawRoundRect(edge, Offset(line / 2, line / 2), Size(w - line, h - line), CornerRadius((h - line) / 2), Stroke(line))
+            translate((w - LogoArt.PREMIUM_W * k) / 2, (h - LogoArt.PREMIUM_H * k) / 2) { drawPath(word, if (dark) Color(0xFFF3ECFF) else Color(0xFF1F2230)) } } }) }
+
+/** The whole logo: the square, the name below it and "Premium", with the distances of the drawing. [wide] is the side of the square. */
+@Composable fun LogoSign(wide: Dp, modifier: Modifier = Modifier, mark: @Composable (Dp) -> Unit = { Logo(it) }) { val k = wide / 682f
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) { mark(wide); Spacer(Modifier.height(k * 56f)); Wordmark(k * LogoArt.NAME_H); Spacer(Modifier.height(k * 46f)); Premium(size = k.value * 108f * 0.636f) } }
+
+/** The start of the app on a computer: the logo for a moment, while the first page loads behind it. It takes no clicks and no keys. */
+@Composable fun Opening(app: Bbm) { val p = paint; var on by remember { mutableStateOf(!app.opened) }; if (!on) return; val seen = remember { Animatable(1f) }
+    LaunchedEffect(Unit) { delay(650); seen.animateTo(0f, tween(320)); on = false }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = seen.value }.background(p.ground), contentAlignment = Alignment.Center) { LogoSign(150.dp, Modifier.graphicsLayer { val s = 1.12f - 0.12f * seen.value; scaleX = s; scaleY = s }) } }
 
 /** The logo, drawn from its outline at whatever size it has, so that it is sharp on every screen. */
 @Composable fun Logo(size: Dp) { val dark = paint.dark; Spacer(Modifier.size(size).drawWithCache { val k = this.size.width / 682f
@@ -132,7 +151,7 @@ suspend fun openCard(app: Bbm, c: Card): app.bbmplay.data.Collection = when { c.
     val read = rememberScrollState(); val sc = rememberCoroutineScope()
     Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp, top = 2.dp)) {
         Box(Modifier.fillMaxWidth().padding(top = if (tv) 0.dp else if (LocalWide.current) 40.dp else 28.dp).clip(sh).background(Brush.linearGradient(listOf(Color(0xFF2A1046), Color(0xFF14102E), Color(0xFF07070B)))).drawBehind { drawCircle(Brush.radialGradient(listOf(Color(0xFFB145FB).copy(0.62f), Color.Transparent), Offset(size.width * 0.16f, 0f), size.width * 0.55f), size.width * 0.55f, Offset(size.width * 0.16f, 0f)); drawCircle(Brush.radialGradient(listOf(Color(0xFF4F6BFF).copy(0.45f), Color.Transparent), Offset(size.width, size.height), size.width * 0.5f), size.width * 0.5f, Offset(size.width, size.height)) }.border(1.dp, Brush.linearGradient(listOf(Color.White.copy(0.45f), Color.White.copy(0.06f), Color.White.copy(0.22f))), sh).padding(if (low) 14.dp else 20.dp)) { OnStage { Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.shadow(20.dp, RoundedCornerShape(18.dp), spotColor = Color(0xFFB145FB))) { Logo(if (low) 56.dp else 76.dp) }; Spacer(Modifier.width(18.dp))
-            Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { T("1-wave", Type.title.copy(fontSize = 25.sp, lineHeight = 29.sp)); Spacer(Modifier.width(9.dp)); Premium(size = 10.5f) }; Spacer(Modifier.height(7.dp))
+            Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Wordmark(19.dp); Spacer(Modifier.width(10.dp)); Premium(size = 10.5f) }; Spacer(Modifier.height(7.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) { Stamp(app.platform.version, false); Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 16.dp, Color.White.copy(0.7f)); Stamp(r?.version.orEmpty(), true) } } } } }
         // Whose work it is.
         Row(Modifier.padding(top = 12.dp).fillMaxWidth().then(if (tv) Modifier else Modifier.tap(CircleShape, sink = 0.98f, label = "$MAKER on X") { app.platform.open("https://x.com/$HANDLE") }).pane(CircleShape).padding(start = 7.dp, end = 16.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(40.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFFB145FB), Color(0xFF5A4BE8)))), contentAlignment = Alignment.Center) { T(MAKER.split(' ').joinToString("") { it.take(1) }, Type.item, color = Color.White) }; Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Raised(MAKER, Type.item.copy(fontSize = 15.5.sp), p.text); T("Made this version for you", Type.small, color = p.soft) }; if (!tv) T("@$HANDLE", Type.small.copy(fontWeight = FontWeight.SemiBold), color = p.accent) }

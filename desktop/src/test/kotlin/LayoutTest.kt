@@ -87,6 +87,15 @@ class LayoutTest {
             drag(40); assertTrue("too short", on()); assertFalse("and it did not open the player", a.nav.open); drag(190); assertFalse("pushed away", on()); assertTrue(said("Now playing").isEmpty()); press("Show the Now playing panel"); assertTrue(on()); run()
             repeat(8) { sc.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, p(1080f), scrollDelta = androidx.compose.ui.geometry.Offset(-1f, 0f)); run(1) }; run(40); assertFalse("by trackpad", on())
             a.library.save(); assertFalse("after a new start", anew()) } }
+    /** A closed column stays closed and leaves a tab that brings back the very one that was closed, after a new start too. */
+    @Test fun theTabBringsThePanelBack() = runBlocking(Dispatchers.Main) { for (look in if (System.getenv("SHOTS") != null) Look.entries else listOf(Look.Mist)) { val a = app(Form.Desk) { it.library.settings { s -> s.copy(look = look) } }; fun last() = a.library.data.value.settings.lastPanel
+        scene(a, Form.Desk, 1300, 860, "tab-none-$look") { assertEquals("nothing plays", 0, keys("Bring back")); a.start(); run(40); assertEquals(1, keys("Bring back Now playing")); shot("tab-$look")
+            val at = nodes().first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Bring back Now playing") == true }.boundsInRoot; assertTrue("slim: $at", at.width <= 26 && at.right >= 1299); sc.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, at.center); run(30); shot("tab-over-$look"); sc.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, androidx.compose.ui.geometry.Offset(600f, 40f))
+            press("Bring back Now playing"); run(40); assertTrue(a.library.data.value.settings.songPanel); assertEquals(0, keys("Bring back")); press("Close the Now playing panel"); run(40); assertEquals(1, keys("Bring back Now playing"))
+            press("Lyrics"); run(40); assertEquals("lyrics", a.nav.side); assertEquals("lyrics", last()); assertEquals(0, keys("Bring back")); press("Close lyrics"); run(40); assertNull(a.nav.side); assertFalse(a.library.data.value.settings.songPanel); press("Bring back Lyrics"); run(40); assertEquals("lyrics", a.nav.side)
+            press("Up next"); run(40); assertEquals("queue", last()); press("Up next", true); run(40); assertNull(a.nav.side); assertEquals(1, keys("Bring back Up next")) }
+        a.library.save(); assertEquals("queue", Bbm(Shots.Fake(Form.Desk, a.platform.dir)).library.data.value.settings.lastPanel) }
+        val b = app(Form.Desk); b.start(); scene(b, Form.Desk, 1000, 700, "tab-small") { assertEquals("no room for a column, no tab", 0, keys("Bring back")) } }
     /** Drawn together to its icons, the sidebar still leads everywhere. */
     @Test fun slimSidebarReachesEverything() = runBlocking(Dispatchers.Main) {
         val a = app(Form.Desk); a.start(); scene(a, Form.Desk, 1300, 860, "sidebar") { fun first() = nodes().count { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Amber Road") == true }

@@ -75,20 +75,39 @@ if __name__ == '__main__':
         m = size / 2; d = [m - 634.5 * k, m - 466.5 * k]
         return f'{X} android:width="{size}dp" android:height="{size}dp" android:viewportWidth="{size}" android:viewportHeight="{size}"><path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="{place(ONE, k, *d)} {" ".join(place(bar(*b), k, *d) for b in BARS)}"/></vector>\n'
     open(R + 'drawable/ic_mono.xml', 'w').write(one(108, s)); open(R + 'drawable/ic_note.xml', 'w').write(one(24, 21.5 / 509))
-    # The same outlines for the app itself, which draws the logo anew at every size.
-    L = lambda c: '0xFF%02X%02X%02X' % c
-    open(P + 'shared/src/app/bbmplay/ui/LogoArt.kt', 'w').write('package app.bbmplay.ui\n\n/** Written by packaging/logo/icons.py: the logo on a square of 682 points. */\ninternal object LogoArt {\n'
-        f'    const val TILE = "{place(squircle(0, 0, 682, 682, 162), 1, 0, 0)}"\n    const val ONE = "{place(ONE, 1, -286, -129.5)}"\n    const val WAVE = "{" ".join(place(bar(*b), 1, -286, -129.5) for b in BARS)}"\n'
-        f'    const val X0 = {FROM[0]-286}f; const val Y0 = {FROM[1]-129.5}f; const val X1 = {TO[0]-286}f; const val Y1 = {TO[1]-129.5}f\n    val stops = arrayOf({", ".join(f"{q}f to {L(c)}" for q, c in STOPS)})\n}}\n')
     # The whole sign, with its name and "Premium": every letter an outline, so that no font is needed and nothing turns to pixels.
     font = lambda w: next(os.path.join(a, x) for a, _, l in os.walk(P + 'shared') for x in l if x.startswith(f'figtree_{w}'))
-    def word(text, w, size, x, y, middle=True, tight=0.0):
+    def letters(text, w, size, x, y, middle=True, tight=0.0):
         from fontTools.ttLib import TTFont; from fontTools.pens.svgPathPen import SVGPathPen; from fontTools.pens.transformPen import TransformPen; from fontTools.pens.boundsPen import BoundsPen
         f = TTFont(font(w)); g = f.getGlyphSet(); names = [f.getBestCmap()[ord(c)] for c in text]; k = size / f['head'].unitsPerEm; at = 0; places = []
         for n in names: places.append(at); at += g[n].width + tight / k
         a, b = BoundsPen(g), BoundsPen(g); g[names[0]].draw(a); g[names[-1]].draw(b); left, right = a.bounds[0], places[-1] + b.bounds[2]; x -= k * (left + right) / 2 if middle else k * left; pen = SVGPathPen(g, lambda v: f'{v:.2f}')
         for n, q in zip(names, places): g[n].draw(TransformPen(pen, (k, 0, 0, -k, x + q * k, y)))
-        return f'<path d="{pen.getCommands()}" fill="%s"/>', k * (right - left)
+        return pen.getCommands(), k * (right - left)
+    def word(*a, **o): d, wide = letters(*a, **o); return f'<path d="{d}" fill="%s"/>', wide
+    # The same outlines for the app itself, which draws the logo anew at every size. The words begin at 0, 0 and keep the measures of the sign.
+    def bounds(d):
+        from fontTools.pens.boundsPen import BoundsPen; from fontTools.svgLib.path import parse_path
+        q = BoundsPen(None); parse_path(d, q); return q.bounds
+    def set_down(*a, **o): _, top, _, low = bounds(letters(*a, 0, 0, False, **o)[0]); d, wide = letters(*a, 0, -top, False, **o); return d, wide, low - top
+    NAME, NW, NH = set_down('1-wave', 800, 177.5, tight=-1.5); PREM, PW, PH = set_down('Premium', 600, 108 * .636, tight=108 * .006)
+    L = lambda c: '0xFF%02X%02X%02X' % c
+    open(P + 'shared/src/app/bbmplay/ui/LogoArt.kt', 'w').write('package app.bbmplay.ui\n\n/** Written by packaging/logo/icons.py: the logo on a square of 682 points. */\ninternal object LogoArt {\n'
+        f'    const val TILE = "{place(squircle(0, 0, 682, 682, 162), 1, 0, 0)}"\n    const val ONE = "{place(ONE, 1, -286, -129.5)}"\n    const val WAVE = "{" ".join(place(bar(*b), 1, -286, -129.5) for b in BARS)}"\n'
+        f'    const val X0 = {FROM[0]-286}f; const val Y0 = {FROM[1]-129.5}f; const val X1 = {TO[0]-286}f; const val Y1 = {TO[1]-129.5}f\n    val stops = arrayOf({", ".join(f"{q}f to {L(c)}" for q, c in STOPS)})\n'
+        f'    /** "1-wave" and "Premium" as outlines, at the size they have below the square. */\n    const val NAME = "{NAME}"\n    const val NAME_W = {NW:.2f}f; const val NAME_H = {NH:.2f}f\n    const val PREMIUM = "{PREM}"\n    const val PREMIUM_W = {PW:.2f}f; const val PREMIUM_H = {PH:.2f}f\n}}\n')
+    # The start picture of Android, always on dark ground. From Android 12 the system shows the mark itself and only the words are ours; before that, all of it is.
+    def group(x, y, k, *parts): return f'<group android:translateX="{x:.2f}" android:translateY="{y:.2f}" android:scaleX="{k:.5f}" android:scaleY="{k:.5f}">{"".join(parts)}</group>'
+    def shape(d, fill, more=''): return f'<path android:pathData="{d}" android:fillColor="{fill}"{more}/>'
+    def lit(d, x0, y0, x1, y1, stops): return f'<path android:pathData="{d}"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="{x0}" android:startY="{y0}" android:endX="{x1}" android:endY="{y1}">' + ''.join(f'<item android:offset="{q}" android:color="{c}"/>' for q, c in stops) + '</gradient></aapt:attr></path>'
+    capsule = 'M54 2 L384 2 C413 2 436 25 436 54 C436 83 413 106 384 106 L54 106 C25 106 2 83 2 54 C2 25 25 2 54 2 Z'
+    words = lambda x, y, k: (group(x - NW * k / 2, y, k, shape(NAME, '#FFFFFFFF')) + group(x - 219 * k, y + (NH + 46) * k, k, lit(capsule, 0, 0, 0, 108, [(0, '#FF4B3B66'), (1, '#FF2C2240')]), shape(capsule, '#00000000', ' android:strokeColor="#FF8D7BB0" android:strokeWidth="3.5"'))
+        + group(x - PW * k / 2, y + (NH + 46 + 54) * k - PH * k / 2, k, shape(PREM, '#FFF3ECFF')))
+    head = lambda w, h: f'{X} xmlns:aapt="http://schemas.android.com/aapt" android:width="{w}dp" android:height="{h}dp" android:viewportWidth="{w}" android:viewportHeight="{h}">'
+    open(R + 'drawable/opening_words.xml', 'w').write(head(200, 80) + words(100, 6, .24) + '</vector>\n')
+    q = .235; T = [(o, '#FF%02X%02X%02X' % c) for o, c in STOPS]
+    open(R + 'drawable/opening_sign.xml', 'w').write(head(180, 250) + group(90 - 341 * q, 4, q, shape(place(squircle(0, 0, 682, 682, 162), 1, 0, 0), '#FF000000', ' android:strokeColor="#FF3A3742" android:strokeWidth="5"'),
+        lit(place(ONE, 1, -286, -129.5), FROM[0] - 286, FROM[1] - 129.5, TO[0] - 286, TO[1] - 129.5, T), shape(' '.join(place(bar(*b), 1, -286, -129.5) for b in BARS), '#FFFFFFFF')) + words(90, 4 + (682 + 56) * q, q) + '</vector>\n')
     st = ''.join('<stop offset="%s" stop-color="#%02x%02x%02x"/>' % (q, *c) for q, c in STOPS); x0, y0, x1, y1 = 286, 129.5, 968, 811.5
     defs = (f'<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="{FROM[0]}" y1="{FROM[1]}" x2="{TO[0]}" y2="{TO[1]}">{st}</linearGradient>'
             '<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a5662"/><stop offset="1" stop-color="#211f26"/></linearGradient>')
@@ -96,12 +115,12 @@ if __name__ == '__main__':
     mark = lambda rim: f'<path d="{squircle(x0, y0, x1, y1, 162)}"{RIM if rim else ''}/><path fill="url(#g)" d="{ONE}"/><path fill="#fff" d="{" ".join(bar(*b) for b in BARS)}"/>'
     def pill(cx, cy, w, h, dark):
         a, b, edge, ink, sh = ('#4b3b66', '#2c2240', '#8d7bb0', '#f3ecff', '.45') if dark else ('#f1ecfb', '#dcd1f4', '#ffffff', '#1f2230', '.16')
-        d = f'<linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient><linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="{.22 if dark else .85}"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><filter id="s" x="-30%" y="-60%" width="160%" height="260%"><feGaussianBlur stdDeviation="{h*.13:.1f}"/></filter>'
+        d = f'<linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient><linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="{.22 if dark else .45}"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><filter id="s" x="-30%" y="-60%" width="160%" height="260%"><feGaussianBlur stdDeviation="{h*.13:.1f}"/></filter>'
         R = lambda x, y, w, h, more: f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{h/2:.1f}" {more}/>'
-        t, _ = word('Premium', 600, h * .605, cx, cy + h * .213, tight=h * .006)
+        t, _ = word('Premium', 600, h * .636, cx, cy + h * .224, tight=h * .006)
         return d, R(cx-w/2+w*.03, cy-h/2+h*.16, w*.94, h, f'fill="#3a1d66" opacity="{sh}" filter="url(#s)"') + R(cx-w/2, cy-h/2, w, h, f'fill="url(#p)" stroke="{edge}" stroke-width="{h*.032:.1f}"') + R(cx-w/2+h*.09, cy-h/2+h*.06, w-h*.18, h*.44, 'fill="url(#l)"') + t % ink
     def sign(dark, ground=None):
-        d, q = pill(627, 1094, 438, 108, dark); n, wide = word('1-wave', 800, 163, 631, 992, tight=-1.5)
+        d, q = pill(627, 1094, 438, 108, dark); n, wide = word('1-wave', 800, 177.5, 631, 992, tight=-1.5)
         back = f'<rect x="0" y="0" width="1254" height="1254" fill="{ground}"/>' if ground else ''
         return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{"0 0 1254 1254" if ground else "227 100 800 1090"}"><defs>{defs}{d}</defs>{back}{mark(dark)}{n % ("#fff" if dark else "#000")}{q}</svg>\n'
     O = P + 'packaging/logo/'

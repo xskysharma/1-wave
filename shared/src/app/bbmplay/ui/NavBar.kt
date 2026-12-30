@@ -96,7 +96,7 @@ private fun TabBar(app: Bbm, l: List<Tab>) { val menu = LocalMenu.current; val n
         Glider(l.size + 1, at, Modifier.fillMaxSize().padding(horizontal = Bar.Inset), glass = true, inset = Bar.Inset, name = { l.getOrNull(it)?.name ?: "Search" },
             onPick = { i -> l.getOrNull(i)?.let { nav.go(it.page) } ?: run { nav.spot = true } },
             onHold = { i -> if (i == l.size) menu(searches(app)) else if (i < 3) menu(more(app, i, menu)) },
-            lit = { i -> val t = l.getOrNull(i); val c = paint.text; if (t?.page == Page.SettingsPage) Sign(true, true, Bar.Sign, c) { Ic(t.icon, Bar.Sign, c) } else Ic(BarIcons.lit(t?.page), Bar.Sign, c) }) { i, c -> val t = l.getOrNull(i); Sign(t?.page == Page.SettingsPage, false, Bar.Sign, c) { Ic(t?.icon ?: Icons.Rounded.Search, Bar.Sign, c) } } } }
+            lit = { i -> val t = l.getOrNull(i); val c = paint.text; if (t?.page == Page.SettingsPage) Sign(true, true, Bar.Sign, c) { Ic(t.icon, Bar.Sign, c) } else if (t == null) WaveRing(Bar.Sign + 1.dp) else Ic(BarIcons.lit(t.page), Bar.Sign, c) }) { i, c -> val t = l.getOrNull(i); if (t == null) WaveRing(Bar.Sign + 1.dp) else Sign(t.page == Page.SettingsPage, false, Bar.Sign, c) { Ic(t.icon, Bar.Sign, c) } } } }
 
 /** The signs of the bar as they stand in the lit capsule: filled, or in a stronger line where there is nothing to fill. */
 private object BarIcons {
@@ -104,10 +104,9 @@ private object BarIcons {
     private val home by lazy { make("HomeLit", "M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H15.2v-6.4a.9 .9 0 0 0-.9-.9h-4.6a.9 .9 0 0 0-.9 .9V21H5a2 2 0 0 1-2-2z", true, 1.2f) }
     private val explore by lazy { make("ExploreLit", "M1 12a11 11 0 1 0 22 0a11 11 0 1 0 -22 0zM16.9 7.1l-2.3 6.1a2.4 2.4 0 0 1-1.4 1.4L7.1 16.9l2.3-6.1a2.4 2.4 0 0 1 1.4-1.4z", true, 0f) }
     private val library by lazy { make("LibraryLit", "M4 2.6h1.6v18.8h-1.6a1.4 1.4 0 0 1-1.4-1.4v-16a1.4 1.4 0 0 1 1.4-1.4zM7.4 2.6h2.6a1.4 1.4 0 0 1 1.4 1.4v16a1.4 1.4 0 0 1-1.4 1.4h-2.6zM20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L12.6 7.6L13.4 3.8l.8-.3c.5-.2 1.1.1 1.3.6Z", true, 0.8f) }
-    private val search by lazy { make("SearchLit", "M21 21l-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0z", false, 2.8f) }
     private val radio by lazy { make("RadioLit", "M16.247 7.761a6 6 0 0 1 0 8.478M19.075 4.933a10 10 0 0 1 0 14.134M4.925 19.067a10 10 0 0 1 0-14.134M7.753 16.239a6 6 0 0 1 0-8.478M10.6 12a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z", false, 2.7f) }
     private val studio by lazy { make("StudioLit", "M10 5H3M12 19H3M14 3v4M16 17v4M21 12h-9M21 19h-5M21 5h-7M8 10v4M8 12H3", false, 2.8f) }
-    fun lit(p: Page?): ImageVector = when (p) { Page.Home -> home; Page.Explore -> explore; Page.Mine -> library; Page.RadioPage -> radio; Page.Studio -> studio; else -> search }
+    fun lit(p: Page): ImageVector = when (p) { Page.Home -> home; Page.Explore -> explore; Page.Mine -> library; Page.RadioPage -> radio; Page.Studio -> studio; else -> tabs.firstOrNull { it.page == p }?.icon ?: explore }
 }
 private fun searches(app: Bbm) = Menu.Quick("Search", acts = listOfNotNull(if (app.platform.hasVoice) QuickAct(Icons.Rounded.Mic, "Speak") { app.platform.listen { w -> app.nav.ask = w; app.nav.spot = true } } else null) + app.library.data.value.searches.take(4).map { w -> QuickAct(Icons.Rounded.History, w) { app.nav.ask = w; app.nav.spot = true } } + QuickAct(Icons.Rounded.Download, "Downloads") { app.nav.go(Page.Mine2("downloads")) })
 /** What a longer press on a tab offers. */
@@ -141,7 +140,7 @@ internal fun MiniPlayer(app: Bbm, k: State<Float>) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 // The song's way round its own picture.
                 Box(Modifier.size(36.dp).drawBehind { val w = 2.dp.toPx(); val v = if (dur > 0) (pos.value.toFloat() / dur).coerceIn(0f, 1f) else 0f; val o = Offset(w / 2, w / 2); val z = Size(size.width - w, size.height - w); drawArc(p.text.copy(0.18f), 0f, 360f, false, o, z, style = Stroke(w)); drawArc(p.accent, -90f, 360f * v, false, o, z, style = Stroke(w, cap = StrokeCap.Round)) }, contentAlignment = Alignment.Center) { Art(t.art, Modifier.size(30.dp).origin(true), CircleShape, 320, if (t.live) Icons.Rounded.Radio else Icons.Rounded.MusicNote) }
-                Spacer(Modifier.width(9.dp)); Column { T(t.title, Type.item.copy(fontSize = 14.5.sp, lineHeight = 18.sp)); val e = s.error; T(e ?: t.artist, Type.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = if (e != null) p.accent else p.soft) } }
+                Spacer(Modifier.width(9.dp)); Column { T(t.title, Type.item.copy(fontSize = 14.5.sp, lineHeight = 18.sp)); val e = s.error; T(e ?: t.artist, Type.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = if (e != null) p.text else p.soft) } }
             if (!small) Box(Modifier.yields(k)) { Heart(t, 42.dp) }; PlayPause(44.dp, Color.Transparent, p.text); if (!small) Box(Modifier.yields(k)) { RoundB(Icons.Rounded.SkipNext, "Next", 44.dp, 24.dp) { app.player.next() } }
         }
     }

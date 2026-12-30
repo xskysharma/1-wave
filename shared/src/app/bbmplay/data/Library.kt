@@ -47,6 +47,10 @@ data class Settings(
     val keepLiked: Boolean = false, val lyricsAwake: Boolean = true, val translate: Boolean = false, val translateTo: String = "", val listenHost: String = "",
     /** In a large window: the song and what comes next in a column of their own, and the sidebar drawn together to its icons. */
     val songPanel: Boolean = false, val slimSidebar: Boolean = false,
+    /** What stood in that column last, for the tab that brings it back: song, lyrics or queue. */
+    val lastPanel: String = "song",
+    /** On a phone: the music ends when the app is swiped out of the recent apps. */
+    val stopSwept: Boolean = false,
 )
 /** A sound of the user's own, under a name. */
 @Serializable data class OwnSound(val name: String, val sound: SoundSettings)

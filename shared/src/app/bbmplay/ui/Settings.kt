@@ -119,7 +119,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                     Toggle("Now playing panel", "The cover and what comes next, on the right of a wide window", s.songPanel) { set { it.copy(songPanel = !it.songPanel) } }
                     Toggle("Compact sidebar", "Only the icons, so that the music has more room", s.slimSidebar) { set { it.copy(slimSidebar = !it.slimSidebar) } }
                 } }
-                item { Group("Effects") { if (form != Form.Tv) Toggle("Frosted glass", "Blur behind sheets and panels", s.glass) { set { it.copy(glass = !it.glass) } }; if (form != Form.Tv) Toggle("Navigation glass", "Clear glass for the bottom bar and mini-player in every theme. Its icons turn black or white to suit what is behind. Off makes it solid", s.navigationGlass) { set { it.copy(navigationGlass = !it.navigationGlass) } }; if (form != Form.Tv) Toggle("3D touch", "Buttons, cards and covers tilt under your touch", s.touch3d) { set { it.copy(touch3d = !it.touch3d) } }; Toggle("Animated reactions", "Show a face when you like, unlike or dislike a song", s.kiss) { set { it.copy(kiss = !it.kiss) } } } }
+                item { Group("Effects") { if (form != Form.Tv) Toggle("Frosted glass", "Blur behind sheets and panels", s.glass) { set { it.copy(glass = !it.glass) } }; if (form != Form.Tv) Toggle("Navigation glass", "Clear glass for the bottom bar and mini-player in every theme. Its icons turn black or white to suit what is behind. Off makes it solid", s.navigationGlass) { set { it.copy(navigationGlass = !it.navigationGlass) } }; if (form != Form.Tv) Toggle("3D touch", "Buttons, cards and covers tilt under your touch", s.touch3d) { set { it.copy(touch3d = !it.touch3d) } }; Toggle("Animated reactions", "A face when you like, unlike or dislike a song, and the greeting in the search", s.kiss) { set { it.copy(kiss = !it.kiss) } } } }
             }
             if (part == "Player") {
                 item { Group("Player") {
@@ -127,6 +127,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                     if (form != Form.Tv) Toggle("Living background", "The cover's colours and a wave of sound move behind the player", s.motion) { set { it.copy(motion = !it.motion) } }
                     if (form == Form.Phone && app.platform.floats) Toggle("Small player when you leave", "A floating window appears while music plays", s.autoFloat) { set { it.copy(autoFloat = !it.autoFloat) } }
                     if (form == Form.Phone && app.platform.floats) Choice("Shape of the small player", listOf("Cover", "Wide", "Lyrics"), s.floatShape) { i -> set { it.copy(floatShape = i) } }
+                    if (form == Form.Phone) Toggle("Stop when swiped away", "The music ends when you swipe 1-wave out of recent apps", s.stopSwept) { set { it.copy(stopSwept = !it.stopSwept) } }
                 } }
                 if (app.platform.locks) item { Group("Lock screen") { Toggle("Full-screen player", "Show cover art when Android allows it. Standard media controls remain available.", s.lockPlayer) { set { it.copy(lockPlayer = !it.lockPlayer, lockAsked = true) } }; if (s.lockPlayer && !app.platform.lockAllowed) Go("Optional display access", "If Android blocks this, use the standard lock screen instead", Icons.AutoMirrored.Rounded.OpenInNew) { app.platform.allowLock() } } }
             }
@@ -285,8 +286,8 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
             Logo(if (both) 38.dp else 50.dp)
             Spacer(Modifier.width(if (both) 11.dp else 14.dp))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) { T("1-wave", if (both) Type.item else Type.head, Modifier.weight(1f, false)); Spacer(Modifier.width(9.dp)); Premium(size = if (both) 10f else 11f) }
-                T("Made by $MAKER", Type.small, Modifier.padding(top = 2.dp), p.soft, lines = 2)
+                Row(verticalAlignment = Alignment.CenterVertically) { Wordmark(if (both) 12.dp else 15.5.dp); Spacer(Modifier.width(9.dp)); Premium(size = if (both) 10f else 11f) }
+                T("Made by $MAKER", Type.small, Modifier.padding(top = 5.dp), p.soft, lines = 2)
             }
             Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 21.dp, p.faint)
         }

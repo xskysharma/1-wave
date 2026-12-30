@@ -73,12 +73,13 @@ internal fun allSettings(app: Bbm, form: Form): List<Setting> = buildList {
     put(Subject.Look, "Frosted glass", "blur transparency panels sheets effects", !tv)
     put(Subject.Look, "Navigation glass", "blur bottom bar tabs mini player transparency effects", !tv)
     put(Subject.Look, "3D touch", "tilt depth motion effects", !tv)
-    put(Subject.Look, "Animated reactions", "like dislike face kiss smiley emoji effects")
+    put(Subject.Look, "Animated reactions", "like dislike face kiss smiley emoji effects search greeting ring wave")
 
     card(Subject.Player, "Player", "style cover record orbit vinyl artwork stage")
     put(Subject.Player, "Living background", "motion animation wave colours", !tv)
     put(Subject.Player, "Small player when you leave", "floating window mini picture in picture pip", phone && on.floats)
     put(Subject.Player, "Shape of the small player", "floating window mini picture in picture pip", phone && on.floats)
+    put(Subject.Player, "Stop when swiped away", "close recent apps recents end music playback background quit exit clear", phone)
     put(Subject.Player, "Full-screen player", "lock screen cover art", on.locks)
     put(Subject.Player, "Optional display access", "lock screen permission", on.locks && s.lockPlayer && !on.lockAllowed)
 
