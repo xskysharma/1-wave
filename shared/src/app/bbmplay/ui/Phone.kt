@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import app.bbmplay.*
+import app.bbmplay.audio.After
 import app.bbmplay.data.*
 import app.bbmplay.data.Card
 import kotlinx.coroutines.*
@@ -24,8 +25,8 @@ import kotlinx.coroutines.*
 /** Starts an album or a playlist without opening it first. */
 private suspend fun playCard(app: Bbm, c: Card) {
     try {
-        val songs = withContext(Dispatchers.Default) { openCard(app, c).tracks }
-        if (songs.isEmpty()) app.say("Nothing to play here") else app.player.play(songs, 0, c.title)
+        val songs = withContext(Dispatchers.Default) { openCard(app, c) }
+        app.playAll(c.title, songs.tracks, songs.next)
     } catch (e: CancellationException) { throw e } catch (_: Exception) { app.say("That didn't load") }
 }
 
@@ -142,10 +143,10 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
             val rows = 4; val tracks = remember(songs) { songs.map { it.track } }; val snap = rememberSnapFlingBehavior(st)
             Room { room -> val w = if (songs.size > rows) room - side() * 2 - 14.dp else room - side() * 2
                 LazyRow(Modifier.grab(st, true, fling = snap), st, PaddingValues(start = side() - 6.dp, end = side() - 6.dp, bottom = 10.dp), flingBehavior = snap) { items((songs.size + rows - 1) / rows) { c -> Column(Modifier.width(w + 12.dp)) {
-                    for (i in c * rows until minOf((c + 1) * rows, songs.size)) SongRow(tracks[i], number = songs[i].rank, pad = 10.dp) { app.player.play(tracks, i, s.title) } } } } }
+                    for (i in c * rows until minOf((c + 1) * rows, songs.size)) SongRow(tracks[i], number = songs[i].rank, pad = 10.dp) { app.player.play(tracks, i, s.title, after = After.Similar) } } } } }
         } else LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(s.entries.size) { i -> when (val e = s.entries[i]) {
-                is Song -> VideoTile(e.track, 226.dp) { app.player.playRadio(e.track, s.title) }
+                is Song -> VideoTile(e.track, 226.dp) { app.player.playSong(e.track, s.title) }
                 is Tile -> if (e.card.kind == Kind.Artist) FaceTile(e.card, 116.dp) else { val c = e.card; val shape = RoundedCornerShape(24.dp)
                     Column(Modifier.width(168.dp)) {
                         Box { Art(c.art, Modifier.tap(shape, hold = { menu(Menu.ForCard(c)) }, label = c.title) { app.open(c) }.fillMaxWidth().aspectRatio(1f), shape, 544, icon(c.kind))

@@ -54,7 +54,7 @@ internal fun TvSearch(app: Bbm) { val nav = app.nav; val p = paint; val still = 
         fun resumeTyping() = runCatching { board.requestFocus() }.getOrDefault(false)
         LaunchedEffect(clean, full) { sug = null; if (clean.isEmpty() || full) { sug = null; return@LaunchedEffect }; delay(160); sug = runCatching { withContext(Dispatchers.Default) { YtMusic.suggest(clean) } }.getOrNull() }
         fun all(x: String) { val t = x.trim(); if (t.isEmpty()) return; own = false; if (app.link(t)) { nav.spot = false; return }; app.library.searched(t); q = t; nav.ask = t }
-        fun play(t: Track) { nav.spot = false; if (t.source == Source.YouTube) app.player.playRadio(t, "Search") else app.player.play(listOf(t), 0, "Search") }
+        fun play(t: Track) { nav.spot = false; if (t.source == Source.YouTube) app.player.playSong(t, "Search") else app.player.play(listOf(t), 0, "Search") }
         // Back goes one step: from the answers to the keys, from the TV's own keyboard to this one, then out.
         DisposableEffect(Unit) { nav.spotBack = { if (own) { own = false; true } else if (nav.ask.isNotEmpty() && q == nav.ask) { nav.ask = ""; true } else if (!typing) resumeTyping() else false }; onDispose { nav.spotBack = null } }
         LaunchedEffect(full, own) { val to = if (own) field else if (full) found else board; repeat(40) { delay(70); if (runCatching { to.requestFocus() }.getOrDefault(false)) return@LaunchedEffect }; runCatching { top.requestFocus() } }

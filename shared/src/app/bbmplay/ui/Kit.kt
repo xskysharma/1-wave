@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import app.bbmplay.*
+import app.bbmplay.audio.After
 import app.bbmplay.data.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -246,9 +247,9 @@ fun ShelfView(s: Shelf, tile: Dp = tile(), poster: Boolean = false, more: (() ->
         if (songs.size > s.entries.size / 2 && songs.size > 5 && (songs.size >= 24 || songs.none { it.video && it.art.orEmpty().contains("ytimg") })) {
             val rows = 4
             Room { room -> val cw = if (room > 700.dp) { /* As many columns as fit, and together they are as wide as the page. */ val has = (songs.size + rows - 1) / rows; val n = ((room - side() * 2 + 12.dp) / 352.dp).toInt().coerceIn(1, has.coerceAtLeast(1)); ((room - side() * 2 + 12.dp) / n - 12.dp).coerceAtMost(560.dp) } else room * 0.88f
-                val snap = rememberSnapFlingBehavior(st); LazyRow((if (form == Form.Tv) Modifier.lane() else Modifier).focusGroup().grab(st, true, fling = snap), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(12.dp), flingBehavior = snap) { items((songs.size + rows - 1) / rows) { c -> Grouped(Modifier.width(cw), inset = 14.dp, radius = 24.dp) { for (i in c * rows until minOf((c + 1) * rows, songs.size)) { val t = songs[i]; SongRow(t, pad = 8.dp, number = (s.entries.getOrNull(i) as? Song)?.rank) { app.player.play(songs, i, s.title) } } } } } }
+                val snap = rememberSnapFlingBehavior(st); LazyRow((if (form == Form.Tv) Modifier.lane() else Modifier).focusGroup().grab(st, true, fling = snap), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(12.dp), flingBehavior = snap) { items((songs.size + rows - 1) / rows) { c -> Grouped(Modifier.width(cw), inset = 14.dp, radius = 24.dp) { for (i in c * rows until minOf((c + 1) * rows, songs.size)) { val t = songs[i]; SongRow(t, pad = 8.dp, number = (s.entries.getOrNull(i) as? Song)?.rank) { app.player.play(songs, i, s.title, after = After.Similar) } } } } } }
         } else { val lead = remember { FocusRequester() }; LazyRow((if (form == Form.Tv) Modifier.lane().focusRestorer(lead) else Modifier.focusGroup()).grab(st, true), st, contentPadding = PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(if (form == Form.Tv) 20.dp else 15.dp)) {
-            /* From above, the remote lands on the first tile, and later on the one it was on last. */ items(s.entries.size) { i -> val m = if (i == 0) Modifier.focusRequester(lead) else Modifier; when (val e = s.entries[i]) { is Tile -> if (poster) PosterTile(e.card, tile, m) else TileView(e.card, tile, m); is Song -> VideoTile(e.track, tile * 1.35f, m) { app.player.playRadio(e.track, s.title) } } } } }
+            /* From above, the remote lands on the first tile, and later on the one it was on last. */ items(s.entries.size) { i -> val m = if (i == 0) Modifier.focusRequester(lead) else Modifier; when (val e = s.entries[i]) { is Tile -> if (poster) PosterTile(e.card, tile, m) else TileView(e.card, tile, m); is Song -> VideoTile(e.track, tile * 1.35f, m) { app.player.playSong(e.track, s.title) } } } } }
     }
 }
 /** With a mouse a row is leafed through by two keys beside its heading. They are there only when there is more than fits. */

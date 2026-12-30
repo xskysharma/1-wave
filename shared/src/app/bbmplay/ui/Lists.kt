@@ -260,7 +260,8 @@ private val likedSorts = listOf("Newest", "Title", "Artist", "Album")
     val picks = remember { SongPicks() }; OnBack(picks.active) { picks.clear() }; OnBack(!picks.active && finding) { finding = false; find = "" }
     // What was unliked a moment ago, with the list as it was.
     var before by remember { mutableStateOf<List<Track>?>(null) }; var gone by remember { mutableIntStateOf(0) }
-    val shown = remember(l, sort, find) { l.filter { find.isBlank() || it.title.contains(find.trim(), true) || it.artist.contains(find.trim(), true) || it.album?.name.orEmpty().contains(find.trim(), true) }.let { x -> when (sort) { 1 -> x.sortedBy { it.title.lowercase() }; 2 -> x.sortedBy { it.artist.lowercase() }; 3 -> x.sortedBy { it.album?.name.orEmpty().lowercase() }; else -> x } } }
+    var tongue by rememberSaveable { mutableStateOf("") }
+    val shown = remember(l, sort, find, tongue, d.tongues, d.sung) { inTongue(l, tongue, d).filter { find.isBlank() || it.title.contains(find.trim(), true) || it.artist.contains(find.trim(), true) || it.album?.name.orEmpty().contains(find.trim(), true) }.let { x -> when (sort) { 1 -> x.sortedBy { it.title.lowercase() }; 2 -> x.sortedBy { it.artist.lowercase() }; 3 -> x.sortedBy { it.album?.name.orEmpty().lowercase() }; else -> x } } }
     fun unlike(ids: Set<String>) { before = l; gone = l.count { it.id in ids }; app.library.unlike(ids); picks.clear(); find = "" }
     fun options() = Menu.Quick(name, songCount(l.size), l.firstOrNull()?.art, listOfNotNull(
         QuickAct(Icons.Rounded.Checklist, "Select songs") { picks.active = true }, QuickAct(Icons.AutoMirrored.Rounded.QueueMusic, "Add all to Queued songs") { app.player.add(shown); app.say("Added to Queued songs") },
@@ -276,6 +277,7 @@ private val likedSorts = listOf("Newest", "Title", "Artist", "Album")
                     if (!phone) RoundB(Icons.Rounded.Sort, "Sort: ${likedSorts[sort]}", 46.dp, 21.dp) { menu(Menu.Pick("Sort liked songs", likedSorts, sort) { sort = it }) }; RoundB(Icons.Rounded.Checklist, "Select songs", 46.dp, 22.dp) { if (picks.active) picks.clear() else picks.active = true } } }
                 // A phone changes the order with a sweep too, so the order stays in sight there.
                 if (phone && l.isNotEmpty()) Segments(likedSorts, sort, Modifier.padding(horizontal = side(), vertical = 4.dp).fillMaxWidth(), 36.dp) { sort = it }
+                if (l.isNotEmpty()) TongueChips(l, tongue, Modifier.padding(vertical = 4.dp)) { tongue = it }
                 if (finding && l.isNotEmpty()) Field(find, "Find", Modifier.fillMaxWidth().widthIn(max = 760.dp).padding(horizontal = side(), vertical = 6.dp)) { find = it }
                 before?.let { b -> Notice("${songCount(gone)} unliked", null, "Undo", { app.library.relike(b); before = null }, "OK") { before = null } }
             } }

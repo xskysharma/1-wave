@@ -97,7 +97,7 @@ private fun SpeedCard(modifier: Modifier) { val app = LocalApp.current; val data
     val left = s.sleepAt?.let { "${((it - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1)} min left" } ?: if (s.sleepAfterSong) "After this song" else "Off"
     val l = buildList<@Composable (Modifier) -> Unit> {
         add { m -> Tile(Icons.Rounded.Bedtime, "Sleep timer", left, left != "Off", m) { open(Menu.Sleep) } }
-        add { m -> Tile(Icons.Rounded.AllInclusive, "Endless", if (d.settings.autoplay) "On" else "Off", d.settings.autoplay, m) { app.library.settings { it.copy(autoplay = !it.autoplay) } } }
+        add { m -> Tile(Icons.Rounded.AllInclusive, "Endless", if (q.open) "Similar songs follow" else "Stops at the end", q.open, m) { app.player.goOn(!q.open); app.say(if (q.open) "Only these songs, then it stops" else "Similar songs follow this time") } }
         add { m -> Tile(Icons.Rounded.Tune, "Studio", if (d.sound.flat) "As recorded" else "Your sound", !d.sound.flat, m) { open(Menu.StudioMenu) } }
         add { m -> val n = listOf("Cover", "Record", "Orbit"); Tile(Icons.Rounded.Album, "View", n[d.settings.stage.ordinal], false, m) { app.library.settings { it.copy(stage = Stage.entries[(it.stage.ordinal + 1) % Stage.entries.size]) } } }
         if (t?.source == Source.YouTube) add { m -> Tile(Icons.Rounded.Sensors, "Station", "Like this song", false, m) { close(); app.player.playRadio(t, "Station: ${t.title}") } }
