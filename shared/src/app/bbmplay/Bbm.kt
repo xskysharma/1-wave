@@ -67,6 +67,19 @@ interface Platform {
     suspend fun scanMusic(folders: List<String>, includeDefault: Boolean): List<Track> = ownMusic(folders)
     suspend fun ownMusic(settings: Settings): List<Track> =
         scanMusic(settings.musicFolders, !settings.chosenFoldersOnly || settings.musicFolders.isEmpty())
+    /** The kinds of moving pictures that can be shown here, the best first; none where there is no screen for them. */
+    val films: List<String> get() = emptyList()
+    /** The moving picture of a song, without sound: it follows the song wherever that goes. [ready] is called with the first picture. */
+    @androidx.compose.runtime.Composable fun Film(show: Cinema.Show, modifier: androidx.compose.ui.Modifier, ready: () -> Unit) {}
+    /** Whether the user can choose a picture of their own here, and the way to it. */
+    val picks: Boolean get() = false
+    fun pickPicture(done: (Picked) -> Unit) {}
+    /** The first picture of a file as a JPEG, no side longer than [side]; null when it isn't a picture. */
+    fun still(picture: ByteArray, side: Int): ByteArray? = null
+    /** A picture that moves, as long as it is seen. */
+    @androidx.compose.runtime.Composable fun Moving(file: File, modifier: androidx.compose.ui.Modifier) {}
+    /** Turns a phone on its side for a film and hides what the system shows around it, and back. */
+    fun wide(on: Boolean) {}
     /** Puts a finished song where the user keeps music, with its names and picture inside; returns the place. */
     suspend fun store(song: File, t: Track, codec: String, place: String = ""): String
     fun remove(file: String)
@@ -79,6 +92,8 @@ interface Platform {
     /** The songs on their way, for the taskbar, the dock or a notification; null when nothing is. */
     fun loading(l: Loading?) {}; fun loaded(last: Track, count: Int) {}
     suspend fun second(id: String): List<Stream> = emptyList()
+    /** Takes the place of the first reader, where there is no YouTube to ask: in tests. */
+    val reader: (suspend (String) -> List<Stream>)? get() = null
     fun secret(key: String): String?
     fun secret(key: String, value: String?)
     /** Installs or opens a new version that has been fetched and checked. */
@@ -131,13 +146,14 @@ class Bbm(val platform: Platform) {
         return serverNow
     }
     val songs = SongCache(File(platform.cache, "songs"), scope) { library.data.value.settings.cacheMb.toLong() shl 20 }
-    val streams = Streams(library, songs, platform::metered, platform::second, ::server).also { songs.renew = it::renewed }
+    val streams = Streams(library, songs, platform::metered, platform::second, ::server, reader = platform.reader).also { songs.renew = it::renewed }
     /** Sends the music to televisions and speakers at home. */
     val cast = app.bbmplay.cast.Cast(platform.engine(songs, streams::key), platform, songs, streams::key, scope) { t -> t.art?.let { a -> if (a.startsWith("http")) app.bbmplay.ui.resolveArt(this, a, 1000) else a } ?: app.bbmplay.ui.resolveArt(this, t.art, 1000) }
     val engine: Engine = cast
     val player = Player(engine, scope, library, streams::of).also { cast.mover = it::move; cast.say = ::say }
     val covers = KeptCovers(File(platform.dir, "covers"))
     val downloads = Downloads(this)
+    val cinema = Cinema(this)
     val importer = Importer(scope, File(platform.dir, "import.json"), library, YtMusic::candidates, YtMusic::track, ::wholeList, ::ownFlac)
     private suspend fun wholeList(card: Card, found: (Int) -> Unit): app.bbmplay.data.Collection {
         val c = YtMusic.collection(card); val all = c.tracks.toMutableList(); val seen = HashSet<String>(); var n = c.next
@@ -458,7 +474,8 @@ class Nav {
     var rise by mutableIntStateOf(0); private set
     /** The Back gesture under way: how far the finger is, and what gives way to it. */
     var peel by mutableFloatStateOf(0f); var peels by mutableStateOf("")
-    fun peeled() = when { menu -> ""; spot -> "spot"; open -> if (side == "lyrics" || side == "queue") "" else "player"; inner.isNotEmpty() -> ""; else -> "page" }
+    /** The way out of a film that fills the screen. */ var film by mutableStateOf<(() -> Unit)?>(null)
+    fun peeled() = when { menu || open && film != null -> ""; spot -> "spot"; open -> if (side == "lyrics" || side == "queue") "" else "player"; inner.isNotEmpty() -> ""; else -> "page" }
     /** What Back has just left, the nearest last: a page, or a tab with nothing opened on it. */
     private class Left(val tab: Page, val entry: Entry?)
     private val ahead = mutableStateListOf<Left>()
@@ -494,7 +511,7 @@ class Nav {
     fun fresh() { ahead.clear(); spot = false; ask = ""; open = false; side = null; menu = false; shut = null; inner.clear(); before.clear(); stacks.values.forEach { while (it.size > 1) it.removeAt(it.lastIndex) }; tab = Page.Home }
     val canBack get() = menu || side == "queue" || side == "lyrics" || inner.isNotEmpty() || spot || open || rail != null && !railed || stack.size > 1 || tab != Page.Home
     /** From the song at the foot, or on the way out, Back leads to the page before; from Home to the rail. */ val deeper get() = stack.size > 1 || tab != Page.Home
-    fun back(): Boolean { forward = false; when { menu && shut != null -> shut!!(); spot -> if (spotBack?.invoke() != true) spot = false; open -> if ((side == "lyrics" || side == "queue") && side != began) { side = "cover"; stepped = true } else { close(); side = null }; side == "queue" || side == "lyrics" -> side = null; inner.isNotEmpty() && !inBar -> inner.last()(); !inBar && !railed && !leaving && controls?.invoke() == true -> waits = false; stack.size > 1 -> { leaving = true; val x = stack.removeAt(stack.lastIndex); ahead += Left(tab, x); if (x.found) spot = true }; before.isNotEmpty() -> { leaving = true; ahead += Left(tab, null); tab = before.removeLast() }; tab != Page.Home -> { leaving = true; ahead += Left(tab, null); tab = Page.Home }; rail != null && !railed && run { waits = false; rail?.invoke() == true } -> {}; else -> return false }; return true }
+    fun back(): Boolean { forward = false; when { menu && shut != null -> shut!!(); spot -> if (spotBack?.invoke() != true) spot = false; open && film != null -> film!!(); open -> if ((side == "lyrics" || side == "queue") && side != began) { side = "cover"; stepped = true } else { close(); side = null }; side == "queue" || side == "lyrics" -> side = null; inner.isNotEmpty() && !inBar -> inner.last()(); !inBar && !railed && !leaving && controls?.invoke() == true -> waits = false; stack.size > 1 -> { leaving = true; val x = stack.removeAt(stack.lastIndex); ahead += Left(tab, x); if (x.found) spot = true }; before.isNotEmpty() -> { leaving = true; ahead += Left(tab, null); tab = before.removeLast() }; tab != Page.Home -> { leaving = true; ahead += Left(tab, null); tab = Page.Home }; rail != null && !railed && run { waits = false; rail?.invoke() == true } -> {}; else -> return false }; return true }
 }
 
 /** A place where songs can be kept. */
