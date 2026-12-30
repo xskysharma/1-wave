@@ -186,11 +186,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); (application as BbmApplication).curtain.open() }
     override fun onUserInteraction() { super.onUserInteraction(); (application as BbmApplication).curtain.rise() }
     override fun onStop() { super.onStop(); if (!isChangingConfigurations) (application as BbmApplication).curtain.let { if (isFinishing) it.fall() else it.gone() }; app.scope.launch(Dispatchers.IO) { app.library.save() }; /* A place found in the app while paused shows on the home screen too. */ if (!BuildConfig.TV) app.scope.launch { Widget.draw(applicationContext, app) } }
-    override fun onDestroy() { if (droid.activity === this) droid.activity = null; super.onDestroy() }
+    override fun onDestroy() { allowed?.complete(false); if (droid.activity === this) droid.activity = null; super.onDestroy() }
     fun open(f: (String) -> Unit) { textDone = f; runCatching { pick.launch(arrayOf("*/*")) }.onFailure { app.say("No file picker on this device") } }
     fun write(name: String, text: String, f: (Boolean) -> Unit) { saving = text to f; runCatching { val type = when (name.substringAfterLast(".")) { "csv" -> "text/csv"; "txt" -> "text/plain"; else -> "application/json" }; save.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE,name)) }.onFailure { app.say("No file picker on this device") } }
     fun hear(f: (String) -> Unit) { heard = f; runCatching { voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH).putExtra(RecognizerIntent.EXTRA_PROMPT, "A song, an artist or a line you remember")) }.onFailure { app.say("This device has no speech recognition") } }
-    suspend fun allow(vararg p: String): Boolean { if (p.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return true; val d = CompletableDeferred<Boolean>(); allowed = d; permit.launch(arrayOf(*p)); return d.await() }
+    suspend fun allow(vararg p: String): Boolean { if (p.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return true; return asking.withLock { val d = CompletableDeferred<Boolean>(); allowed = d; try { permit.launch(arrayOf(*p)); d.await() } catch (e: CancellationException) { throw e } catch (_: IllegalStateException) { false } finally { allowed = null } } }
+    /** One question at a time: the answer to one must not be waited for by another. */
+    private val asking = Mutex()
     private companion object { const val SearchManagerQuery = "query" }
 }
 @androidx.compose.runtime.Composable private fun StateFlow<LibraryData>.collectAsStateIn(): LibraryData { val s = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(value) }; androidx.compose.runtime.LaunchedEffect(this) { collect { s.value = it } }; return s.value }
@@ -286,7 +288,8 @@ class Droid(private val c: Context) : Platform, CarOptions {
 
     override suspend fun ownMusic(folders: List<String>): List<Track> = scanMusic(folders, true)
     override suspend fun scanMusic(folders: List<String>, includeDefault: Boolean): List<Track> {
-        val may = includeDefault && activity?.allow(if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE) == true
+        // Without a window, in Android Auto for instance, what was allowed before still counts.
+        val key = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE; val may = includeDefault && (c.checkSelfPermission(key) == PackageManager.PERMISSION_GRANTED || activity?.allow(key) == true)
         return withContext(Dispatchers.IO) { val out = ArrayList<Track>(); val paths = HashSet<String>(); val rest = ArrayList<OwnFiles.Found>(); val dirs = HashMap<String, String>(); val changed = HashMap<String, Long>(); if (may) runCatching { listed(out, paths, rest, dirs, changed) }
             for (f in folders) if (f.startsWith("content:")) runCatching { walk(Uri.parse(f), paths, rest, dirs) }
             // Kinds that Android knows nothing about get their names and covers from FFmpeg, once.
@@ -356,12 +359,14 @@ class Droid(private val c: Context) : Platform, CarOptions {
         if (Build.VERSION.SDK_INT < 29) activity?.allow(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         return withContext(Dispatchers.IO) { val ext = Tagger.extension(codec); val work = File(c.cacheDir, "tags-${System.nanoTime()}").apply { mkdirs() }; val out = File(work, "song.$ext")
             val cover = t.art?.takeIf { it.startsWith("http") }?.let { runCatching { YtMusic.ways(it, 1200).firstNotNullOfOrNull { w -> Net.media.newCall(Net.request(w)).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null } } }.getOrNull() }?.takeIf { it.size > 3 && it[0] == 0xFF.toByte() && it[1] == 0xD8.toByte() }
-            try { val done = tags && (runCatching { Tagger.write(song, out, t, codec, cover, lyrics, work, ::ffmpeg) }.getOrDefault(false)); val from = if (done) out else song
+            try { val put = run { val done = tags && (runCatching { Tagger.write(song, out, t, codec, cover, lyrics, work, ::ffmpeg) }.getOrDefault(false)); val from = if (done) out else song
                 val mime = when (ext) { "opus" -> if (done) "audio/ogg" else "audio/webm"; "m4a" -> "audio/mp4"; "flac" -> "audio/flac"; "mp3" -> "audio/mpeg"; else -> "audio/x-matroska" }
                 if (place.startsWith("content:")) into(Uri.parse(place), "${Tagger.name(t)}.$ext", mime, from)
                 else if (Build.VERSION.SDK_INT >= 29) { val volume = place.removePrefix("vol:").ifEmpty { MediaStore.VOLUME_EXTERNAL_PRIMARY }; if (volume !in MediaStore.getExternalVolumeNames(c)) throw java.io.IOException("The card or stick isn't here. Put it in, or choose another place"); val r = c.contentResolver; val u = r.insert(MediaStore.Audio.Media.getContentUri(volume), ContentValues().apply { put("_display_name", "${Tagger.name(t)}.$ext"); put("mime_type", mime); put("relative_path", "Music/1-wave"); put("is_pending", 1); put("title", t.title); put("artist", t.artist) }) ?: throw java.io.IOException("No room in the music folder")
                     try { r.openOutputStream(u)!!.use { o -> from.inputStream().use { it.copyTo(o) } }; r.update(u, ContentValues().apply { put("is_pending", 0) }, null, null) } catch (e: Exception) { r.delete(u, null, null); throw e }; u.toString() }
-                else { @Suppress("DEPRECATION") val d = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "1-wave").apply { mkdirs() }; val f = File(d, "${Tagger.name(t)}.$ext"); from.copyTo(f, true); android.media.MediaScannerConnection.scanFile(c, arrayOf(f.path), null, null); f.path } } finally { work.deleteRecursively() } } }
+                else { @Suppress("DEPRECATION") val d = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "1-wave").apply { mkdirs() }; var f = File(d, "${Tagger.name(t)}.$ext"); var n = 2; while (!f.createNewFile()) f = File(d, "${Tagger.name(t)} (${n++}).$ext"); try { from.copyTo(f, true) } catch (e: Exception) { f.delete(); throw e }; android.media.MediaScannerConnection.scanFile(c, arrayOf(f.path), null, null); f.path } }
+                // Stopped at the last moment: then the file must not stay behind unseen.
+                if (!isActive) { remove(put); ensureActive() }; put } finally { work.deleteRecursively() } } }
     override fun remove(file: String) { runCatching { if (file.startsWith("content:") && android.provider.DocumentsContract.isDocumentUri(c, Uri.parse(file))) android.provider.DocumentsContract.deleteDocument(c.contentResolver, Uri.parse(file)) else if (file.startsWith("content:")) c.contentResolver.delete(Uri.parse(file), null, null) else File(file).takeIf { it.parentFile?.name in listOf("1-wave", "BBM-play") }?.delete() } }
 
     // ---- the server's password, locked with a key that never leaves the phone's safe

@@ -34,7 +34,7 @@ class Streams(private val library: Library, private val cache: SongCache, privat
         }
     }
     private val found = object : LinkedHashMap<String, Pair<Long, List<Stream>>>(32, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Long, List<Stream>>>?) = size > 60 }
-    @Volatile private var ready = false
+    @Volatile private var ready: Pair<String, String>? = null
 
     /** Looks at the disk, so never on the screen's thread. */
     suspend fun of(t: Track, again: Boolean = false): Stream = withContext(Dispatchers.IO) { find(t, again) }
@@ -104,7 +104,9 @@ class Streams(private val library: Library, private val cache: SongCache, privat
     suspend fun renewedFilm(key: String): Stream? { val p = key.split(':'); return when (p[0]) { "voice" -> options(p[1], again = true).let(::voice)
         "film" -> films(p[1], again = true).firstOrNull { filmKey(p[1], it) == key }; else -> null } }
     private suspend fun newPipe(id: String): List<Stream> = withContext(Dispatchers.IO) {
-        if (!ready) { NewPipe.init(Bridge, org.schabi.newpipe.extractor.localization.Localization(YtMusic.language), org.schabi.newpipe.extractor.localization.ContentCountry(YtMusic.region)); ready = true }
+        val here = YtMusic.language to YtMusic.region
+        // The country can be changed in the settings while the app runs.
+        if (ready != here) { NewPipe.init(Bridge, org.schabi.newpipe.extractor.localization.Localization(here.first), org.schabi.newpipe.extractor.localization.ContentCountry(here.second)); ready = here }
         val info = runInterruptible { StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id") }
         val best = info.audioStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.audioTrackType != org.schabi.newpipe.extractor.stream.AudioTrackType.DUBBED }
         val films = info.videoOnlyStreams.orEmpty().filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }.mapNotNull { v -> film(v.content, v.codec, v.width, v.height, v.fps, v.bitrate / 1000) }

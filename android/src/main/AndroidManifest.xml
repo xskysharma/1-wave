@@ -27,6 +27,7 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
     <application android:name=".BbmApplication" android:label="1-wave" android:icon="@mipmap/ic_launcher" android:banner="@drawable/tv_banner" android:theme="@style/App"
         android:allowBackup="false" android:supportsRtl="true" android:enableOnBackInvokedCallback="true" android:networkSecurityConfig="@xml/network" android:appCategory="audio" tools:targetApi="36">

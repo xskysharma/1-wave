@@ -187,7 +187,7 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     fun create(name: String, tracks: List<Track> = emptyList(), imported: Boolean = false, origin: String? = null): Playlist { val p = Playlist(java.util.UUID.randomUUID().toString(), name.trim().ifEmpty { "My playlist" }, tracks, System.currentTimeMillis(), imported = imported, origin = origin); change { it.copy(playlists = listOf(p) + it.playlists) }; return p }
     fun playlist(id: String, f: (Playlist) -> Playlist) = change { d -> d.copy(playlists = d.playlists.map { if (it.id == id) f(it) else it }) }
     /** Songs liked elsewhere. They stand behind the ones liked here. */
-    fun likeAll(t: List<Track>) = change { d -> val have = d.liked.mapTo(HashSet()) { it.id }; d.copy(liked = d.liked + t.filter { have.add(it.id) }) }
+    fun likeAll(t: List<Track>) = change { d -> val have = d.liked.mapTo(HashSet()) { it.id }; d.copy(liked = d.liked + t.filter { have.add(it.id) }, hidden = d.hidden - have) }
     fun addTo(id: String, t: List<Track>) = playlist(id) { p -> val have = p.tracks.mapTo(HashSet()) { it.id }; p.copy(tracks = p.tracks + t.filter { it.id !in have }) }
     fun delete(id: String) = delete(setOf(id))
     /** Removes playlists, and saved ones from elsewhere, completely. */
@@ -230,7 +230,7 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
         val hours = IntArray(24); val days = HashMap<LocalDate, Int>()
         for (p in l) { val z = Instant.ofEpochMilli(p.t).atZone(zone); hours[z.hour] += p.s; days.merge(z.toLocalDate(), p.s, Int::plus) }
         val songs = l.groupBy { it.i }.values.map { g -> Top(g[0].n, g[0].a, g.last().p, g[0].i, g.size, g.sumOf { it.s }) }.sortedByDescending { it.seconds }
-        val artists = l.filter { it.a.isNotEmpty() }.groupBy { it.a }.values.map { g -> Top(g[0].a, "${g.distinctBy { it.i }.size} songs", g.last().p, g.firstNotNullOfOrNull { it.ai }, g.size, g.sumOf { it.s }) }.sortedByDescending { it.seconds }
+        val artists = l.filter { it.a.isNotEmpty() }.groupBy { it.a }.values.map { g -> Top(g[0].a, songCount(g.distinctBy { it.i }.size), g.last().p, g.firstNotNullOfOrNull { it.ai }, g.size, g.sumOf { it.s }) }.sortedByDescending { it.seconds }
         // A streak does not end where the chosen time begins.
         val ever = all.mapTo(HashSet()) { Instant.ofEpochMilli(it.t).atZone(zone).toLocalDate() }
         var streak = 0; var d = LocalDate.now(zone); if (d !in ever) d = d.minusDays(1); while (d in ever) { streak++; d = d.minusDays(1) }
@@ -246,9 +246,9 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
         val before = data.value.let { it.liked.size + it.playlists.size + it.saved.size }
         val here = data.value.playlists.mapTo(HashSet()) { it.id }
         change { d -> d.copy(
-            liked = (d.liked + o.liked).distinctBy { it.id }, saved = (d.saved + o.saved).distinctBy { it.id }, stations = (d.stations + o.stations).distinctBy { it.id }, recent = (d.recent + o.recent).distinctBy { it.id }.take(200),
+            liked = (d.liked + o.liked.filter { it.id !in d.hidden }).distinctBy { it.id }, queuedSongs = d.queuedSongs.ifEmpty { o.queuedSongs }, masterRestore = o.masterRestore, saved = (d.saved + o.saved).distinctBy { it.id }, stations = (d.stations + o.stations).distinctBy { it.id }, recent = (d.recent + o.recent).distinctBy { it.id }.take(200),
             playlists = d.playlists.map { p -> o.playlists.firstOrNull { it.id == p.id }?.let { q -> p.copy(tracks = (p.tracks + q.tracks).distinctBy { it.id }) } ?: p } + o.playlists.filter { q -> d.playlists.none { it.id == q.id } }.map { if (OwnCovers.file(it.art)?.isFile == true) it else it.copy(art = null) },
-            curves = (d.curves + o.curves).distinctBy { it.name }, sounds = (d.sounds + o.sounds).distinctBy { it.name }, sound = o.sound, settings = o.settings.copy(musicFolders = d.settings.musicFolders, chosenFoldersOnly = d.settings.chosenFoldersOnly, downloadPlace = d.settings.downloadPlace, volume = d.settings.volume, homeSound = d.settings.homeSound, dns = d.settings.dns, translate = d.settings.translate, translateOnly = d.settings.translateOnly, listenHost = d.settings.listenHost), hidden = d.hidden + o.hidden) }
+            curves = (d.curves + o.curves).distinctBy { it.name }, sounds = (d.sounds + o.sounds).distinctBy { it.name }, sound = o.sound, settings = o.settings.copy(musicFolders = d.settings.musicFolders, chosenFoldersOnly = d.settings.chosenFoldersOnly, downloadPlace = d.settings.downloadPlace, volume = d.settings.volume, homeSound = d.settings.homeSound, dns = d.settings.dns, translate = d.settings.translate, translateOnly = d.settings.translateOnly, listenHost = d.settings.listenHost), hidden = d.hidden + (o.hidden - d.liked.mapTo(HashSet()) { it.id })) }
         // An older backup may bring its copies along.
         change { d -> val (lists, put) = combineCopies(d.playlists) { it.id !in here }; d.copy(playlists = lists, combined = d.combined + put) }
         // Importing a backup never opts this device into a third-party resolver.

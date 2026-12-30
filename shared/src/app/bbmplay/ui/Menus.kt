@@ -74,7 +74,7 @@ val LocalMenu = staticCompositionLocalOf<(Menu?) -> Unit> { {} }
             if (m.playing && !t.live) Act(Icons.Rounded.Repeat, "Repeat a part") { open(LoopSheet(t)) }
             if (!m.playing) Act(Icons.AutoMirrored.Rounded.PlaylistPlay, "Play next") { go { app.player.playNext(listOf(t)); app.say("Plays next") } }
         Act(Icons.AutoMirrored.Rounded.QueueMusic, "Add to Queued songs") { go {
-            if (m.playing) app.library.editQueued { it + t } else app.player.add(listOf(t))
+            app.player.add(listOf(t))
             app.say("Added to Queued songs")
         } }
             if (t.live) Act(Icons.Rounded.Radio, if (d.stations.any { it.id == t.id }) "Remove from your stations" else "Keep this station") { go { app.library.station(t) } } else Act(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to a playlist") { open(Menu.Add(listOf(t))) }
