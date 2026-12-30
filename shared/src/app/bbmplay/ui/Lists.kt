@@ -240,7 +240,7 @@ internal fun findQueued(songs: List<Track>, q: String): List<Int> { val s = q.tr
                     hold = { if (tv) menu(more(i)) else { picking = true; if (i !in chosen) chosen += i } },
                     end = if (tv) null else ({ Row(verticalAlignment = Alignment.CenterVertically) { RoundB(Icons.Rounded.MoreHoriz, "Options for ${t.title}", 44.dp, 23.dp, p.soft) { menu(more(i)) }; if (drags) Box(Modifier.size(44.dp).semantics { contentDescription = "Drag to move" }, contentAlignment = Alignment.Center) { Ic(Icons.Rounded.DragHandle, 22.dp, p.soft) } } })) {
                     if (picking) { if (!chosen.remove(i)) chosen += i } else app.player.playQueued(i) } }
-            if (songs.isEmpty()) item { Sorry("Hold a song anywhere and choose Add to Queued songs", Icons.AutoMirrored.Rounded.QueueMusic, null) } else if (shown.isEmpty()) item { Sorry("No matching songs", Icons.Rounded.SearchOff, null) }
+            if (songs.isEmpty()) item { Sorry((if (LocalForm.current == Form.Desk) "Right-click" else "Hold") + " a song anywhere and choose Add to Queued songs", Icons.AutoMirrored.Rounded.QueueMusic, null) } else if (shown.isEmpty()) item { Sorry("No matching songs", Icons.Rounded.SearchOff, null) }
         }
         if (held in songs.indices) QuietRow(songs[held], Modifier.offset { IntOffset(0, (y - grab).roundToInt()) }.padding(horizontal = 6.dp), number = goal + 1, plays = false, end = { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Ic(Icons.Rounded.DragHandle, 22.dp, p.text) } }) { }
         if (picking) PicksBar(chosen.size, chosen.isNotEmpty() && chosen.size == shown.size, listOf(
