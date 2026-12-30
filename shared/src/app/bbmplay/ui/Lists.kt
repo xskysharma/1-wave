@@ -43,7 +43,7 @@ internal fun QuietRow(t: Track, modifier: Modifier = Modifier, number: Int? = nu
     val same by remember(t.id) { app.player.queue.map { it.current?.id == t.id }.distinctUntilChanged() }.collectAsState(app.player.queue.value.current?.id == t.id)
     val here by remember(t.id) { app.library.data.map { t.id in it.downloads }.distinctUntilChanged() }.collectAsState(t.id in app.library.data.value.downloads)
     val now = playing ?: same
-    Row(modifier.fillMaxWidth().padding(horizontal = side() - if (soft) 6.dp else 10.dp).padding(vertical = 4.dp).height(68.dp).softCard(sh, now).tap(sh, sink = .985f, hold = hold, onClick = onClick)
+    Row(modifier.fillMaxWidth().padding(horizontal = side() - if (soft) 6.dp else 10.dp).padding(vertical = 4.dp).height(68.dp).softCard(sh, now, cut = false).tap(sh, sink = .985f, hold = hold, onClick = onClick)
         .then(if (picked != null) Modifier.semantics { selected = picked } else Modifier).clip(sh)
         .background(if (picked == true) p.text.copy(.12f) else if (now && !soft) p.text.copy(.12f) else Color.Transparent).padding(start = if (soft) 9.dp else 10.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (number != null) T("$number", Type.small, Modifier.widthIn(min = 26.dp).padding(end = 10.dp), if (now) p.accent else p.soft, align = TextAlign.End)
