@@ -55,7 +55,7 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 
 ## What's new in 2.0.22
 
-- **Android TV.** Lighter drawing without 3D effects, also in the side menu, a remote that stays in the row it is in, and page tops that are no longer cut off.
+- **Android TV.** Lighter drawing without 3D effects, a remote that stays in the row it is in, and page tops that are no longer cut off.
 - **Search.** A blue ring, a greeting when it opens, and a calmer glass panel.
 - **Radio.** A new page, and a receiver with a tuner and presets. Stations stay listed even when the directory is down.
 - **Playlists.** A turning wheel of covers on playlists, and singers' faces on folders.
