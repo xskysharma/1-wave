@@ -16,8 +16,9 @@ import java.security.SecureRandom
  * ones close the door, and nothing but this one page can be reached.
  */
 class Handoff(private val dir: File, private val host: Inet4Address? = where(), private val link: (String) -> Unit, private val file: (Picked) -> Unit) {
-    val code = "%06d".format(SecureRandom().nextInt(1_000_000))
-    private var socket: ServerSocket? = null; private var wrong = 0
+    /** In plain digits whatever the language of the television: a phone may have no others. */
+    val code = "%06d".format(java.util.Locale.ROOT, SecureRandom().nextInt(1_000_000))
+    private var socket: ServerSocket? = null; @Volatile private var wrong = 0; private val lines = java.util.concurrent.Semaphore(8)
     /** What to type into the browser of the phone; null when there is no home network. */
     var address: String? = null; private set
 
@@ -25,7 +26,9 @@ class Handoff(private val dir: File, private val host: Inet4Address? = where(), 
         val h = host ?: return false
         val s = runCatching { ServerSocket().apply { bind(InetSocketAddress(h, 0), 8) } }.getOrNull() ?: return false
         socket = s; address = "http://${h.hostAddress}:${s.localPort}"
-        Thread({ while (!s.isClosed) { val c = try { s.accept() } catch (_: java.io.IOException) { break }; runCatching { c.use { it.soTimeout = 15_000; serve(it) } } } }, "handoff").apply { isDaemon = true; start() }
+        Thread({ while (!s.isClosed) { val c = try { s.accept() } catch (_: java.io.IOException) { break }
+            // Browsers open a second line in advance and leave it silent: it must not hold up the first.
+            if (lines.tryAcquire()) Thread({ try { runCatching { c.use { it.soTimeout = 15_000; serve(it) } } } finally { lines.release() } }, "handoff line").apply { isDaemon = true; start() } else runCatching { c.close() } } }, "handoff").apply { isDaemon = true; start() }
         return true
     }
     fun close() { runCatching { socket?.close() }; socket = null }
@@ -42,7 +45,9 @@ class Handoff(private val dir: File, private val host: Inet4Address? = where(), 
         if (head["host"] != address?.removePrefix("http://")) return answer(c, "403 Forbidden", "Open the address that the television shows.")
         when {
             ask.getOrNull(0) == "GET" && ask.getOrNull(1) == "/" -> answer(c, "200 OK", PAGE, "text/html")
-            ask.getOrNull(0) == "POST" && ask.getOrNull(1) == "/send" -> {
+            // One after the other: there is one file to write to, and wrong codes are counted.
+            ask.getOrNull(0) == "POST" && ask.getOrNull(1) == "/send" -> synchronized(this) {
+                if (wrong >= 8) return
                 // A header of its own: a form on a foreign page can't send one.
                 if (!MessageDigest.isEqual(head["x-code"].orEmpty().toByteArray(), code.toByteArray())) { answer(c, "403 Forbidden", "That is not the code on the television."); if (++wrong >= 8) close(); return }
                 val size = head["content-length"]?.toLongOrNull() ?: return answer(c, "411 Length Required", "Nothing was sent.")

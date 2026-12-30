@@ -72,7 +72,7 @@ object ListFiles {
 
     /** [strict]: only what is plainly a song list counts, because nobody chose this very file. */
     private fun one(name: String, b: BufferedInputStream, strict: Boolean): List<Import.Found> {
-        val start = decode(peek(b, 600)).trimStart()
+        val start = decode(peek(b, 600), cut = true).trimStart()
         if (start.startsWith("<?xml") || start.startsWith("<!DOCTYPE plist") || start.startsWith("<plist")) return Plist(b.bufferedReader()).library(title(name))
         return parse(name, text(b), strict)
     }
@@ -82,13 +82,13 @@ object ListFiles {
         return decode(o.toByteArray())
     }
     /** Apple Music writes its text files in UTF-16, older spreadsheets in the code page of Windows. */
-    internal fun decode(b: ByteArray): String {
+    internal fun decode(b: ByteArray, cut: Boolean = false): String {
         fun at(i: Int) = b.getOrNull(i)?.toInt()?.and(255)
         if (at(0) == 0xFF && at(1) == 0xFE) return String(b, 2, b.size - 2, Charsets.UTF_16LE)
         if (at(0) == 0xFE && at(1) == 0xFF) return String(b, 2, b.size - 2, Charsets.UTF_16BE)
         val s = String(b, Charsets.UTF_8).removePrefix("\uFEFF")
-        // A few broken letters are the cut end of a look at the start; many mean another code page.
-        return if (s.count { it == '\uFFFD' } > 1) String(b, charset("windows-1252")) else s
+        // One broken letter can be the cut end of a look at the start. Otherwise it means another code page.
+        return if (s.count { it == '\uFFFD' } > if (cut) 1 else 0) String(b, charset("windows-1252")) else s
     }
     private fun title(file: String) = file.substringAfterLast('/').substringBeforeLast('.').replace(Regex("""[ _-]videos$""", RegexOption.IGNORE_CASE), "").trim().ifEmpty { "Imported songs" }
     private fun origin(kind: String, name: String) = "$kind:${name.trim().lowercase()}"
