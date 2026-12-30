@@ -178,7 +178,7 @@ internal class MoveTo(val title: String, val count: Int, val size: Int, val next
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Pill("First", modifier = Modifier.weight(1f)) { ok(1) }; m.next?.let { f -> Pill("Play next", modifier = Modifier.weight(1.3f)) { close(); f() } }; Pill("Last", modifier = Modifier.weight(1f)) { ok(last) } }; Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Pill("−", big = true, modifier = Modifier.width(56.dp)) { step(-1) }
-            Box(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(18.dp)).background(p.text.copy(.08f)).border(1.dp, p.line, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(18.dp)).background(p.text.copy(.08f)).border(1.dp, p.edge, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
                 val style = LocalTextStyle.current.merge(Type.title).copy(color = p.text, textAlign = TextAlign.Center)
                 if (n.isEmpty()) T("Place", Type.item, color = p.faint)
                 if (tv) T(n, Type.title) else BasicTextField(n, { x -> n = x.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth().semantics { contentDescription = "New place in the list" }, singleLine = true, textStyle = style, cursorBrush = SolidColor(p.accent), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { at?.let(::ok) }) }

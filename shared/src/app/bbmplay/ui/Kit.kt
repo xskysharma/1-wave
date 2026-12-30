@@ -125,7 +125,7 @@ fun Modifier.glass(shape: Shape, strong: Boolean = false, lift: Dp = 0.dp, navig
     val base = (if (lift > 0.dp && !p.pure) Modifier.shadow(lift, shape, clip = false) else Modifier).then(if (p.dark) Modifier else Modifier.drawWithCache { val o = shape.createOutline(size, layoutDirection, this); val w = Stroke(1.dp.toPx()); onDrawBehind { drawOutline(o, Color.Black.copy(0.10f), style = w) } }).clip(shape)
     val m = if (on) base.hazeEffect(h) { blurRadius = (if (navigation) 28.dp else if (strong) 60.dp else 48.dp) * (if (skiko) 0.4f else 1f); noiseFactor = if (navigation) .009f else .025f; inputScale = if (skiko) HazeInputScale.Fixed(0.4f) else HazeInputScale.Auto; backgroundColor = p.ground; this.tints = tints } else if (navigation) base.background(if (clear) tint.copy(if (p.dark) 0.62f else 0.66f) else tint) else base.background(tint)
     // Only the bars keep the bright rim of real glass; a sheet has the same hairline as a card.
-    if (navigation) m.reflectiveRim(shape, p.dark) else m.border(1.dp, if (p.dark) Color.White.copy(.14f) else p.line, shape)
+    if (navigation) m.reflectiveRim(shape, p.dark) else m.border(1.dp, p.edge, shape)
 }
 
 @Composable fun T(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, color: Color = paint.text, lines: Int = 1, weight: FontWeight? = null, align: androidx.compose.ui.text.style.TextAlign? = null) =
@@ -155,7 +155,7 @@ fun Chips(items: List<String>, chosen: Int, modifier: Modifier = Modifier, pad: 
     LaunchedEffect(chosen) { if (chosen < 0) return@LaunchedEffect; val l = st.layoutInfo; val v = l.visibleItemsInfo.firstOrNull { it.index == chosen }; val over = v?.let { it.offset + it.size - (l.viewportEndOffset - l.afterContentPadding) }; if (v == null) st.scrollToItem(chosen) else if (v.offset < 0) st.animateScrollBy(v.offset.toFloat()) else if (over!! > 0) st.animateScrollBy(over.toFloat()) }
     LazyRow(modifier.then(if (LocalForm.current == Form.Tv) Modifier.lane().focusRestorer() else Modifier.focusGroup()).grab(st, true), st, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     items(items.size) { i -> val on = i == chosen; val p = paint; val c by animateColorAsState(if (on) p.fill else p.card, label = "chip")
-        Box(Modifier.height(40.dp).tap(CircleShape, role = Role.Tab) { onPick(i) }.semantics { selected = on }.clip(CircleShape).background(c).border(1.dp, if (on) Color.Transparent else p.line, CircleShape).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) { T(items[i], Type.item.copy(fontSize = 13.5.sp), color = if (on) p.onFill else p.text) } }
+        Box(Modifier.height(40.dp).tap(CircleShape, role = Role.Tab) { onPick(i) }.semantics { selected = on }.clip(CircleShape).background(c).border(1.dp, if (on) Color.Transparent else p.edge, CircleShape).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) { T(items[i], Type.item.copy(fontSize = 13.5.sp), color = if (on) p.onFill else p.text) } }
 } }
 @Composable fun side(): Dp = if (LocalForm.current == Form.Tv) 51.dp else if (LocalWide.current) 32.dp else 20.dp
 
@@ -166,7 +166,7 @@ fun Art(url: String?, modifier: Modifier = Modifier, shape: Shape = RoundedCorne
     Box(modifier.clip(shape).background(Brush.linearGradient(listOf(lerp(p.high, p.glow, 0.22f), p.high))).then(if (p.dark && shape != RectangleShape) Modifier.border(1.dp, Color.White.copy(if (p.pure) 0.20f else 0.12f), shape) else Modifier), contentAlignment = Alignment.Center) {
         // The sign for "no picture" only comes when a picture really stays away, so that nothing blinks on the way to a page.
         var there by remember(url) { mutableStateOf(false) }; var late by remember(url) { mutableStateOf(url == null) }; if (!late) LaunchedEffect(url) { kotlinx.coroutines.delay(700); late = true }
-        if (late && !there) BoxWithConstraints(contentAlignment = Alignment.Center) { if (letters.isNullOrEmpty()) Ic(icon, (maxWidth * 0.34f).coerceAtMost(64.dp), p.text.copy(alpha = 0.32f)) else { val s = with(LocalDensity.current) { (maxWidth * 0.36f).coerceAtMost(72.dp).toSp() }; T(letters, TextStyle(fontSize = s, lineHeight = s, fontWeight = FontWeight.Bold), Modifier.clearAndSetSemantics { }, p.text.copy(alpha = 0.62f)) } }
+        if (late && !there) BoxWithConstraints(contentAlignment = Alignment.Center) { if (letters.isNullOrEmpty()) Ic(icon, (maxWidth * 0.34f).coerceAtMost(64.dp), p.text.copy(alpha = 0.48f)) else { val s = with(LocalDensity.current) { (maxWidth * 0.36f).coerceAtMost(72.dp).toSp() }; T(letters, TextStyle(fontSize = s, lineHeight = s, fontWeight = FontWeight.Bold), Modifier.clearAndSetSemantics { }, p.text.copy(alpha = 0.78f)) } }
         // It is fetched as large as it is shown, and once more when the place grows. Without a line it is asked for again, less and less often.
         if (url != null) { val link = remember(app, url, px) { resolveArt(app, url, px) }; var n by remember(url) { mutableIntStateOf(0) }; var lost by remember(url) { mutableIntStateOf(0) }; var bars by remember(url) { mutableStateOf(false) }; val step = remember(url) { intArrayOf(0) }
             if (lost > 0) LaunchedEffect(lost) { kotlinx.coroutines.delay(minOf(3000L shl minOf(lost, 5), 60_000L)); n++ }
@@ -255,7 +255,7 @@ fun ShelfView(s: Shelf, tile: Dp = tile(), poster: Boolean = false, more: (() ->
 @Composable
 fun Field(value: String, hint: String, modifier: Modifier = Modifier, icon: ImageVector? = Icons.Rounded.Search, lines: Int = 1, secret: Boolean = false, focus: FocusRequester? = null, action: ImeAction = ImeAction.Search, end: (@Composable () -> Unit)? = null, onDone: () -> Unit = {}, onChange: (String) -> Unit) { val app = LocalApp.current; val p = paint; var on by remember { mutableStateOf(false) }; val tv = LocalForm.current == Form.Tv; val ways = LocalFocusManager.current
     val fieldShape = RoundedCornerShape(if (lines == 1) 28.dp else 18.dp)
-    Row(modifier.heightIn(min = 52.dp).raisedCard(fieldShape).border(1.5.dp, if (on) p.accent else p.line, fieldShape).padding(start = 17.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.heightIn(min = 52.dp).raisedCard(fieldShape).border(1.5.dp, if (on) p.accent else p.edge, fieldShape).padding(start = 17.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) { Ic(icon, 22.dp, p.soft); Spacer(Modifier.width(12.dp)) }
         BasicTextField(value, onChange, Modifier.weight(1f).padding(vertical = 14.dp).then(if (focus != null) Modifier.focusRequester(focus) else Modifier).spotted().onFocusChanged { on = it.isFocused }.semantics { contentDescription = hint }.onPreviewKeyEvent { e -> if (e.key == Key.Enter && lines == 1) { if (e.type == KeyEventType.KeyDown) onDone(); true }
             // A remote has no other keys to leave the field with: up and down always lead out of it, left and right while it is empty. The page itself knows where to go when nothing lies there.

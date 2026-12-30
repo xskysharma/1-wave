@@ -99,6 +99,17 @@ class FadeTest {
     @Test fun tv() { org.junit.Assume.assumeTrue(System.getenv("FADE") == "tv"); check(Form.Tv, 960, 540, true) }
     @Test fun desk() { org.junit.Assume.assumeTrue(System.getenv("FADE") == "desk"); check(Form.Desk, 1320, 860, true) }
 
+    /** Shapes, too: a card never sinks into the page, nor a sign's round field into its card, and the line round a card is seen from both sides, in every theme with every accent. */
+    @Test fun everyShapeStandsOut() { val wrong = ArrayList<String>()
+        for (l in Look.entries) for (night in listOf(false, true)) for (tv in listOf(false, true)) for (a in listOf(null) + Accents) { val p = themePaint(l, l.night(night), tv, a?.key)
+            for ((n, q) in listOf("page" to p, "player" to staged(p), "light glass" to clear(p))) { val w = "$l $night tv=$tv ${a?.name} $n"; val edge = q.edge.compositeOver(q.card)
+                fun see(what: String, x: androidx.compose.ui.graphics.Color, y: androidx.compose.ui.graphics.Color, least: Float) { val c = contrast(x, y); if (c < least) wrong += "$w: $what has $c" }
+                if (q.dark && n == "page") { see("card on page", q.card, q.ground, 1.2f); see("pane on page", q.panel, q.ground, 1.2f); see("field on card", q.high, q.card, 1.12f) }
+                see("line against page", edge, q.ground, 1.35f); see("line against card", edge, q.card, 1.2f); see("plain disc", q.disc, q.card, 1.25f); see("accent disc", q.lit, q.card, 1.25f); see("sign on plain disc", q.text, q.disc, 4.5f); see("sign on accent disc", readable(q.accent, q.lit, 3.5f), q.lit, 3.4f)
+                // Where the light behind the page is brightest the line still shows.
+                if (n == "page") for (g in grounds(q.dark, q.pure, q.ground, q.high, q.text, q.glow, q.second).let { listOf(it[0], it[2], it[3]) }) see("line in the light", edge, g, 1.25f) } }
+        assertTrue(wrong.distinct().joinToString("\n"), wrong.isEmpty()) }
+
     /** The sets of colours themselves: everything that is written on a page, a card or a pane can be read there, on the player and on both kinds of glass too. */
     @Test fun everySetOfColoursHoldsTogether() { val wrong = ArrayList<String>()
         for (l in Look.entries) for (night in listOf(false, true)) for (a in listOf(null) + Accents.map { it.key }) { val p = themePaint(l, l.night(night), false, a)
