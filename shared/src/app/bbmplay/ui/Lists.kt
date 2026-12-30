@@ -46,7 +46,7 @@ internal fun QuietRow(t: Track, modifier: Modifier = Modifier, number: Int? = nu
     Row(modifier.fillMaxWidth().padding(horizontal = side() - 10.dp).height(66.dp).tap(sh, sink = .985f, hold = hold, onClick = onClick)
         .then(if (picked != null) Modifier.semantics { selected = picked } else Modifier).clip(sh)
         .background(if (picked == true) p.text.copy(.12f) else if (now) p.text.copy(.07f) else Color.Transparent).padding(start = 10.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (number != null) T("$number", Type.small, Modifier.widthIn(min = 26.dp).padding(end = 10.dp), if (now) p.accent else p.faint, align = TextAlign.End)
+        if (number != null) T("$number", Type.small, Modifier.widthIn(min = 26.dp).padding(end = 10.dp), if (now) p.accent else p.soft, align = TextAlign.End)
         Box { Art(t.art, Modifier.size(50.dp), RoundedCornerShape(11.dp), 200); if (now) Box(Modifier.matchParentSize().clip(RoundedCornerShape(11.dp)).background(Color.Black.copy(.5f)), contentAlignment = Alignment.Center) { Dancing() } }
         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
             T(t.title, Type.item.copy(fontSize = 16.sp, lineHeight = 21.sp), color = if (now) p.accent else p.text)
