@@ -258,7 +258,7 @@ private fun TvShell(app: Bbm) {
         .focusProperties { onEnter = { if (nav.open && app.player.queue.value.current != null || nav.spot) cancelFocusChange() } }.focusGroup()) {
         // Each part follows only what concerns it: a step of the remote or an opening rail builds nothing else anew.
         // While the rail is open all that lies behind it, with the shade over it, is one finished picture on the chip: the rail then moves over that alone.
-        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = if (nav.railed) CompositingStrategy.Offscreen else CompositingStrategy.Auto }) { WashGround(); TvPage(app); TvHints(app); TvShade(app) }
+        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = if (nav.railed && !nav.waits) CompositingStrategy.Offscreen else CompositingStrategy.Auto }) { WashGround(); TvPage(app); TvHints(app); TvShade(app) }
         TvRail(app)
     }
 }
