@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.*
+import app.bbmplay.data.Collection as Album
 import app.bbmplay.data.*
 import app.bbmplay.ui.*
 import org.junit.*
@@ -29,6 +30,13 @@ class PanelShots {
     /** A made-up cover with hard edges and bright colours, so that glass has something to show. */
     private val cover by lazy { val b = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); val p = android.graphics.Paint(1); c.drawColor(0xFFE8562A.toInt()); p.color = 0xFFF9C846.toInt(); c.drawCircle(420f, 190f, 130f, p); p.color = 0xFF1C6E8C.toInt(); c.drawRect(0f, 380f, 600f, 600f, p); p.color = 0xFF12355B.toInt(); c.drawCircle(170f, 420f, 150f, p); File(rule.activity.cacheDir, "cover.png").also { f -> f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) } }.let { "file://" + it.path } }
     private fun ui(f: () -> Unit) { rule.runOnUiThread(f); pass(700) }
+    /** Covers that can be told apart. */
+    private fun sleeve(i: Int): String { val b = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); val p = android.graphics.Paint(1)
+        fun hue(h: Float, s: Float, v: Float) = android.graphics.Color.HSVToColor(floatArrayOf((h + 360f) % 360f, s, v))
+        val h = i * 83f
+        p.shader = android.graphics.LinearGradient(0f, 0f, 400f, 400f, hue(h, 0.75f, 0.85f), hue(h + 50, 0.85f, 0.35f), android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, 400f, 400f, p); p.shader = null
+        p.color = hue(h + 170, 0.35f, 1f); when (i % 3) { 0 -> c.drawCircle(270f, 140f, 80f, p); 1 -> { p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 14f; for (r in 1..4) c.drawCircle(200f, 400f, r * 75f, p) }; else -> for (x in 0..6) c.drawRoundRect(40f + x * 48, 330f - 60 - (x * 97 + i * 40) % 170, 66f + x * 48, 330f, 13f, 13f, p) }
+        return File(rule.activity.cacheDir, "sleeve$i.png").also { f -> f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }.let { "file://" + it.path } }
     private fun song(i: Int, title: String = "Song $i") = Track("local$i-long", title, listOf(Ref("Ammy Virk", "UC$i")), art = cover, seconds = 244)
     private fun ready() { Assume.assumeTrue(app.platform.form == Form.Phone); org.robolectric.Shadows.shadowOf(rule.activity.application).declareComponentUnbindable(android.content.ComponentName(rule.activity, PlayService::class.java))
         app.library.settings { it.copy(glass = false, navigationGlass = true, welcomed = true, look = Look.Dark, motion = false) }; pass(1200) }
@@ -47,11 +55,15 @@ class PanelShots {
         rule.onNodeWithText("1.25×, reset").performClick(); pass(500); assertEquals(1f, app.library.data.value.sound.speed) }
 
     /** The raised keys on the player, on Home and in a list, in every theme and with bright and deep accents. */
-    @Test fun raisedKeys() { ready(); val l = (1..9).map { song(it, listOf("Qismat", "Noon Glow", "Stunt Vibe", "Strange Clouds", "Natural Heart", "Metal At Midnight", "Slow Rain", "City Lights", "Paper Boats")[it - 1]) }
-        ui { l.reversed().forEach { app.library.like(it) }; app.player.play(l, 3, "Road trip") }; pass(1200)
-        for ((look, accent) in listOf(Look.Black to null, Look.Dark to 0xFF2B47D9L, Look.Light to null, Look.Cream to 0xFFE5A912L, Look.Mist to 0xFFD0328CL)) { app.library.settings { it.copy(look = look, accent = accent) }
-            ui { app.nav.open = false; app.nav.go(Page.Home) }; pass(900); snap("raised-$look-home"); ui { app.nav.go(Page.Mine2("liked")) }; pass(900); snap("raised-$look-list"); ui { app.nav.open = true; app.nav.side = "cover" }; pass(1200); snap("raised-$look-player") }
-        ui { app.nav.open = false }; pass(900); val before = app.player.queue.value.current?.id; rule.onNodeWithContentDescription("Play Stunt Vibe").performClick(); pass(700); assertNotEquals(before, app.player.queue.value.current?.id); assertEquals(song(3).id, app.player.queue.value.current?.id) }
+    @Test fun raisedKeys() { ready(); val l = (1..9).map { song(it, listOf("Qismat", "Noon Glow", "Stunt Vibe", "Strange Clouds", "Natural Heart", "Metal At Midnight", "Slow Rain", "City Lights", "Paper Boats")[it - 1]).copy(art = sleeve(it)) }.toMutableList()
+        // The one that plays is a real, silent file, so that the line moves.
+        val f = File(rule.activity.cacheDir, "raised.wav"); val n = 244 * 16000; f.writeBytes(java.nio.ByteBuffer.allocate(44 + n).order(java.nio.ByteOrder.LITTLE_ENDIAN).put("RIFF".toByteArray()).putInt(36 + n).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(8000).putInt(16000).putShort(2).putShort(16).put("data".toByteArray()).putInt(n).array()); l[3] = l[3].copy(id = f.path, source = Source.File)
+        ui { l.reversed().forEach { app.library.like(it) }; app.player.play(l, 3, "Road trip"); app.player.seek(84_000) }; pass(1200)
+        val album = Card(Kind.Album, "raised-album", "Paper Boats", "Ammy Virk", sleeve(4)); hold("open:raised-album", Album(album, l, null))
+        val market = "${app.platform.country}:${app.platform.language}"; hold("home:$market:null", Feed(listOf(Shelf("New albums", (1..5).map { Tile(Card(Kind.Album, "new$it", l[9 - it].title, "Ammy Virk", sleeve(it + 4))) }))))
+        for ((look, accent) in listOf(Look.Black to null, Look.Dark to 0xFF2B47D9L, Look.Light to null, Look.Cream to 0xFFE5A912L, Look.Mist to 0xFFD0328CL)) { app.library.settings { it.copy(look = look, accent = accent) }; ui { app.player.play(l, 3, "Road trip"); app.player.seek(84_000) }; pass(300); ui { app.player.toggle() }; pass(100)
+            ui { app.nav.open = false; app.nav.go(Page.Home) }; pass(900); snap("raised-$look-home"); ui { app.nav.go(Page.Mine2("liked")) }; pass(900); snap("raised-$look-list"); ui { app.nav.open = true; app.nav.side = "cover" }; pass(1200); snap("raised-$look-player"); ui { app.nav.open = false; app.nav.go(Page.Opened(album)) }; pass(1200); snap("raised-$look-album"); ui { app.nav.back() } }
+        ui { app.nav.open = false }; pass(900); app.nav.go(Page.Mine2("liked")); pass(900); val before = app.player.queue.value.current?.id; rule.onNodeWithContentDescription("Play Stunt Vibe").performClick(); pass(700); assertNotEquals(before, app.player.queue.value.current?.id); assertEquals(song(3).id, app.player.queue.value.current?.id) }
 
     @Test fun tapsOnTheCover() { ready()
         ui { app.player.play(listOf(song(1), song(2)), 0); app.nav.open = true }; pass(1000)

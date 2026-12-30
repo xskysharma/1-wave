@@ -67,7 +67,7 @@ fun PageTop(title: String, back: Boolean = true, sub: String? = null, end: (@Com
     Row(Modifier.fillMaxWidth().padding(horizontal = side(), vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (back && LocalForm.current != Form.Tv) { RoundB(Icons.AutoMirrored.Rounded.ArrowBack, "Back", 44.dp, 23.dp, fill = paint.high.part(0.8f)) { app.nav.back() }; Spacer(Modifier.width(14.dp)) }
         Column(Modifier.weight(1f)) { T(title, Type.title, Modifier.semantics { heading() }); if (sub != null) T(sub, Type.small, color = paint.soft) }
-        end?.invoke(this)
+        if (end != null) Stands { end() }
     }
 }
 @Composable
@@ -202,7 +202,7 @@ private fun HomeFeed(regionKey: String) {
             val hello = @Composable { m: Modifier -> Row(m, verticalAlignment = Alignment.CenterVertically) { AnimatedContent(day, Modifier.weight(1f, false), transitionSpec = { (fadeIn(tween(400)) + slideInVertically { it / 3 }) togetherWith fadeOut(tween(200)) }, label = "day") { T(it.words, if (LocalLow.current) Type.title.copy(fontSize = 24.sp) else Type.title) }; Spacer(Modifier.width(12.dp)); Smiley(if (LocalLow.current) 48.dp else 62.dp, day = day) } }
             Column(Modifier.fillMaxWidth().padding(horizontal = side())) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { if (tall) { Crest(tall = 48.dp); Spacer(Modifier.weight(1f)) } else hello(Modifier.weight(1f)); if (crest) Crest(tall = if (LocalLow.current) 40.dp else 46.dp)
                 
-                HomeUpdates(); if (form == Form.Phone) { RoundB(Icons.Rounded.Insights, "My music in numbers", 44.dp, 23.dp) { app.nav.go(Page.Rotation) }; GearB() } }; if (tall) hello(Modifier.padding(top = 14.dp)) } }
+                Stands { HomeUpdates(); if (form == Form.Phone) { RoundB(Icons.Rounded.Insights, "My music in numbers", 44.dp, 23.dp) { app.nav.go(Page.Rotation) }; GearB() } } }; if (tall) hello(Modifier.padding(top = 14.dp)) } }
         if (choosing) item("artist-picker") {
             val shelves = (home.state.value as? Load.Done)?.v?.shelves.orEmpty()
             val options = remember(shelves, lately) {
@@ -605,7 +605,7 @@ private fun CollectionPage(c: Card, tracks: List<Track>, facts: String, about: S
             items(shown.size, { "track:" + it + ":" + shown[it].id }) { i ->
                 val t = shown[i]
                 if (picks.active) PickRow(picks, t)
-                else SongRow(t, number = if (numbers) i + 1 else null, art = !numbers, sub = if (numbers) t.artist.ifBlank { c.subtitle } else null) {
+                else SongRow(t, number = if (numbers) i + 1 else null, art = !numbers || softKeys(), sub = if (numbers) t.artist.ifBlank { c.subtitle } else null) {
                     if (app.player.queue.value.current?.id != t.id) app.player.play(shown, i, c.title)
                     app.nav.show()
                 }

@@ -33,8 +33,9 @@ private suspend fun playCard(app: Bbm, c: Card) {
 @Composable private fun PlayDisc(c: Card, size: Dp, modifier: Modifier = Modifier, /** It lies on the dark foot of a picture. */ dark: Boolean = false) {
     val app = LocalApp.current; val p = paint.let { if (dark && contrast(it.fill, Color(0xFF26262A)) < 2f) it.copy(fill = Color.White, onFill = Color.Black) else it }; val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }
     Box(modifier.size(size.coerceAtLeast(48.dp)).tap(CircleShape, sink = 0.88f, label = "Play ${c.title}") { if (!busy) { busy = true; scope.launch { try { playCard(app, c) } finally { busy = false } } } }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(size).then(if (size >= 50.dp) Modifier.lifted() else Modifier).background(p.fill, CircleShape).border(1.dp, p.onFill.copy(.45f), CircleShape), contentAlignment = Alignment.Center) {
-            if (busy) LoadMark(size * 0.42f, p.onFill) else Ic(Icons.Rounded.PlayArrow, size * 0.58f, p.onFill)
+        val soft = softKeys(); val g = rememberGlow(); val ink = if (soft) g.ink else p.onFill
+        Box(Modifier.size(size).then(if (soft) Modifier.glowing(g) else Modifier.background(p.fill, CircleShape).border(1.dp, p.onFill.copy(.45f), CircleShape)), contentAlignment = Alignment.Center) {
+            if (busy) LoadMark(size * 0.42f, ink) else Ic(Icons.Rounded.PlayArrow, size * 0.54f, ink)
         }
     }
 }
@@ -43,8 +44,8 @@ private suspend fun playCard(app: Bbm, c: Card) {
     val app = LocalApp.current; val day = daytime()
     Column(Modifier.fillMaxWidth().padding(horizontal = side())) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Crest(tall = 40.dp); Spacer(Modifier.weight(1f)); updates()
-            RoundB(Icons.Rounded.Insights, "My music in numbers", 44.dp, 23.dp) { app.nav.go(Page.Rotation) }; GearB()
+            Crest(tall = 40.dp); Spacer(Modifier.weight(1f)); Stands { updates()
+            RoundB(Icons.Rounded.Insights, "My music in numbers", 44.dp, 23.dp) { app.nav.go(Page.Rotation) } }; GearB()
         }
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             T(day.words, if (LocalLow.current) Type.title.copy(fontSize = 24.sp) else Type.title, Modifier.weight(1f, false).semantics { heading() })
@@ -178,18 +179,18 @@ internal fun moodGround(c: Color, dark: Boolean): Pair<Color, Color> = if (dark)
 
 /** The accents by name, and the chosen one at work. */
 @Composable internal fun AccentPicker(look: Look, saved: Long?, pick: (Long?) -> Unit) {
-    val base = paint; val tv = LocalForm.current == Form.Tv; val chosen = accentOf(saved); val now = remember(look, base.dark, saved) { themePaint(look, base.dark, tv, saved) }
+    val base = paint; val tv = LocalForm.current == Form.Tv; val chosen = if (saved == MONO) null else accentOf(saved) ?: Signature; val now = remember(look, base.dark, saved) { themePaint(look, base.dark, tv, saved) }
     Column(Modifier.padding(16.dp)) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(now.fill.copy(if (base.dark) .20f else .11f)).padding(14.dp).clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).background(now.fill, CircleShape), contentAlignment = Alignment.Center) { Ic(Icons.Rounded.PlayArrow, 26.dp, now.onFill) }
             Column(Modifier.weight(1f).padding(start = 14.dp)) { T(chosen?.name ?: "Monochrome", Type.item); Row(Modifier.padding(top = 8.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(base.text.copy(.14f))) { Box(Modifier.fillMaxWidth(.6f).fillMaxHeight().background(now.accent, CircleShape)) } }
         }
         Spacer(Modifier.height(14.dp))
-        BoxWithConstraints { val all = listOf<Accent?>(null) + Accents; val n = if (maxWidth > 620.dp) 11 else if (maxWidth > 400.dp) 6 else 4
+        BoxWithConstraints { val all = listOf(Signature, null) + Accents; val n = if (maxWidth > 620.dp) 12 else if (maxWidth > 400.dp) 6 else 4
             Column(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) { all.chunked(n).forEach { r -> Row(Modifier.fillMaxWidth()) {
-                r.forEach { a -> val on = a?.key == chosen?.key; val p = remember(look, base.dark, a) { themePaint(look, base.dark, tv, a?.key) }
-                    Column(Modifier.weight(1f).tap(RoundedCornerShape(16.dp), role = Role.RadioButton, label = a?.name ?: "Monochrome") { pick(a?.key) }.semantics { selected = on }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(48.dp).border(2.5.dp, if (on) p.accent else Color.Transparent, CircleShape).padding(5.dp).background(if (a == null) Brush.linearGradient(listOf(Color.White, Color.DarkGray, Color.Black)) else SolidColor(p.fill), CircleShape).border(1.dp, base.edge, CircleShape), contentAlignment = Alignment.Center) { if (on) Ic(Icons.Rounded.Check, 20.dp, if (a == null) Color.White else p.onFill) }
+                r.forEach { a -> val on = a?.key == chosen?.key; val p = remember(look, base.dark, a) { themePaint(look, base.dark, tv, if (a == null) MONO else a.key.takeIf { a !== Signature }) }
+                    Column(Modifier.weight(1f).tap(RoundedCornerShape(16.dp), role = Role.RadioButton, label = a?.name ?: "Monochrome") { pick(if (a == null) MONO else a.key.takeIf { a !== Signature }) }.semantics { selected = on }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(48.dp).border(2.5.dp, if (on) p.accent else Color.Transparent, CircleShape).padding(5.dp).background(if (a == null) Brush.linearGradient(listOf(Color.White, Color.DarkGray, Color.Black)) else if (a === Signature) glowOf(Color(0xFFFF4A98), p.card).let { Brush.linearGradient(listOf(it.from, it.to)) } else SolidColor(p.fill), CircleShape).border(1.dp, base.edge, CircleShape), contentAlignment = Alignment.Center) { if (on) Ic(Icons.Rounded.Check, 20.dp, if (a == null) Color.White else p.onFill) }
                         T(a?.name ?: "Mono", Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 4.dp), if (on) base.text else base.soft) } }
                 repeat(n - r.size) { Spacer(Modifier.weight(1f)) } } } } }
     }

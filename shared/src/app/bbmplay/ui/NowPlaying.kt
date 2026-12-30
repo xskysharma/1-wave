@@ -117,7 +117,7 @@ fun staged(p: app.bbmplay.ui.Paint) = p.copy(dark = true, ground = if (p.pure) C
             if (glow != null && x > 0f) drawLine(Brush.horizontalGradient(listOf(glow.from, glow.to), 0f, max(1f, size.width * x)), Offset(0f, y), Offset(size.width * x, y), w, StrokeCap.Round) else line(x, p.text)
             if (!live && dur > 0) {
                 val thumb = Offset(size.width * x, y)
-                val radius = ((if (glow != null) 8.5f else 6f) + 3f * fat.value).dp.toPx()
+                val radius = ((if (glow != null && !slim) 8.5f else 6f) + 3f * fat.value).dp.toPx()
                 if (glow != null) return@Canvas knob(p, thumb, radius, app.light)
                 drawCircle(p.text.copy(.1f), radius * 1.6f, thumb)
                 drawCircle(p.text, radius, thumb)
@@ -528,10 +528,10 @@ private fun tearBlue(dark: Boolean) = if (dark) Color(0xFF5BB4FF) else Color(0xF
 /** What one does with a playing song, on one raised pill right above the timeline. */
 @Composable private fun PlayerActs(t: Track) {
     val app = LocalApp.current; val menu = LocalMenu.current; val data by app.library.data.collectAsState(); val p = paint; val speed = data.sound.speed
-    val floats = app.platform.floats
+    val floats = app.platform.floats; val glow = rememberGlow()
     @Composable fun RowScope.Tool(icon: ImageVector, label: String, on: Boolean = false, hold: (() -> Unit)? = null, go: () -> Unit) {
-        Box(Modifier.weight(1f).fillMaxHeight().tap(CircleShape, sink = 0.93f, hold = hold, onClick = go).semantics { contentDescription = label }.then(if (on) Modifier.padding(vertical = Bar.Inset + 1.dp).background(Color.Black.copy(0.34f), CircleShape).border(1.dp, Color.White.copy(0.16f), CircleShape) else Modifier), contentAlignment = Alignment.Center) {
-            Ic(icon, Bar.Sign, if (icon == Icons.Rounded.Favorite) Color(0xFFFF4D6D) else p.text) } }
+        Box(Modifier.weight(1f).fillMaxHeight().tap(CircleShape, sink = 0.93f, hold = hold, onClick = go).semantics { contentDescription = label }.then(if (icon == Icons.Rounded.Favorite) Modifier.padding(vertical = Bar.Inset + 1.dp).glowing(glow, true) else if (on) Modifier.padding(vertical = Bar.Inset + 1.dp).background(Color.Black.copy(0.34f), CircleShape).border(1.dp, Color.White.copy(0.16f), CircleShape) else Modifier), contentAlignment = Alignment.Center) {
+            Ic(icon, Bar.Sign, if (icon == Icons.Rounded.Favorite) glow.ink else p.text) } }
     val loved = remember(data.liked, t.id) { data.liked.any { it.id == t.id } }; var spot by remember { mutableStateOf<Offset?>(null) }
     Box(Modifier.widthIn(max = 500.dp).fillMaxWidth().height(Bar.Tall).raised()) { Row(Modifier.fillMaxSize().padding(horizontal = Bar.Inset)) {
         Box(Modifier.weight(1f).onGloballyPositioned { if (it.isAttached) spot = it.boundsInRoot().center }) { Row { Tool(if (loved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (loved) "Remove from liked songs" else "Like", hold = if (t.live) null else ({ menu(Menu.Add(listOf(t))) })) { app.like(t, spot); app.platform.tick() } } }
@@ -550,14 +550,14 @@ private fun tearBlue(dark: Boolean) = if (dark) Color(0xFF5BB4FF) else Color(0xF
 
 @Composable internal fun PlayerTransport(focus: FocusRequester?, small: Boolean) {
     val player = LocalApp.current.player
-    val q by player.queue.collectAsState(); val near = if (small) 50.dp else 58.dp
+    val q by player.queue.collectAsState(); val near = if (small) 50.dp else 58.dp; val soft = softKeys()
     Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Way(Icons.Rounded.Shuffle, if (q.shuffled) "Shuffle is on" else "Shuffle", q.shuffled, 48.dp, false, false) { player.toggleShuffle() }
+        Way(Icons.Rounded.Shuffle, if (q.shuffled) "Shuffle is on" else "Shuffle", q.shuffled, if (soft) 44.dp else 48.dp, soft, false) { player.toggleShuffle() }
         val big = if (small) 58.dp else 74.dp
-        if (softKeys()) { SoftB(Icons.Rounded.SkipPrevious, "Previous", near) { player.previous() }; GlowPlay(big, focus); SoftB(Icons.Rounded.SkipNext, "Next", near) { player.next() } }
+        if (soft) { SoftB(Icons.Rounded.SkipPrevious, "Previous", near) { player.previous() }; GlowPlay(big, focus); SoftB(Icons.Rounded.SkipNext, "Next", near) { player.next() } }
         else { RoundB(Icons.Rounded.SkipPrevious, "Previous", near, near * 0.58f) { player.previous() }; PlayPause(big, focus = focus); RoundB(Icons.Rounded.SkipNext, "Next", near, near * 0.58f) { player.next() } }
         Way(if (q.repeat == Repeat.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-            "Repeat: " + q.repeat.name.lowercase(), q.repeat != Repeat.Off, 48.dp, false, true) { player.cycleRepeat() }
+            "Repeat: " + q.repeat.name.lowercase(), q.repeat != Repeat.Off, if (soft) 44.dp else 48.dp, soft, true) { player.cycleRepeat() }
     }
 }
 
