@@ -30,10 +30,10 @@ private suspend fun playCard(app: Bbm, c: Card) {
 }
 
 /** Play, in the accent. The field that answers is never smaller than a finger. */
-@Composable private fun PlayDisc(c: Card, size: Dp, modifier: Modifier = Modifier) {
-    val app = LocalApp.current; val p = paint; val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }
+@Composable private fun PlayDisc(c: Card, size: Dp, modifier: Modifier = Modifier, /** It lies on the dark foot of a picture. */ dark: Boolean = false) {
+    val app = LocalApp.current; val p = paint.let { if (dark && contrast(it.fill, Color(0xFF26262A)) < 2f) it.copy(fill = Color.White, onFill = Color.Black) else it }; val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }
     Box(modifier.size(size.coerceAtLeast(48.dp)).tap(CircleShape, sink = 0.88f, label = "Play ${c.title}") { if (!busy) { busy = true; scope.launch { try { playCard(app, c) } finally { busy = false } } } }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(size).then(if (size >= 50.dp) Modifier.lifted() else Modifier).background(p.fill, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).then(if (size >= 50.dp) Modifier.lifted() else Modifier).background(p.fill, CircleShape).border(1.dp, p.onFill.copy(.45f), CircleShape), contentAlignment = Alignment.Center) {
             if (busy) LoadMark(size * 0.42f, p.onFill) else Ic(Icons.Rounded.PlayArrow, size * 0.58f, p.onFill)
         }
     }
@@ -75,13 +75,13 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
             items(cards.size, key = { cards[it].id }) { i -> val c = cards[i]
                 Box(Modifier.size(w, h).raisedCard(shape).tap(shape, sink = 0.98f, hold = { menu(Menu.ForCard(c)) }, label = "Open ${c.title}") { app.open(c) }) {
                     Art(c.art, Modifier.fillMaxSize(), shape, 960, icon(c.kind))
-                    Box(Modifier.fillMaxSize().clip(shape).background(Brush.verticalGradient(0.35f to Color.Transparent, 0.68f to Color.Black.copy(.62f), 1f to Color.Black.copy(.88f))))
+                    CoverVeil(c.art, shape, 0.50f)
                     Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 20.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.Bottom) {
                         Column(Modifier.weight(1f).padding(end = 12.dp)) {
                             T(c.title, Type.title.copy(fontSize = 25.sp, lineHeight = 29.sp), color = Color.White, lines = 2)
                             val sub = c.subtitle.ifBlank { c.kind.name }; T(sub, Type.small, Modifier.padding(top = 3.dp), Color.White.copy(.90f))
                         }
-                        PlayDisc(c, 54.dp)
+                        PlayDisc(c, 54.dp, dark = true)
                     }
                 }
             }
@@ -90,7 +90,7 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
 }
 
 /** A sign in a soft field of the accent. */
-@Composable private fun Sign(i: ImageVector, size: Dp = 42.dp) { val p = paint; Box(Modifier.size(size).background(p.fill.copy(if (p.dark) .24f else .13f), CircleShape), contentAlignment = Alignment.Center) { Ic(i, size * 0.52f, p.accent) } }
+@Composable private fun Sign(i: ImageVector, size: Dp = 42.dp) { val p = paint; Box(Modifier.size(size).background(p.lit, CircleShape), contentAlignment = Alignment.Center) { Ic(i, size * 0.52f, readable(p.accent, p.lit, 3.5f)) } }
 
 @Composable internal fun PhoneQuick(d: LibraryData) {
     val app = LocalApp.current; val shape = RoundedCornerShape(22.dp)
@@ -189,7 +189,7 @@ internal fun moodGround(c: Color, dark: Boolean): Pair<Color, Color> = if (dark)
             Column(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) { all.chunked(n).forEach { r -> Row(Modifier.fillMaxWidth()) {
                 r.forEach { a -> val on = a?.key == chosen?.key; val p = remember(look, base.dark, a) { themePaint(look, base.dark, tv, a?.key) }
                     Column(Modifier.weight(1f).tap(RoundedCornerShape(16.dp), role = Role.RadioButton, label = a?.name ?: "Monochrome") { pick(a?.key) }.semantics { selected = on }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(48.dp).border(2.5.dp, if (on) p.accent else Color.Transparent, CircleShape).padding(5.dp).background(if (a == null) Brush.linearGradient(listOf(Color.White, Color.DarkGray, Color.Black)) else SolidColor(p.fill), CircleShape).border(1.dp, base.line, CircleShape), contentAlignment = Alignment.Center) { if (on) Ic(Icons.Rounded.Check, 20.dp, if (a == null) Color.White else p.onFill) }
+                        Box(Modifier.size(48.dp).border(2.5.dp, if (on) p.accent else Color.Transparent, CircleShape).padding(5.dp).background(if (a == null) Brush.linearGradient(listOf(Color.White, Color.DarkGray, Color.Black)) else SolidColor(p.fill), CircleShape).border(1.dp, base.edge, CircleShape), contentAlignment = Alignment.Center) { if (on) Ic(Icons.Rounded.Check, 20.dp, if (a == null) Color.White else p.onFill) }
                         T(a?.name ?: "Mono", Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 4.dp), if (on) base.text else base.soft) } }
                 repeat(n - r.size) { Spacer(Modifier.weight(1f)) } } } } }
     }

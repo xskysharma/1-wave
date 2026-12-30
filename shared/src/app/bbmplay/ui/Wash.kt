@@ -57,6 +57,6 @@ private fun beside(c: Color): Color { val (h, s, l) = hsl(c); return Color.hsl((
 @Composable internal fun PosterTile(c: Card, w: Dp, modifier: Modifier = Modifier) { val app = LocalApp.current; val menu = LocalMenu.current; val sh = RoundedCornerShape(22.dp); val tv = LocalForm.current == Form.Tv
     Box(modifier.padding(vertical = 7.dp).width(w).aspectRatio(if (tv) 0.94f else 0.82f).tap(sh, grow = 1.05f, hold = { menu(Menu.ForCard(c)) }) { app.open(c) }.semantics { contentDescription = c.title }) {
         Art(c.art, Modifier.fillMaxSize(), sh, 640)
-        Box(Modifier.fillMaxSize().clip(sh).background(Brush.verticalGradient(0.42f to Color.Transparent, 0.72f to Color.Black.copy(.58f), 1f to Color.Black.copy(.86f))))
+        CoverVeil(c.art, sh, 0.54f)
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 12.dp)) { T(c.title, Type.item.copy(fontSize = if (tv) 16.sp else 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold), color = Color.White, lines = 2)
             val sub = c.subtitle.removePrefix("Album • ").removePrefix("Playlist • "); if (sub.isNotEmpty()) T(sub, Type.small.copy(fontSize = 13.sp), color = Color.White.copy(.84f)) } } }
