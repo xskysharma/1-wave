@@ -260,9 +260,11 @@ private fun TvShell(app: Bbm) {
     var any by remember { mutableStateOf(true) }; LaunchedEffect(any, nav.open, nav.spot, nav.menu) { if (!any && !nav.open && !nav.spot && !nav.menu) { delay(240); if (nav.barred && nav.controls?.invoke() == true) return@LaunchedEffect; if (nav.page?.invoke() != true && nav.controls?.invoke() != true) nav.rail?.invoke() } }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && it.key in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter, Key.Enter)) { nav.waits = false; nav.leaving = false }; false }.onFocusChanged { any = it.hasFocus }
         // Under the player and the search nothing takes the remote, not even when what it was on up there has just gone.
-        .focusProperties { onEnter = { if (nav.open && app.player.queue.value.current != null || nav.spot) cancelFocusChange() } }.focusGroup()) { WashGround()
+        .focusProperties { onEnter = { if (nav.open && app.player.queue.value.current != null || nav.spot) cancelFocusChange() } }.focusGroup()) {
         // Each part follows only what concerns it: a step of the remote or an opening rail builds nothing else anew.
-        TvPage(app); TvHints(app); TvRail(app)
+        // While the rail is open all that lies behind it, with the shade over it, is one finished picture on the chip: the rail then moves over that alone.
+        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = if (nav.railed) CompositingStrategy.Offscreen else CompositingStrategy.Auto }) { WashGround(); TvPage(app); TvHints(app); TvShade(app) }
+        TvRail(app)
     }
 }
 @Composable private fun TvPage(app: Bbm) { val nav = app.nav; val song = app.player.queue.collectAsState().value.current != null
@@ -295,12 +297,14 @@ private fun TvShell(app: Bbm) {
                     else if (nav.railed) { Hint("Right", "browse"); Hint("Down", "mini player from last tab") }
                     else Hint("Back", if (nav.inner.isNotEmpty()) "one step" else if (nav.leaving) on else "mini player") } } }
 } }
+@Composable private fun TvShade(app: Bbm) { val p = paint
+    if (app.nav.railed) Box(Modifier.fillMaxHeight().fillMaxWidth(0.68f).background(Brush.horizontalGradient(0f to p.ground, 0.30f to p.ground.copy(0.985f), 0.44f to p.ground.copy(0.86f), 0.80f to p.ground.copy(0.28f), 1f to Color.Transparent)))
+}
 /** The rail lies over the page, so that nothing behind it moves when it opens. Its width is taken while it is laid out: nothing is composed for that. */
 @Composable private fun BoxScope.TvRail(app: Bbm) { val nav = app.nav; val p = paint; val open = nav.railed; val still = LocalStill.current; val w = animateDpAsState(if (open) 243.dp else 107.dp, if (still) snap() else spring(0.9f, 480f), label = "rail"); val song = app.player.queue.collectAsState().value.current != null
     val list = tabs + listOf(Tab(Page.RadioPage, "Radio", Icons.Rounded.Radio), Tab(Page.Mine2("downloads"), "Downloads", Icons.Rounded.Download), Tab(Page.Studio, "Studio", Icons.Rounded.Tune), Tab(Page.SettingsPage, "Settings", Icons.Rounded.Settings)); val keys = remember { List(list.size + 1) { FocusRequester() } }
     val at = list.indexOfFirst { it.page == nav.current.page }.let { if (it >= 0) it else list.indexOfFirst { t -> t.page == nav.tab } }; val now by rememberUpdatedState(at); var foc by remember { mutableIntStateOf(at.coerceAtLeast(0)) }; val s = rememberStretch((if (open && foc >= 0) foc else at.coerceAtLeast(0)).toFloat()); val row = 50.dp;
     DisposableEffect(Unit) { nav.rail = { runCatching { keys[now.coerceIn(0, list.lastIndex)].requestFocus() }.getOrDefault(false) }; onDispose { nav.rail = null } }
-    if (open) Box(Modifier.fillMaxHeight().fillMaxWidth(0.68f).background(Brush.horizontalGradient(0f to p.ground, 0.30f to p.ground.copy(0.985f), 0.44f to p.ground.copy(0.86f), 0.80f to p.ground.copy(0.28f), 1f to Color.Transparent)))
     Column(Modifier.layout { m, c -> val x = m.measure(c.copy(minWidth = w.value.roundToPx(), maxWidth = w.value.roundToPx())); layout(x.width, x.height) { x.place(0, 0) } }.fillMaxHeight().onPreviewKeyEvent { if (it.key == Key.DirectionDown && open && foc == list.lastIndex && song && it.type == KeyEventType.KeyDown) nav.controls?.invoke() == true else if (it.key == Key.DirectionRight) { if (it.type == KeyEventType.KeyDown && nav.page?.invoke() != true) nav.controls?.invoke(); true } else false }.onFocusChanged { nav.railed = it.hasFocus }.focusProperties { onEnter = { runCatching { keys[now.coerceIn(0, list.lastIndex)].requestFocus() } } }.focusGroup().padding(start = 51.dp).padding(vertical = 29.dp), Arrangement.Center) { val pill = RoundedCornerShape(28.dp); Crest(if (open) Modifier.fillMaxWidth() else Modifier, 52.dp, words = open); Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth().height(row).focusRequester(keys[list.size]).onFocusChanged { if (it.isFocused) foc = -1 }.tap(CircleShape, role = Role.Button) { nav.spot = true }.glass(CircleShape, navigation = true).semantics { contentDescription = "Search" }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { WaveRing(24.dp); if (open) { Spacer(Modifier.width(15.dp)); T("Search", Type.item, color = p.text) } }; Spacer(Modifier.height(12.dp))
             Column(Modifier.glass(pill, navigation = true).padding(5.dp).drawBehind { val h = 46.dp.toPx(); val origin = Offset(1.dp.toPx(), s.from * h); val box = Size((size.width - 2.dp.toPx()).coerceAtLeast(0f), (s.to - s.from + 1) * h); val corner = CornerRadius(23.dp.toPx()); drawRoundRect(if (open) p.text else p.fill, origin, box, corner) }) {

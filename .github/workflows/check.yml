@@ -50,3 +50,4 @@ jobs:
           mkdir -p /tmp/covers; for i in $(seq 0 39); do convert -size 544x544 -seed $i plasma:fractal -quality 85 /tmp/covers/$i.jpg; done
           A=$ANDROID_HOME/platform-tools/adb; $A shell wm size; $A shell wm density; $A shell svc power stayon true
           for v in 2.0.21 new 2.0.21 new; do PICS=$([ $v = new ] && echo 1) timeout 400 bash .github/tvperf/run.sh $v $v-signed.apk || true; done
+# with the lighter side menu
