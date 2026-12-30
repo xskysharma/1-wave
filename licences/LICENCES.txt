@@ -5,6 +5,7 @@ It is built with these components. Their licences follow below.
 GNU General Public License 3
   NewPipe Extractor (https://github.com/TeamNewPipe/NewPipeExtractor)
   youtubedl-android, Android only (https://github.com/yausername/youtubedl-android)
+  tinyasr, Windows and Linux only, and the voice pack it reads (https://github.com/dkaraush/tinyasr), trained mainly on YODAS (CC BY 3.0)
 
 GNU Lesser General Public License 3
   FFmpeg n9.0.3 (https://ffmpeg.org), built from its own source for sound only: packaging/sound.sh has the source and every option
@@ -23,6 +24,7 @@ zlib licence
   zlib, inside FFmpeg (https://zlib.net)
 
 MIT License
+  Silero VAD, part of the voice pack, Copyright (c) 2020-present Silero Team
   jsoup, Copyright (c) 2009-2026 Jonathan Hedley
   dbus-java, Copyright (c) hypfvieh and contributors
   SLF4J, Copyright (c) 2004-2026 QOS.ch Sarl

@@ -65,7 +65,17 @@ if (rustAvailable) {
         doFirst { binary.parentFile.mkdirs() }
         commandLine("rustc", "--edition=2021", "--crate-type=cdylib", "-O", "wave_sort.rs", "-o", binary)
     }
+    // Speech to text for the search. Its one crate is pinned in Cargo.lock.
+    val nativeVoiceDir = layout.buildDirectory.dir("waveVoice")
+    val voiceLibrary = nativeVoiceDir.get().file("native/" + System.mapLibraryName("wave_voice")).asFile
+    val voiceTarget = layout.buildDirectory.dir("voice-target").get().asFile
+    val buildVoice by tasks.registering(Exec::class) {
+        inputs.files("voice/Cargo.toml", "voice/Cargo.lock", "voice/src/lib.rs"); outputs.file(voiceLibrary)
+        workingDir("voice"); commandLine("cargo", "build", "--release", "--locked", "--target-dir", voiceTarget)
+        doLast { File(voiceTarget, "release/" + voiceLibrary.name).copyTo(voiceLibrary, overwrite = true) }
+    }
     sourceSets["main"].resources.srcDir(nativeSortDir)
-    tasks.named("processResources") { dependsOn(buildSort) }
+    sourceSets["main"].resources.srcDir(nativeVoiceDir)
+    tasks.named("processResources") { dependsOn(buildSort, buildVoice) }
     tasks.named("test") { dependsOn(checkSort) }
 }
