@@ -40,6 +40,9 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
         ?: Font("font/inter.ttf", weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
     override fun font(weight: FontWeight) = Font("font/figtree_${weight.weight}.ttf", weight)
     override fun engine(cache: SongCache, key: (Track) -> String): Engine = FfmpegEngine(ffmpeg, cache, key)
+    /** Set by the window: a film gets the whole screen, and the window comes back as it was. */
+    var wider: ((Boolean) -> Unit)? = null
+    override fun wide(on: Boolean) { wider?.invoke(on) }
     override val films = listOf("VP9", "H264")
     @androidx.compose.runtime.Composable override fun Film(show: Cinema.Show, modifier: androidx.compose.ui.Modifier, ready: () -> Unit) = FilmScreen(ffmpeg, show, modifier, ready)
     override fun open(url: String) { runCatching { if (windows) ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start() else ProcessBuilder("xdg-open", url).start() } }

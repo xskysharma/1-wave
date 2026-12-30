@@ -19,6 +19,7 @@ import kotlin.math.*
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class FilmTest {
     private val dir = kotlin.io.path.createTempDirectory("film").toFile()
+    /** The one that travels with the app can be tried here too. */ private val tool = System.getenv("FILM_FFMPEG") ?: "ffmpeg"
     private fun ffmpeg(vararg a: String) { val p = ProcessBuilder(listOf("ffmpeg", "-y", "-loglevel", "error", "-nostdin") + a).redirectErrorStream(true).start(); val said = p.inputStream.readBytes().decodeToString(); assertEquals(said, 0, p.waitFor()) }
 
     // ---- choosing
@@ -37,14 +38,14 @@ class FilmTest {
     /** Every picture of this film is as bright as its second says, so that a picture can be asked for its time. */
     private val ruler by lazy { File(dir, "ruler.webm").also { ffmpeg("-f", "lavfi", "-i", "color=c=black:s=160x90:r=30:d=40,geq=lum='16+5*floor(T)':cb=128:cr=128", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "300k", "-g", "60", it.path) } }
     private fun second(i: org.jetbrains.skia.Image) = org.jetbrains.skia.Bitmap.makeFromImage(i).use { ((it.getColor(80, 45) and 255) * 219 / 255f / 5).roundToInt() }
-    private fun reel(laps: List<Lap>, at: () -> Long, on: () -> Boolean = { true }) = Projector("ffmpeg", { ruler.path }, laps, 160, 90, 30, at, on) { fail("it could not be shown") }
+    private fun reel(laps: List<Lap>, at: () -> Long, on: () -> Boolean = { true }) = Projector(tool, { ruler.path }, laps, 160, 90, 30, at, on) { fail("it could not be shown") }
     @Test fun theFilmStaysWithTheSong() { ruler; val t0 = System.nanoTime(); var add = 3_500L; val at = { (System.nanoTime() - t0) / 1_000_000 + add }; val p = reel(listOf(Lap(0, 2_000), Lap(9_000, 12_000)), at); val off = ArrayList<Long>(); val got = ArrayList<Pair<Long, Int>>()
         try { fun watch(ms: Long) { val end = System.nanoTime() + ms * 1_000_000; while (System.nanoTime() < end) { p.step(); p.image?.let { got += at() to second(it) }; Thread.sleep(8) } }
             watch(3_000); val jump = got.size; add += 700; watch(3_500) // Over the cut at nine seconds.
             assertTrue("pictures came", jump > 60 && got.size > jump + 60)
             fun wrong(l: List<Pair<Long, Int>>) = l.count { (a, s) -> val w = if (a >= 9_000) a + 12_000 else a + 2_000; abs(w - (s * 1000L + 500)) > 620 }
             // A moment after the start and after each jump is allowed to be spent on loading.
-            assertTrue("before: ${wrong(got.take(jump).drop(30))} of $jump", wrong(got.take(jump).drop(30)) == 0); val tail = got.drop(jump).filter { it.first > 9_150 }; assertTrue("${tail.filter { wrong(listOf(it)) > 0 }}", tail.size > 30 && wrong(tail) == 0) } finally { p.close() }; assertNull(p.image) }
+            val calm = got.take(jump).filter { it.first > got[0].first + 900 }; assertTrue("before: ${wrong(calm)} of $jump", calm.size > 40 && wrong(calm) == 0); val tail = got.drop(jump).filter { it.first > 9_150 }; assertTrue("${tail.filter { wrong(listOf(it)) > 0 }}", tail.size > 30 && wrong(tail) == 0) } finally { p.close() }; assertNull(p.image) }
     @Test fun pausedItShowsTheVeryPicture() { ruler; var at = 20_300L; val p = reel(listOf(Lap(0, 0)), { at }, { false }); fun wait(s: Int) { val end = System.nanoTime() + 6_000_000_000; while (System.nanoTime() < end && p.image?.let(::second) != s) { p.step(); Thread.sleep(10) }; assertEquals(s, p.image?.let(::second)) }
         try { wait(20); at = 5_400; wait(5); at = 33_500; wait(33); repeat(40) { p.step(); Thread.sleep(5) }; assertEquals(33, second(p.image!!)) } finally { p.close() } }
     @Test fun beforeItBeginsThereIsNothing() { ruler; var at = 1_000L; val p = reel(listOf(Lap(0, -4_000)), { at }); try { repeat(80) { p.step(); Thread.sleep(10) }; assertNull(p.image); at = 4_050; val end = System.nanoTime() + 5_000_000_000; while (p.image == null && System.nanoTime() < end) { p.step(); Thread.sleep(8) }; assertEquals(0, second(p.image!!)) } finally { p.close() } }
@@ -63,8 +64,8 @@ class FilmTest {
     private inner class Player(form: Form, val base: Shots.Fake = Shots.Fake(form, File(dir, "app-${System.nanoTime()}"))) : Platform by base { lateinit var real: FfmpegEngine
         override val films = listOf("VP9", "H264"); override val picks get() = form != Form.Tv; val wideAt = ArrayList<Boolean>(); override fun wide(on: Boolean) { wideAt += on }
         override val reader: suspend (String) -> List<Stream> = { id -> val n = if (id == "song1") "song" else if (id == "clip1") "clip" else "other"; listOf(Stream("$made/$n.opus", "Opus", 64)) + if (id == "clip1") listOf(Streams.film("$made/clip.webm", "vp9", 640, 360, 25, 700)!!) else emptyList() }
-        override fun engine(cache: SongCache, key: (Track) -> String): Engine { real = FfmpegEngine("ffmpeg", cache, key); val m = base.mute; return object : Engine by m { override fun whole(p: Playable) = real.whole(p) } }
-        @Composable override fun Film(show: Cinema.Show, modifier: Modifier, ready: () -> Unit) = FilmScreen("ffmpeg", show, modifier, ready)
+        override fun engine(cache: SongCache, key: (Track) -> String): Engine { real = FfmpegEngine(tool, cache, key); val m = base.mute; return object : Engine by m { override fun whole(p: Playable) = real.whole(p) } }
+        @Composable override fun Film(show: Cinema.Show, modifier: Modifier, ready: () -> Unit) = FilmScreen(tool, show, modifier, ready)
         override fun still(picture: ByteArray, side: Int) = stillOf(picture, side); @Composable override fun Moving(file: File, modifier: Modifier) = MovingPicture(file, modifier) }
     private fun cover(i: Int) = File(dir, "cover-$i.png").also { if (!it.exists()) ffmpeg("-f", "lavfi", "-i", "gradients=s=600x600:d=1:c0=0x${listOf("ff8a5c", "3d5afe", "1de9b6", "ffd54f")[i % 4]}:c1=0x${listOf("5b2a86", "0b132b", "004d40", "bf360c")[i % 4]}:seed=${i + 1}", "-frames:v", "1", it.path) }.toURI().toString()
     private val song = Track("song1", "Neon Rivers", listOf(Ref("The Lanterns", "UC1")), Ref("First Light"), seconds = 100, source = Source.YouTube)
