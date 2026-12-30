@@ -186,6 +186,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                 item { Group("Discover") {
                     val r = s.region ?: app.platform.country
                     val l = regions(app.platform.country, r); Choice("Country", l.map { it.second }, l.indexOfFirst { it.first == r }, "For charts, new releases and radio") { i -> YtMusic.region = l[i].first; forgetPages(); set { it.copy(region = l[i].first) } }
+                    Go("Languages", tongueNames(s), Icons.Rounded.Language) { menu(TonguesSheet) }
                     Toggle("Learn what I love", "From what you play, finish, repeat, like and leave. It never leaves this device", s.learns) { set { it.copy(learns = !it.learns) } }
                     Toggle("Leave out explicit songs", "Filter explicit songs from recommendations", s.hideExplicit) { set { it.copy(hideExplicit = !it.hideExplicit) } }
                     app.platform.voice?.let { v -> var here by remember { mutableStateOf(v.ready) }; val size = "${(v.size + (1L shl 19)) shr 20} MB"
