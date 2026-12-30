@@ -141,7 +141,7 @@ private fun Pages(app: Bbm, modifier: Modifier = Modifier) {
     val keep = rememberSaveableStateHolder(); val now = app.nav.current; val still = LocalStill.current; val tv = LocalForm.current == Form.Tv; val den = LocalDensity.current
     LaunchedEffect(now.key) { app.nav.under = false }
     AnimatedContent(now, modifier, transitionSpec = { if (still) EnterTransition.None togetherWith ExitTransition.None else { val d = if (app.nav.forward) 1 else -1; // The new page is there from the first picture on and only settles: the screen is never empty in between.
-        val x = with(den) { (if (tv) 26.dp else 34.dp).roundToPx() }; (fadeIn(tween(130, easing = LinearOutSlowInEasing), 0.45f) + slideInHorizontally(spring(1f, 700f)) { x * d }) togetherWith fadeOut(tween(70, easing = LinearEasing)) using null } }, contentKey = { it.key }, label = "page") { e ->
+        val x = with(den) { (if (tv) 26.dp else 34.dp).roundToPx() }; /* Two pages that shine through each other are more than the chip of a television can paint in time: there the old one is gone at once. */ if (tv) slideInHorizontally(spring(1f, 700f)) { x * d } togetherWith fadeOut(snap()) using null else (fadeIn(tween(130, easing = LinearOutSlowInEasing), 0.45f) + slideInHorizontally(spring(1f, 700f)) { x * d }) togetherWith fadeOut(tween(70, easing = LinearEasing)) using null } }, contentKey = { it.key }, label = "page") { e ->
         keep.SaveableStateProvider(e.key) {
             val f = remember { FocusRequester() }
             val spot = remember { mutableStateOf<FocusRequester?>(null, neverEqualPolicy()) }; val kept = androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }

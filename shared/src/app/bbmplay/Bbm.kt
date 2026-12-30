@@ -39,7 +39,6 @@ interface Platform {
     /** The bent light at the rim of smoked glass, where the graphics chip can run a program of ours; null where it can't. */
     fun lens(): app.bbmplay.ui.GlassLens? = null
     /** A device with little memory, such as a television with one gigabyte. */ val weak: Boolean get() = false
-    /** A television of the usual kind: enough memory for the pictures, but a small graphics chip. */ val modest: Boolean get() = weak
     /** A picture that will not change any more: the graphics chip may keep it, instead of being handed a new copy for every frame. */
     fun settled(b: androidx.compose.ui.graphics.ImageBitmap) = b
     fun font(weight: FontWeight): Font
@@ -107,7 +106,7 @@ interface Platform {
 class Bbm(val platform: Platform) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, e -> e.printStackTrace() })
     init { Net.cacheDir = platform.cache; Net.configureProxy(platform.secret("proxy")?.let(ProxyAddress::read)) }
-    /** Only what lies behind is painted more simply: from the start on a weak device, later on when pictures are seen to come too late. */ var light by mutableStateOf(platform.modest)
+    /** Only what lies behind is painted more simply: from the start on a television, whose graphics chip is small, elsewhere when pictures are seen to come too late. */ var light by mutableStateOf(platform.weak || platform.form == Form.Tv)
     val library = Library(platform.dir, scope)
     val faces = app.bbmplay.data.Faces(java.io.File(platform.cache, "faces.json"))
     private var serverFor: Triple<String, String, String>? = null; private var serverNow: Server? = null

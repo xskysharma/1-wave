@@ -5,6 +5,7 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.draw.shadow as deepShadow
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.*
 
@@ -26,3 +27,6 @@ fun RoundedCornerShape(size: Dp): RoundedCornerShape = RoundedCornerShape(Corner
 /** Depth, only where it says "press here": the button that starts the music. One soft shadow and light on its upper half; none on a slow device or on true black. */
 @Composable internal fun Modifier.lifted(shape: Shape = CircleShape): Modifier = if (LocalApp.current.light || paint.pure) this else shadow(6.dp, shape, clip = false).drawWithCache {
     val o = shape.createOutline(size, layoutDirection, this); val light = Brush.verticalGradient(0f to Color.White.copy(0.22f), 0.55f to Color.Transparent); onDrawWithContent { drawContent(); drawOutline(o, light) } }
+
+/** In front of Compose's function of the same name, too: where drawing has to be cheap, on every television, nothing casts a shadow. */
+@Composable internal fun Modifier.shadow(elevation: Dp, shape: Shape = RectangleShape, clip: Boolean = elevation > 0.dp, ambientColor: Color = DefaultShadowColor, spotColor: Color = DefaultShadowColor): Modifier = if (LocalApp.current.light) (if (clip) clip(shape) else this) else deepShadow(elevation, shape, clip, ambientColor, spotColor)
