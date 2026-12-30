@@ -19,6 +19,7 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import app.bbmplay.*
+import app.bbmplay.audio.After
 import app.bbmplay.data.*
 import app.bbmplay.data.Card
 import kotlinx.coroutines.*
@@ -89,9 +90,18 @@ private fun Modifier.melt(left: Boolean) = graphicsLayer { compositingStrategy =
         Box(Modifier.height(44.dp).tap(CircleShape, role = Role.Tab) { pick(i) }.semantics { selected = on }.padding(vertical = 3.dp).then(if (g != null) Modifier.glowing(g, true) else Modifier.clip(CircleShape).background(c)).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T(parts[i].name, Type.item.copy(fontSize = 15.sp), color = if (on) g?.ink ?: p.onFill else p.soft) } } } }
 
 /** How much there is and in which order, on one line. */
-@Composable private fun Count(text: String, orders: List<String> = emptyList(), order: Int = 0, onOrder: (Int) -> Unit = {}) { val menu = LocalMenu.current
+@Composable private fun Count(text: String, orders: List<String> = emptyList(), order: Int = 0, onOrder: (Int) -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = side()).padding(top = 8.dp, bottom = 12.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { T(text, Type.head, Modifier.weight(1f).semantics { heading() })
-        if (orders.isNotEmpty()) Row(Modifier.height(44.dp).tap(CircleShape, label = "Sorted by ${orders[order]}. Change the order") { menu(Menu.Pick("Sort by", orders, order, onOrder)) }.padding(start = 14.dp, end = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { T(orders[order], Type.item.copy(fontSize = 14.5.sp), color = paint.soft); Ic(Icons.Rounded.UnfoldMore, 18.dp, paint.soft) } } }
+        if (orders.isNotEmpty()) SortKey(orders, order, onOrder = onOrder) } }
+
+/** Finds every song of an artist and downloads them, once the listener has seen how many there are. */
+internal fun allOf(app: Bbm, id: String, name: String, menu: (Menu?) -> Unit, known: Artist? = null) { app.say("Looking for all songs…"); app.scope.launch {
+    val l = try { withContext(Dispatchers.Default) { val a = known ?: YtMusic.artist(id); val m = a.allSongs; if (m == null) a.top else { val c = YtMusic.collection(Card(Kind.Playlist, m.browse, "$name: all songs", params = m.params)); val all = c.tracks.toMutableList(); var n = c.next
+        // What was found so far counts, even if the line breaks half way.
+        while (n != null && all.size < 3000) { val (t, more) = try { YtMusic.collectionMore(n) } catch (e: CancellationException) { throw e } catch (_: Exception) { break }; if (t.isEmpty()) break; all += t; n = more }; all.ifEmpty { a.top } } } }
+        catch (e: CancellationException) { throw e } catch (e: Exception) { app.say(plain(e)); return@launch }
+    val new = l.distinctBy { it.id }.filter { !it.live && !app.downloads.has(it.id) }
+    if (new.isEmpty()) app.say(if (l.isEmpty()) "No songs found" else "Already on this device") else menu(Menu.Ask("Download ${songCount(new.size)} by $name?", if (new.size == l.distinctBy { it.id }.size) "They come one after the other, and you can go on listening." else "The others are already on this device.", "Download") { app.downloads.add(new); app.say("Downloading ${songCount(new.size)}") }) } }
 
 /** Everything by one artist, in order: songs, albums, singles, videos, playlists, who is like them, and what the listener already has. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -113,10 +123,11 @@ private fun Modifier.melt(left: Boolean) = graphicsLayer { compositingStrategy =
     OnBack(part.name != "Overview" && page.part == "Overview") { tab = "Overview" }
     fun pick(n: String) { tab = n; sc.launch { if (st.firstVisibleItemIndex > 0) st.scrollToItem(1) } }
     val self = Card(Kind.Artist, id, name, "Artist", art)
-    fun play() { val t = a?.top?.ifEmpty { null } ?: mine; if (t.isNotEmpty()) app.player.play(t, 0, name, station = a?.radio) else app.say("Nothing to play here") }
-    fun shuffle() { if (a == null) return app.player.play(mine, 0, name, shuffle = true); app.scope.launch { val t = runCatching { YtMusic.radio(null, a.shuffle ?: a.radio).tracks }.getOrNull()?.ifEmpty { null } ?: a.top; if (t.isNotEmpty()) app.player.play(t, 0, name, station = a.radio) } }
-    fun station() { app.scope.launch { runCatching { YtMusic.radio(null, a?.radio) }.onSuccess { r -> app.player.play(r.tracks, 0, "Station: $name", station = a?.radio) }.onFailure { app.say("That didn't load") } } }
+    fun play() { val t = a?.top?.ifEmpty { null } ?: mine; if (t.isNotEmpty()) app.player.play(t, 0, name, station = a?.radio, after = After.Similar) else app.say("Nothing to play here") }
+    fun shuffle() { if (a == null) return app.player.play(mine, 0, name, shuffle = true); app.scope.launch { val t = runCatching { YtMusic.radio(null, a.shuffle ?: a.radio).tracks }.getOrNull()?.ifEmpty { null } ?: a.top; if (t.isNotEmpty()) app.player.play(t, 0, name, station = a.radio, after = After.Similar) } }
+    fun station() { app.scope.launch { runCatching { YtMusic.radio(null, a?.radio) }.onSuccess { r -> app.player.play(r.tracks, 0, "Station: $name", station = a?.radio, after = After.Station) }.onFailure { app.say("That didn't load") } } }
     fun others(all: Boolean) { val t = a?.top?.ifEmpty { null } ?: mine; menu(Menu.Quick(name, acts = buildList { if (all && a?.radio != null) add(QuickAct(Icons.Rounded.Sensors, "Start a station", "Endless songs like these") { station() }); if (t.isNotEmpty()) { add(QuickAct(Icons.AutoMirrored.Rounded.PlaylistPlay, "Play top songs next") { app.player.playNext(t); app.say("Plays next") }); add(QuickAct(Icons.AutoMirrored.Rounded.QueueMusic, "Add top songs to Queued songs") { app.player.add(t); app.say("Added to Queued songs") }) }
+        if (id.startsWith("UC")) add(QuickAct(Icons.Rounded.Download, "Download all songs") { allOf(app, id, name, menu, a) })
         if (id.startsWith("UC") && !tv) add(QuickAct(Icons.Rounded.IosShare, "Share") { app.platform.share(name, "$name\nhttps://music.youtube.com/channel/$id") }) })) }
     BoxWithConstraints { val wide = maxWidth > 760.dp; val h = if (low) 0.dp else if (tv) 280.dp else if (wide) 380.dp else (maxWidth * 0.98f).coerceAtMost(430.dp); val sd = side(); val gap = 16.dp; val n = ((maxWidth - sd * 2 + gap) / (tile() + gap)).toInt().coerceAtLeast(2); val w = (maxWidth - sd * 2 - gap * (n - 1)) / n; val vn = ((maxWidth - sd * 2 + gap) / ((if (wide) 260.dp else 154.dp) + gap)).toInt().coerceAtLeast(2); val vw = (maxWidth - sd * 2 - gap * (vn - 1)) / vn
         val fn = ((maxWidth - sd * 2 + gap) / ((if (wide) 140.dp else 100.dp) + gap)).toInt().coerceAtLeast(3); val fw = (maxWidth - sd * 2 - gap * (fn - 1)) / fn
@@ -171,7 +182,7 @@ private fun Modifier.melt(left: Boolean) = graphicsLayer { compositingStrategy =
                     item { Column { Count(count(mine.size, "Songs")); BigPlay(mine, name, Modifier.padding(horizontal = sd)) } }; g.forEach { (t, x) -> item { Heading(t, modifier = Modifier.padding(top = 14.dp)) }; items(x.size) { i -> SongRow(x[i]) { app.player.play(x, i, name) } } } }
                 else -> { when (s) { Load.Busy -> item { Busy() }; is Load.Failed -> { if (mine.isNotEmpty()) { item { Heading("Your songs") }; items(mine.size) { i -> SongRow(mine[i]) { app.player.play(mine, i, name) } } }; item { Sorry(s.why) { l.again() } } }
                     is Load.Done -> { val top = a!!.top; val new = tiles(parts.filter { it.name == "Albums" || it.name == "Singles" }.flatMap { it.shelves }).filter { year(it) > 0 }.maxByOrNull(::year)
-                        val best = @Composable { m: Modifier -> Grouped(m, inset = 14.dp, radius = 24.dp) { top.take(5).forEachIndexed { i, t -> SongRow(t, number = i + 1, pad = 8.dp) { app.player.play(top, i, name) } } } }
+                        val best = @Composable { m: Modifier -> Grouped(m, inset = 14.dp, radius = 24.dp) { top.take(5).forEachIndexed { i, t -> SongRow(t, number = i + 1, pad = 8.dp) { app.player.play(top, i, name, after = After.Similar) } } } }
                         if (wide && top.isNotEmpty() && new != null) item { Row(Modifier.fillMaxWidth().padding(top = 8.dp)) { Column(Modifier.weight(1f)) { Heading("Top songs", more = { pick("Songs") }); best(Modifier.padding(start = sd, end = 20.dp)) }; Column(Modifier.width(300.dp).padding(end = sd)) { Heading("Newest release", pad = 0.dp); Newest(new, true) } } }
                         else { if (new != null) item { Box(Modifier.padding(horizontal = sd).padding(top = 6.dp, bottom = 10.dp)) { Newest(new, false) } }
                             if (top.isNotEmpty()) item { Column { Heading("Top songs", more = { pick("Songs") }); best(Modifier.padding(horizontal = sd)) } } }

@@ -183,6 +183,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                 item { Group("Discover") {
                     val r = s.region ?: app.platform.country
                     val l = regions(app.platform.country, r); Choice("Country", l.map { it.second }, l.indexOfFirst { it.first == r }, "For charts, new releases and radio") { i -> YtMusic.region = l[i].first; forgetPages(); set { it.copy(region = l[i].first) } }
+                    Go("Languages", tongueNames(s), Icons.Rounded.Language) { menu(TonguesSheet) }
                     Toggle("Learn what I love", "From what you play, finish, repeat, like and leave. It never leaves this device", s.learns) { set { it.copy(learns = !it.learns) } }
                     Toggle("Leave out explicit songs", "Filter explicit songs from recommendations", s.hideExplicit) { set { it.copy(hideExplicit = !it.hideExplicit) } }
                     app.platform.voice?.let { v -> var here by remember { mutableStateOf(v.ready) }; val size = "${(v.size + (1L shl 19)) shr 20} MB"
@@ -356,10 +357,10 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
         Row(Modifier.fillMaxSize().onFocusChanged { within = it.hasFocus }.then(arrows)) {
         val edge = side(); val aside = rememberScrollState()
         Perched(aside) { Column(
-            Modifier.width(if (tv) 336.dp else 316.dp).fillMaxHeight()
+            Modifier.width(if (tv) 336.dp else if (form == Form.Desk) 328.dp else 316.dp).fillMaxHeight()
                 // Right leads into the category, and Left out of it to where it stands in the list.
                 .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Right) enter() } }
-                .focusGroup().roll(s = aside).padding(pads()).padding(start = edge)
+                .focusGroup().roll(s = aside).padding(pads()).padding(start = edge, end = if (form == Form.Desk) 14.dp else 0.dp)
         ) {
             T("Settings", Type.title, Modifier.padding(vertical = 10.dp, horizontal = 4.dp).semantics { heading() })
             SearchSettings(Modifier.padding(bottom = 8.dp))

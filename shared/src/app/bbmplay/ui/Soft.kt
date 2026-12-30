@@ -72,7 +72,8 @@ private object Moulds { private const val ROOM = 6_000_000; private var used = 0
     @Synchronized fun get(key: Any, w: Int, h: Int, make: () -> ImageBitmap): ImageBitmap { kept[key]?.let { return it }; val b = make(); kept[key] = b; used += w * h * 4
         val old = kept.entries.iterator(); while (used > ROOM && old.hasNext()) { val e = old.next(); if (e.value === b) break; used -= e.value.width * e.value.height * 4; old.remove() }; return b } }
 private data class Mould(val kind: Int, val w: Int, val h: Int, val density: Float, val a: Any?, val b: Any?, val flat: Boolean)
-private val plain = androidx.compose.ui.graphics.Paint().apply { isAntiAlias = false; filterQuality = FilterQuality.Low }; private val pulled = androidx.compose.ui.graphics.Paint().apply { isAntiAlias = false; filterQuality = FilterQuality.None }
+// Made when first drawn with: this file's colours are also asked for where nothing is drawn yet.
+private val plain by lazy { androidx.compose.ui.graphics.Paint().apply { isAntiAlias = false; filterQuality = FilterQuality.Low } }; private val pulled by lazy { androidx.compose.ui.graphics.Paint().apply { isAntiAlias = false; filterQuality = FilterQuality.None } }
 
 /** Draws what [draw] says, on a field [w] by [h] with [air] around it for its shade, from one picture for all that look the same. With [cap] the picture holds only the two ends of something longer, and one column between them is pulled out to the full length. */
 private fun CacheDrawScope.moulded(app: Bbm, key: (Int, Int) -> Mould, air: Int, cap: Int, draw: DrawScope.() -> Unit): DrawResult { val w = size.width.roundToInt(); val h = size.height.roundToInt(); val short = if (cap > 0) 2 * cap + 1 else w
