@@ -158,7 +158,8 @@ class MainActivity : ComponentActivity() {
             val keep = androidx.compose.runtime.saveable.rememberSaveableStateHolder(); if (small) FloatingPicture(app) else keep.SaveableStateProvider("app") { BbmApp(app) }
         }
         if (b == null) read(intent)
-        swift()
+        // The colour behind the start is covered from then on; a television need not paint it under every picture.
+        swift(); if (BuildConfig.TV) window.decorView.postDelayed({ window.setBackgroundDrawable(null) }, 3_000)
         if (droid.floats) app.scope.launch { kotlinx.coroutines.flow.combine(app.player.state.map { it.playing }.distinctUntilChanged(), app.library.data.map { it.settings.autoFloat to it.settings.floatShape }.distinctUntilChanged(), androidx.compose.runtime.snapshotFlow { app.nav.open to app.nav.side }, app.player.queue.map { it.current?.id }.distinctUntilChanged(), app.library.data.map { it.liked }.distinctUntilChanged { a, b -> a === b }) { a, f, o, t, l -> listOf(a, f, o, t, l.any { it.id == t }) }.distinctUntilChanged().takeWhile { !isDestroyed }.collect { runCatching { setPictureInPictureParams(shape()) } } }
         // Once the cover has come to rest, Android learns where it stands: the home gesture grows the small window out of it.
         if (droid.floats) app.scope.launch { androidx.compose.runtime.snapshotFlow { app.coverAt?.toList() }.distinctUntilChanged().takeWhile { !isDestroyed }.collectLatest { delay(250); if (!isDestroyed && !small) runCatching { setPictureInPictureParams(shape()) } } }
