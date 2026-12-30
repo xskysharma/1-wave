@@ -71,6 +71,6 @@ object Lips {
     /** Where the next lap begins after [ms], and where the video goes on there. */
     fun next(laps: List<Lap>, ms: Long): Lap? = laps.firstOrNull { it.from > ms }
 
-    /** How fast a player has to go to come back in step: [behind] ms late it hurries a little, early it takes its time. Null when only a jump helps. */
-    fun pace(behind: Long, speed: Float): Float? = when { abs(behind) > 1200 -> null; abs(behind) < 30 -> speed; else -> speed * (1f + (behind / 1000f * 0.6f).coerceIn(-0.12f, 0.12f)) }
+    /** How fast a player has to go to come back in step: [behind] ms late it hurries a little, early it takes its time; it has no sound that would give that away. Null when only a jump helps. */
+    fun pace(behind: Long, speed: Float): Float? = when { abs(behind) > 1200 -> null; abs(behind) < 30 -> speed; else -> speed * (1f + (behind / 1000f * 0.9f).coerceIn(-0.3f, 0.3f)) }
 }

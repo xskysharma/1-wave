@@ -26,5 +26,5 @@ class LipsTest {
         assertEquals("$l", 2, l.size); near(5_000, l[0].shift); near(25_000, l[1].shift); assertTrue("${l[1].from}", abs(l[1].from - 70_000) < 400); assertEquals(l[1], Lips.next(l, 60_000)); assertNull(Lips.next(l, 80_000)) }
     @Test fun aShorterCut() { val l = Lips.match(print(song), print(worn(song.copyOfRange(0, 50 * rate) + song.copyOfRange(80 * rate, song.size))))!!; assertEquals("$l", 2, l.size); near(0, l[0].shift); near(-30_000, l[1].shift) }
     @Test fun anotherRecordingIsRefused() { assertNull(Lips.match(print(song), print(music(150, 9)))); assertNull(Lips.match(print(song), print(FloatArray(150 * rate)))) }
-    @Test fun thePaceComesBackInStep() { assertEquals(1f, Lips.pace(10, 1f)); assertTrue(Lips.pace(100, 1f)!! in 1.05f..1.07f); assertTrue(Lips.pace(-400, 1.25f)!! in 1.09f..1.11f); assertNull(Lips.pace(5000, 1f)) }
+    @Test fun thePaceComesBackInStep() { assertEquals(1f, Lips.pace(10, 1f)); assertTrue(Lips.pace(100, 1f)!! in 1.08f..1.10f); assertTrue(Lips.pace(-400, 1.25f)!! in 0.86f..0.89f); assertNull(Lips.pace(5000, 1f)) }
 }
