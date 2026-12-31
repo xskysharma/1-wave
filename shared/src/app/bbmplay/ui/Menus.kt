@@ -77,7 +77,8 @@ val LocalMenu = staticCompositionLocalOf<(Menu?) -> Unit> { {} }
             app.player.add(listOf(t))
             app.say("Added to Queued songs")
         } }
-            if (t.live) Act(Icons.Rounded.Radio, if (d.stations.any { it.id == t.id }) "Remove from your stations" else "Keep this station") { go { app.library.station(t) } } else Act(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to a playlist") { open(Menu.Add(listOf(t))) }
+            if (t.live) Act(Icons.Rounded.Radio, if (d.stations.any { it.id == t.id }) "Remove from your stations" else "Keep this station") { go { keepStation(app, t, open) } } else Act(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to a playlist") { open(Menu.Add(listOf(t))) }
+            if (t.live && Radio.mine(t) && d.stations.any { it.id == t.id }) Act(Icons.Rounded.Edit, "Change name or address") { open(StationSheet(t)) }
             if (m.list != null) d.playlists.firstOrNull { it.id == m.list }?.takeIf { x -> x.tracks.any { it.id == t.id } }?.let { x -> Act(Icons.Rounded.RemoveCircleOutline, "Remove from this playlist") { go { dropSongs(app, x.id, setOf(t.id)) } }
                 val i = x.tracks.indexOfFirst { it.id == t.id }; if (x.tracks.size > 1 && orderOf(d, "list:${x.id}", listOrders) == Order.Own) Act(Icons.Rounded.UnfoldMore, "Move to a place…", sub = "Number ${i + 1} of ${x.tracks.size}") { open(MoveTo("Move “${t.title}”", 1, x.tracks.size, null) { to -> app.library.playlist(x.id) { l -> val at = l.tracks.indexOfFirst { it.id == t.id }; if (at < 0) l else l.copy(tracks = moved(l.tracks.size, listOf(at), to).map { l.tracks[it] }) } }) } }
             if (t.source == Source.YouTube) Act(Icons.Rounded.Sensors, "Start a station", sub = "Endless songs like this one") { go { app.player.playRadio(t, "Station: ${t.title}") } }
