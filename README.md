@@ -85,7 +85,8 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 
 ## What's new in 2.0.27
 
-- **Phones.** Swiping back goes page by page and asks before it closes the app. Sideways swipes turn the sections more easily, and Home has more room, with covers on Liked, Queued and Downloads.
+- **Phones.** Swiping back goes page by page and asks before it closes the app. Sideways swipes turn the sections more easily.
+- **A calmer Home.** On phones your playlists, artists and new releases stand in clean rows.
 - **Song lists.** Longer names, even spacing in every section, and the round play button only on the song that is playing.
 - **Search in long lists.** Countries, languages and other long lists have a search and open at your choice.
 - **Player.** The switch to the music video is taken out for now.
