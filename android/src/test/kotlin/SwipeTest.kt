@@ -36,7 +36,7 @@ class SwipeTest {
     private fun ready() { Assume.assumeTrue(app.platform.form == Form.Phone); org.robolectric.Shadows.shadowOf(rule.activity.application).declareComponentUnbindable(android.content.ComponentName(rule.activity, PlayService::class.java))
         val market = "${app.platform.country}:${app.platform.language}"; val lists = (1..5).map { Tile(Card(Kind.Playlist, "VLlist$it", listOf("90s Bollywood Dance", "00s Bollywood Dance", "Evening rain", "Road trip", "Slow songs")[it - 1], "Alka Yagnik, Udit Narayan", sleeve(it))) }
         hold("home:$market:null", Feed(listOf(Shelf("Mixed for you", lists), Shelf("New albums", (1..5).map { Tile(Card(Kind.Album, "new$it", "Album $it", "Ammy Virk", sleeve(it + 4))) })), chips = listOf("Podcasts", "Energise", "Romance", "Party", "Commute", "Sad", "Focus", "Sleep").map { Mood(it, 0xFF3366FF, "b", it) }))
-        hold("explore:$market", Feed(listOf(Shelf("New releases", (1..6).map { Tile(Card(Kind.Album, "ex$it", "Release $it", "Ammy Virk", sleeve(it))) })))); hold("charts:$market", Feed(emptyList())); hold("moods:$market", Feed(emptyList()))
+        hold("explore:$market", Feed(listOf(Shelf("New releases", (1..6).map { Tile(Card(Kind.Album, "ex$it", "Release $it", "Album • Ammy Virk • 2026", sleeve(it))) }, more = More("FEmusic_new_releases_albums"))))); hold("charts:$market", Feed(emptyList())); hold("moods:$market", Feed(emptyList()))
         app.library.settings { it.copy(glass = false, navigationGlass = true, welcomed = true, look = Look.Cream, accent = null, motion = false) }; ui { app.nav.fresh(); app.nav.leaves = false; app.nav.rise }; pass(1500) }
     private fun songs(n: Int) = (1..n).map { Track("sw$it-long", "Song $it", listOf(Ref("Ammy Virk", "UC$it")), art = sleeve(it), seconds = 244) }
     /** A finger across the row or the free place that shows [on]. */
@@ -58,20 +58,27 @@ class SwipeTest {
         back(); assertFalse(app.nav.menu); assertTrue(app.nav.open); back(); assertFalse(app.nav.open); assertEquals(Page.Explore, app.nav.current.page); back(); assertEquals(Page.Home, app.nav.current.page); assertFalse(app.nav.leaves) }
 
     @Test fun aSwipeTurnsTheSectionAndRowsKeepTheirs() { ready()
-        // The heading over the large cards is free ground.
-        across("Featured", true); assertEquals(Page.Explore, app.nav.current.page)
+        // The heading over a row is free ground.
+        across("Mixed for you", true); assertEquals(Page.Explore, app.nav.current.page)
         // The large cards move by themselves, and at their beginning the page turns back.
         val row = at("Release 1"); across(row, true); assertEquals("the row moved", Page.Explore, app.nav.current.page); across(row, false); assertEquals("and back", Page.Explore, app.nav.current.page)
         repeat(3) { if (app.nav.current.page == Page.Explore) across("New releases", false) }; assertEquals(Page.Home, app.nav.current.page)
         across("90s Bollywood Dance", false); assertEquals("nothing lies before Home", Page.Home, app.nav.current.page); across("90s Bollywood Dance", true); assertEquals(Page.Home, app.nav.current.page)
         across("Liked", true); assertEquals("the three cards are free ground", Page.Explore, app.nav.current.page); across("Explore", true); assertEquals(Page.Mine, app.nav.current.page) }
 
+    /** One's own lists take the place of the first covers; an arrow leads to all of them, and nothing lies on the pictures. */
+    @Test fun ownListsLeadTheRows() { ready(); fun there(x: String) = rule.onAllNodes(hasText(x), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        assertTrue(there("Mixed for you")); assertFalse(there("Your playlists")); assertFalse("no key on a picture", rule.onAllNodesWithContentDescription("Play 90s Bollywood Dance").fetchSemanticsNodes().isNotEmpty())
+        ui { app.library.create("Evening drive", songs(5)) }; assertTrue(there("Your playlists")); assertTrue(there("Evening drive"))
+        rule.onNodeWithContentDescription("See all, Your playlists").performClick(); pass(900); assertEquals(Page.Mine, app.nav.current.page); back(); assertEquals(Page.Home, app.nav.current.page)
+        rule.onNodeWithText("Evening drive", useUnmergedTree = true).performClick(); pass(900); assertTrue(app.nav.current.page is Page.OwnList) }
+
     /** A row at its beginning gives the page the swipe. */
     @Test fun aRowAtItsBeginningTurnsBack() { ready(); ui { app.nav.go(Page.Explore) }; across("Release 1", false); assertEquals(Page.Home, app.nav.current.page) }
 
     private fun pictures(n: String, looks: List<Look>) { ready()
-        ui { songs(8).reversed().forEach { app.library.like(it) }; app.library.editQueued { songs(5).drop(1) }; app.player.play(listOf(Track("https://radio.example/a", "kishorekumarradio", listOf(Ref("India • Hindi")), art = sleeve(3), source = Source.Radio))) }; ui { app.player.pause() }
-        for (l in looks) { app.library.settings { it.copy(look = l) }; repeat(4) { pass(900); Thread.sleep(120) }; snap("space-$n-$l") } }
+        ui { songs(8).reversed().forEach { app.library.like(it) }; app.library.editQueued { songs(5).drop(1) }; listOf("Evening drive", "Gym", "Rain").forEachIndexed { i, n -> app.library.create(n, songs(8).drop(i * 2).take(if (i == 0) 5 else 1)) }; app.library.settings { it.copy(favouriteArtists = (1..5).map { i -> Card(Kind.Artist, "UCa$i", "Singer $i", art = sleeve(i + 3)) }) }; app.player.play(listOf(Track("https://radio.example/a", "kishorekumarradio", listOf(Ref("India • Hindi")), art = sleeve(3), source = Source.Radio))) }; ui { app.player.pause() }
+        for (l in looks) { app.library.settings { it.copy(look = l) }; repeat(4) { pass(900); Thread.sleep(120) }; snap("space-$n-$l"); rule.onRoot().performTouchInput { swipe(Offset(width * 0.03f, height * 0.75f), Offset(width * 0.03f, height * 0.12f), 900) }; repeat(3) { pass(900); Thread.sleep(80) }; snap("space-$n-$l-below"); ui { app.nav.go(Page.Home) } } }
     @Test fun homeInEveryTheme() = pictures("phone", Look.entries.filter { it != Look.System })
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun homeSmall() = pictures("small", listOf(Look.Cream))
     @Test @Config(qualifiers = "w380dp-h420dp-xhdpi") fun homeFlip() = pictures("flip", listOf(Look.Cream))
