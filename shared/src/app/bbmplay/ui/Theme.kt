@@ -213,5 +213,7 @@ fun plain(e: Exception, other: String = "That didn't work. Try again in a moment
     return when { all.any { "ENOSPC" in it.message.orEmpty() || "No space left" in it.message.orEmpty() || "not enough space" in it.message.orEmpty() } -> "This device is full. Free some space, then try again"
         code == 403 || code == 429 -> "The service is busy. Try again in a moment"; code != null && code >= 500 -> "The service has a problem right now ($code). Try again in a few minutes"; code != null -> "The service didn't accept this ($code). Try again in a moment"
         app.bbmplay.data.Streams.offline(e) || "unexpected end of stream" in said || "Unable to resolve" in said -> OFFLINE
+        // A network that lets nothing through, at work or at school.
+        "for CONNECT" in said -> "This network doesn't let 1-wave through. Try another one"
         (e.javaClass == java.io.IOException::class.java || e.javaClass == IllegalStateException::class.java || e is Unplayable) && said.isNotBlank() && said.first().isUpperCase() -> said
         else -> other } }
