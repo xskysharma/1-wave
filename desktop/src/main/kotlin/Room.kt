@@ -25,6 +25,12 @@ internal object Room {
     /** No smaller than this by hand; a very small screen has less. */
     fun least(room: Rectangle?) = Dimension(minOf(420, room?.width ?: 420), minOf(560, (room?.height ?: 560) - 2 * Rim).coerceAtLeast(320))
 
+    /** Windows lays a large window without its own frame over the taskbar as well, as if it were full screen. It gets the room beside it. */
+    fun large(w: Frame) { val r = of(w.graphicsConfiguration); if (r.width > 0 && r.height > 0 && w.maximizedBounds != r) w.maximizedBounds = r }
+    /** On a second screen Windows may count from another corner: then the window is laid where it belongs. */
+    fun settle(w: Frame) { if (w.extendedState and Frame.MAXIMIZED_BOTH != Frame.MAXIMIZED_BOTH) return; val r = of(w.graphicsConfiguration); val b = w.bounds
+        if (r.width > 0 && r.height > 0 && listOf(b.x - r.x, b.y - r.y, b.width - r.width, b.height - r.height).any { kotlin.math.abs(it) > 2 }) w.bounds = r }
+
     private const val Rim = 16
     const val Bar = 40
     private const val Hold = 160
