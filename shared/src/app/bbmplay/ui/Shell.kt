@@ -169,7 +169,7 @@ private fun PhoneShell(app: Bbm) {
     val haze = LocalHaze.current!!; val q by app.player.queue.collectAsState(); val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(); val head = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(); val p = paint; val low = LocalLow.current
     val typing = WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 100.dp; val song = q.current != null; val fold = rememberFold(app)
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().hazeSource(haze)) { Aurora(); CompositionLocalProvider(LocalHead provides head, LocalFoot provides foot + Bar.Below + Bar.Tall + 8.dp + if (song && !low) Bar.Tall + Bar.Gap else 0.dp) { Pages(app, Modifier.nestedScroll(fold).sweep { w -> val nav = app.nav; if (nav.stack.size > 1) { if (w < 0) nav.back() else false } else { val i = tabs.indexOfFirst { it.page == nav.tab } + w; if (i in tabs.indices) { nav.go(tabs[i].page); true } else if (i == tabs.size) { nav.spot = true; true } else false } }) }
+        Box(Modifier.fillMaxSize().hazeSource(haze)) { Aurora(); CompositionLocalProvider(LocalHead provides head, LocalFoot provides foot + Bar.Below + Bar.Tall + 8.dp + if (song && !low) Bar.Tall + Bar.Gap else 0.dp) { Pages(app, Modifier.nestedScroll(fold).sweep { app.nav.step(it) }) }
             // Whatever runs under the clock melts away before it gets there.
             val bare by animateFloatAsState(if (app.nav.bare || !app.nav.under) 0f else 1f, tween(180), label = "bare"); Box(Modifier.fillMaxWidth().height(head + 16.dp).graphicsLayer { alpha = bare }.background(Brush.verticalGradient(0f to p.ground, 0.66f to p.ground.copy(0.985f), 1f to p.ground.copy(0f)))) }
         AnimatedVisibility(!typing, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it }) {
@@ -195,7 +195,7 @@ private fun WideShell(app: Bbm) {
         Box(Modifier.fillMaxSize().hazeSource(haze)) { WashGround()
             Row(Modifier.fillMaxSize().padding(start = l, end = r)) {
                 if (rail) DesktopLibrary(app, Modifier.padding(start = m, top = head + m, bottom = lift + m).fillMaxHeight(), settings.slimSidebar, tight)
-                CompositionLocalProvider(LocalLibraryRail provides rail, LocalHead provides head + if (low) 0.dp else 8.dp, LocalFoot provides lift) { Pages(app, Modifier.weight(1f).fillMaxHeight().nestedScroll(fold)) }
+                CompositionLocalProvider(LocalLibraryRail provides rail, LocalHead provides head + if (low) 0.dp else 8.dp, LocalFoot provides lift) { Pages(app, Modifier.weight(1f).fillMaxHeight().nestedScroll(fold).sweep { app.nav.step(it) }) }
                 AnimatedVisibility(showListening, enter = expandHorizontally(spring(0.9f, 320f)) + fadeIn(), exit = shrinkHorizontally(spring(1f, 420f)) + fadeOut()) {
                     ListeningPane(app, Modifier.padding(top = head + m, bottom = lift + m, end = m).width(listeningWidth).fillMaxHeight())
                 }

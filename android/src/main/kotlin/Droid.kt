@@ -161,7 +161,9 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.SideEffect { androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).let { it.isAppearanceLightStatusBars = light; it.isAppearanceLightNavigationBars = light } }
             // The page or the player follows the finger; let go early, it springs back.
             val clock = androidx.compose.runtime.rememberCoroutineScope()
-            androidx.activity.compose.PredictiveBackHandler(app.nav.canBack) { way -> val nav = app.nav; nav.peels = nav.peeled(); try { way.collect { nav.peel = it.progress }; nav.back() } finally { clock.launch { val from = nav.peel; androidx.compose.animation.core.animate(from, 0f, animationSpec = androidx.compose.animation.core.tween(200)) { v, _ -> nav.peel = v } } } }
+            // On Home the first swipe only says what the next one does: the edge is easily touched on the way to another section. The next one is Android's own again, with its picture of the home screen.
+            val leaves = app.nav.leaves; androidx.compose.runtime.LaunchedEffect(leaves) { if (leaves) { delay(2600); app.nav.leaves = false } }
+            androidx.activity.compose.PredictiveBackHandler(app.nav.canBack || !BuildConfig.TV && !small && !leaves) { way -> val nav = app.nav; nav.peels = nav.peeled(); try { way.collect { nav.peel = it.progress }; if (!nav.back()) { nav.leaves = true; app.say("Go back once more to close 1-wave") } } finally { clock.launch { val from = nav.peel; androidx.compose.animation.core.animate(from, 0f, animationSpec = androidx.compose.animation.core.tween(200)) { v, _ -> nav.peel = v } } } }
             val keep = androidx.compose.runtime.saveable.rememberSaveableStateHolder(); if (small) FloatingPicture(app) else keep.SaveableStateProvider("app") { BbmApp(app) }
         }
         if (b == null) read(intent)
