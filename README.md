@@ -102,6 +102,15 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 - **Android widget.** Raised buttons, a glowing play button in your accent colour, and tidier sizes.
 - **Fixes.** Around 30 faults fixed, a lighter side menu on Android TV, and colours that stand out in every theme.
 
+## What's new in 2.0.22
+
+- **Android TV.** Lighter drawing without 3D effects, a remote that stays in the row it is in, and page tops that are no longer cut off.
+- **Search.** A blue ring, a greeting when it opens, and a calmer glass panel.
+- **Radio.** A new page, and a receiver with a tuner and presets. Stations stay listed even when the directory is down.
+- **Playlists.** A turning wheel of covers on playlists, and singers' faces on folders.
+- **Phone.** Your songs and player right under the greeting, a clearer widget with radio controls, and **Stop when swiped away** in Settings > Player.
+- **Windows and Linux.** Downloaded songs show their covers, a side tab brings a closed panel back, and the player's buttons are flat glass.
+
 ## What's new in 2.0.21
 
 - **Readable everywhere.** Controls, Up next, Studio and the player's menus showed white text on white cards in the Light, Cream and Mist themes. They are clear again on every system.
