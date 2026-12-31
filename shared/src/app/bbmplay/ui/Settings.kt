@@ -203,8 +203,8 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                     val sizes = listOf(256, 512, 1024, 2048, 5120, 10240)
                     Choice("Playback cache size", sizes.map { if (it < 1024) "$it MB" else "${it / 1024} GB" }, sizes.indexOf(s.cacheMb), "Songs you heard play again without the network") { i -> set { it.copy(cacheMb = sizes[i]) } }
                     var used by remember { mutableStateOf<Long?>(null) }
-                    LaunchedEffect(Unit) { used = withContext(Dispatchers.IO) { app.songs.size } }
-                    Go("Clear playback cache", used?.let { "${it shr 20} MB in use" }, Icons.Rounded.CleaningServices) { app.songs.clear(); used = 0; app.say("Emptied") }
+                    LaunchedEffect(Unit) { used = withContext(Dispatchers.IO) { app.songs.size + app.cinema.films.size } }
+                    Go("Clear playback cache", used?.let { "${it shr 20} MB in use" }, Icons.Rounded.CleaningServices) { app.songs.clear(); app.cinema.films.clear(); used = 0; app.say("Emptied") }
                 } }
             }
             if (part == "Network") {

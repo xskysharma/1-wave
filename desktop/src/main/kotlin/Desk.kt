@@ -42,6 +42,11 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     override fun font(weight: FontWeight) = Font("font/figtree_${weight.weight}.ttf", weight)
     override fun engine(cache: SongCache, key: (Track) -> String): Engine = FfmpegEngine(ffmpeg, cache, key)
     override fun decoded(address: String, most: Int) = Decoded({ a, _ -> ProcessBuilder(listOf(ffmpeg) + a).start() }, { null }, address, most)
+    /** Set by the window: a film gets the whole screen, and the window comes back as it was. */
+    var wider: ((Boolean) -> Unit)? = null
+    override fun wide(on: Boolean) { wider?.invoke(on) }
+    override val films = listOf("VP9", "H264")
+    @androidx.compose.runtime.Composable override fun Film(show: Cinema.Show, modifier: androidx.compose.ui.Modifier, ready: () -> Unit) = FilmScreen(ffmpeg, show, modifier, ready)
     override fun open(url: String) { runCatching { if (windows) ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start() else ProcessBuilder("xdg-open", url).start() } }
     override val floats get() = true
     var small by androidx.compose.runtime.mutableStateOf(false)
@@ -58,6 +63,11 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     private fun ask(title: String, mode: Int, name: String? = null): File? { val d = FileDialog(window, title, mode); d.file = name; d.isVisible = true; return d.file?.let { File(d.directory, it) } }
     override fun pickText(done: (String) -> Unit) { ask("Open", FileDialog.LOAD)?.let { f -> if (f.length() < 64 shl 20) runCatching { f.readText() }.onSuccess(done) } }
     override fun pickFile(done: (Picked) -> Unit) { ask("Open", FileDialog.LOAD)?.let { f -> done(Picked(f.name) { f.inputStream() }) } }
+    override val picks = true
+    override fun pickPicture(done: (Picked) -> Unit) { val d = FileDialog(window, "Choose a picture", FileDialog.LOAD); val kinds = listOf("jpg", "jpeg", "png", "gif", "webp", "bmp"); if (System.getProperty("os.name").startsWith("Windows")) d.file = kinds.joinToString(";") { "*.$it" } else d.setFilenameFilter { _, n -> n.substringAfterLast('.').lowercase() in kinds }
+        d.isVisible = true; val f = d.file?.let { File(d.directory, it) }?.takeIf { it.isFile } ?: return; done(Picked(f.name) { f.inputStream() }) }
+    override fun still(picture: ByteArray, side: Int) = stillOf(picture, side)
+    @androidx.compose.runtime.Composable override fun Moving(file: File, modifier: androidx.compose.ui.Modifier) = MovingPicture(file, modifier)
     override fun saveText(name: String, text: String, done: (Boolean) -> Unit) { val f = ask("Save", FileDialog.SAVE, name) ?: return; done(runCatching { f.writeText(text) }.isSuccess) }
     /** The system's own window for choosing a folder; the plain one of Java only where there is no other. */
     override fun pickFolder(done: (String) -> Unit) { val w = window; val hand = if (windows && w != null) com.sun.jna.Native.getComponentPointer(w) else null

@@ -72,9 +72,10 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 - **Playlists play only their own songs.** When a playlist, album or your liked songs end, the music stops. Similar songs follow only if you turn on **Endless after playlists too** in Studio.
 - **Languages.** Choose the languages for suggestions in Settings > Music, and filter your own lists by language.
 - **Google Cast.** Play on Chromecast, Google TV and Nest speakers on the same Wi-Fi, from Android, Windows and Linux.
+- **Song and video.** Switch the player to the music video while the song keeps playing, give your playlists your own picture or GIF, and read lyrics with their translation.
 - **In numbers.** New graphs by day, week, month and year, with your top artists, albums and songs.
 - **Sorting and undo.** The same sorting in every list, remembered for each one, and Undo after removing songs, playlists and downloads.
-- **Windows and Linux.** Voice search that runs on your computer after a one-time 32 MB download, song lists in columns, Back and Forward, and the whole app by keyboard.
+- **Windows and Linux.** A faster start, voice search that runs on your computer after a one-time 32 MB download, song lists in columns, Back and Forward, and the whole app by keyboard.
 - **Android widget.** Raised buttons, a glowing play button in your accent colour, and tidier sizes.
 - **Fixes.** Around 30 faults fixed, a lighter side menu on Android TV, and colours that stand out in every theme.
 

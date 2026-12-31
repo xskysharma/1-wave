@@ -286,6 +286,10 @@ object YtMusic {
         val whose = (top as? Tile)?.card?.takeIf { it.kind == Kind.Artist }?.let { listOf(Ref(it.title, it.id)) }; val rows = rows0.map { if (whose != null && it is Song && it.track.artists.isEmpty()) Song(it.track.copy(artists = whose)) else it }
         return Results(top, rows.distinctBy { it.key }.filter { it.key != top?.key }, token(shelf))
     }
+    /** Music videos for these words, and whether each is the artist's own official one. */
+    suspend fun clips(text: String): List<Pair<Track, Boolean>> { val d = ask("search") { put("query", text); put("params", SearchKind.Videos.params) }
+        val own = d.all("watchEndpoint").filter { it.first("musicVideoType").str == "MUSIC_VIDEO_TYPE_OMV" }.mapNotNullTo(HashSet()) { it["videoId"].str }
+        return d.all("musicResponsiveListItemRenderer").mapNotNull { (row(it) as? Song)?.track }.distinctBy { it.id }.map { it to (it.id in own) } }
     suspend fun searchMore(token: String): Results {
         val c = more("search", token).first("musicShelfContinuation")
         return Results(null, entries(c["contents"]), token(c))

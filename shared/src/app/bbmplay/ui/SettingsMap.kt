@@ -89,7 +89,7 @@ internal fun allSettings(app: Bbm, form: Form): List<Setting> = buildList {
     put(Subject.Lyrics, "Songs in other scripts", "Hinglish Hindi Punjabi Urdu Korean Russian Greek Tamil script language latin letters transliteration")
     put(Subject.Lyrics, "Size", "lyrics text larger smaller font")
     put(Subject.Lyrics, "Timing", "lyrics sync delay offset earlier later")
-    put(Subject.Lyrics, "Translate lyrics", "translation language meaning google")
+    put(Subject.Lyrics, "Translate lyrics", "translation language meaning google original bilingual both only")
     put(Subject.Lyrics, "Translate into", "translation language", s.translate)
     put(Subject.Lyrics, "Keep the screen on", "awake lyrics display sleep", phone)
 
