@@ -142,7 +142,7 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
             val rows = 4; val tracks = remember(songs) { songs.map { it.track } }; val snap = rememberSnapFlingBehavior(st)
             Room { room -> val w = if (songs.size > rows) room - side() * 2 - 14.dp else room - side() * 2
                 LazyRow(Modifier.grab(st, true, fling = snap), st, PaddingValues(start = side() - 6.dp, end = side() - 6.dp, bottom = 10.dp), flingBehavior = snap) { items((songs.size + rows - 1) / rows) { c -> Column(Modifier.width(w + 12.dp)) {
-                    for (i in c * rows until minOf((c + 1) * rows, songs.size)) SongRow(tracks[i], number = songs[i].rank, pad = 10.dp) { app.player.play(tracks, i, s.title, after = After.Similar) } } } } }
+                    for (i in c * rows until minOf((c + 1) * rows, songs.size)) SongRow(tracks[i], number = songs[i].rank, pad = 6.dp, card = true) { app.player.play(tracks, i, s.title, after = After.Similar) } } } } }
         } else LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(s.entries.size) { i -> when (val e = s.entries[i]) {
                 is Song -> VideoTile(e.track, 226.dp) { app.player.playSong(e.track, s.title) }
