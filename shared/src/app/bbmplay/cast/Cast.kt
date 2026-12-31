@@ -34,10 +34,10 @@ class Cast(private val home: Engine, private val platform: Platform, private val
     /** The device that plays. */
     var on by mutableStateOf<CastDevice?>(null); private set
     /** The device can't change its volume from here. */
-    var fixed by mutableStateOf(false); private set
+    val fixed get() = far?.stuck == true
     /** The line has dropped and is being taken up again. */
     var lost by mutableStateOf(false); private set
-    private var far: Far? = null; private var join: Job? = null
+    private var far by mutableStateOf<Far?>(null); private var join: Job? = null
 
     // ---- looking for devices
     private var finder: java.io.Closeable? = null; private var other: AutoCloseable? = null; private var lookers = 0; private val seen = HashMap<String, Long>()
@@ -54,12 +54,12 @@ class Cast(private val home: Engine, private val platform: Platform, private val
     // ---- going there and coming back
     fun connect(d: CastDevice) { if (on?.id == d.id && far != null || joining?.id == d.id) return; join?.cancel(); joining = d
         join = scope.launch { var f: Far? = null
-            try { f = Far(d); f.begin(); val new = f; val old = far; mover(null) { far = new; on = d; lost = false; home.load(null, 0, false) }; old?.bye(true); platform.carry(true); f = null }
+            try { f = Far(d); f.begin(); val new = f; val old = far; mover(null) { far = new; on = d; lost = false; faded = null; home.load(null, 0, false) }; old?.bye(true); platform.carry(true); f = null }
             catch (e: CancellationException) { throw e } catch (e: Exception) { say(if (e is Refused) e.message!! else "Couldn't connect to ${d.name}. Check that it is on and on the same Wi-Fi") }
             finally { f?.bye(false); if (joining?.id == d.id && join === coroutineContext[Job]) joining = null } } }
     /** Brings the music back to this device, where it plays on. */
     fun back() { join?.cancel(); joining = null; leave(null, true) }
-    private fun leave(play: Boolean?, end: Boolean) { val f = far ?: return; mover(play) { far = null; on = null; lost = false; fixed = false; level = null; faded = null }; f.bye(end); platform.carry(false) }
+    private fun leave(play: Boolean?, end: Boolean) { val f = far ?: return; mover(play) { far = null; on = null; lost = false; faded = null }; f.bye(end); platform.carry(false) }
     private class Refused(m: String) : IOException(m)
 
     // ---- as an engine
@@ -83,16 +83,18 @@ class Cast(private val home: Engine, private val platform: Platform, private val
     override fun sound(s: SoundSettings) { speed = s.speed; home.sound(s); far?.pace() }
     override fun level(track: Track, lufs: Double?) = home.level(track, lufs)
     override fun whole(p: Playable): Decoded? = if (far != null) null else home.whole(p)
+    /** The same for whoever only wants to read a song: this device can do that wherever the music sounds. */
+    fun read(p: Playable): Decoded? = home.whole(p)
     override fun release() { join?.cancel(); far?.bye(true); far = null; home.release() }
     private var speed = 1f
 
     /** How loud the other device is, from 0 to 1; null while the music sounds here. */
-    override var level by mutableStateOf<Float?>(null); private set
+    override val level get() = far?.loud
     private var faded: Float? = null; private var turned = 0L; private var turning: Job? = null
     override fun volume(v: Float) { val f = far; if (f == null) home.volume(v) else { faded = null; turn(f, v) } }
-    private fun turn(f: Far, v: Float) { if (fixed) return; level = v.coerceIn(0f, 1f); turned = System.nanoTime()
+    private fun turn(f: Far, v: Float) { if (f.stuck) return; f.loud = v.coerceIn(0f, 1f); turned = System.nanoTime()
         // A finger on the slider says more than a line can take: only every so often, and always the last word.
-        if (turning?.isActive != true) turning = scope.launch { var told = -1f; while (told != level) { val x = level ?: break; told = x; f.loud(x); delay(120) } } }
+        if (turning?.isActive != true) turning = scope.launch { var told = -1f; while (far === f && told != f.loud) { val x = f.loud ?: break; told = x; f.turnTo(x); delay(120) } } }
     /** For the sleep timer: [x] of the volume that was set. */
     override fun fade(x: Float, v: Float) { val f = far ?: return home.fade(x, v); val was = faded ?: level ?: return; if (x < 1f) { faded = was; turn(f, was * x) } else if (faded != null) { faded = null; turn(f, was) } }
 
@@ -106,6 +108,8 @@ class Cast(private val home: Engine, private val platform: Platform, private val
         /** What the device last said about itself. */
         private val host = MutableStateFlow<JsonElement?>(null); private val refusal = CompletableDeferred<String>()
         private var over = false
+        /** Its volume, and whether it can't be changed from here. It says so while it is still being connected to, when the sound is still elsewhere. */
+        var loud by mutableStateOf<Float?>(null); var stuck by mutableStateOf(false); private set
         private var now: Playable? = null; private var item: Item? = null; private var after: Playable? = null; private var afterItem: Item? = null
         private var media: Long? = null; private var place: Long? = null
         private var want = false; private var shape = "IDLE"; private var at = 0L; private var since = 0L; private var length = 0L
@@ -153,7 +157,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
 
         // ---- what it says
         private fun hear(s: Said, x: JsonElement) { when (x["type"].str) {
-            "RECEIVER_STATUS" -> { val st = x["status"]; host.value = st; st["volume"]?.let { v -> fixed = v["controlType"].str == "fixed"; val l = v["level"].str?.toFloatOrNull(); if (l != null && faded == null && (level == null || System.nanoTime() - turned > 1_500_000_000L)) level = if (v["muted"].str == "true") 0f else l }
+            "RECEIVER_STATUS" -> { val st = x["status"]; host.value = st; st["volume"]?.let { v -> stuck = v["controlType"].str == "fixed"; val l = v["level"].str?.toFloatOrNull(); if (l != null && (far !== this || faded == null) && (loud == null || System.nanoTime() - turned > 1_500_000_000L)) loud = if (v["muted"].str == "true") 0f else l }
                 // Somebody closed it there, or sent something else to it: the song waits here, silently.
                 if (app != null && far === this && !lost && mine(st)["sessionId"].str != app) leave(false, false) }
             "LAUNCH_ERROR" -> refusal.complete("${device.name} didn't let 1-wave in")
@@ -247,7 +251,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
         fun pause() { mark(positionMs); val was = want; want = false; if (was) { if (shape == "PLAYING") shape = "PAUSED"; command("PAUSE"); poll() }; tell() }
         fun seek(ms: Long) { mark(ms); if (loading?.isActive == true) return; if (shape == "PLAYING") shape = "BUFFERING"; command("SEEK") { put("currentTime", ms / 1000.0) }; tell(); poll() }
         fun pace() { mark(positionMs); if (now?.track?.live != true) command("SET_PLAYBACK_RATE") { put("playbackRate", speed) } }
-        fun loud(x: Float) { wire?.order(Wire.HOST, Wire.ROOT) { put("type", "SET_VOLUME"); putJsonObject("volume") { put("level", x); if (x > 0) put("muted", false) } } }
+        fun turnTo(x: Float) { wire?.order(Wire.HOST, Wire.ROOT) { put("type", "SET_VOLUME"); putJsonObject("volume") { put("level", x); if (x > 0) put("muted", false) } } }
     }
     companion object { /** Google's standard receiver. It is on every device, and nobody has to register for it. */ const val APP = "CC1AD845" }
 }

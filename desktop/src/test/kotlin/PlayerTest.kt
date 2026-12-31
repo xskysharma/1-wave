@@ -123,6 +123,17 @@ class PlayerTest {
         p.play(tube, 0, "Other"); p.extend(turn, more); assertEquals(tube, p.queue.value.tracks)
         val t2 = p.turn; p.clearUpNext(); p.extend(t2, more); assertEquals(tube.take(1), p.queue.value.tracks)
     }
+    @Test fun aLongListWaitsForItsLaterSongs() = with { p, e, open -> val more = List(4) { Track("r$it", "R$it", seconds = 200) }; var told = 0; p.last = { told++ }
+        // Next at the end of what is here: the song that is on its way comes, and nobody says it was the last.
+        p.play(tube, 2, "Long"); p.fill(p.turn, true); settle(); open(); settle(); p.next(); assertEquals(0, told); assertEquals(2, p.queue.value.index); p.extend(p.turn, more); settle(); assertEquals(3, p.queue.value.index); open(); settle(); assertEquals("r0", e.got.last().first)
+        // The song ends by itself before the next part is there.
+        p.play(tube, 2, "Long"); p.fill(p.turn, true); settle(); open(); settle(); p.toEnd(e, open); assertFalse(p.state.value.playing); p.extend(p.turn, more); settle(); open(); settle(); assertEquals(3, p.queue.value.index); assertTrue(p.state.value.playing)
+        // Whoever pauses meanwhile is not played to.
+        p.play(tube, 2, "Long"); p.fill(p.turn, true); settle(); open(); settle(); p.next(); p.pause(); p.extend(p.turn, more); settle(); assertEquals(2, p.queue.value.index); assertFalse(p.state.value.playing)
+        // Nothing more came.
+        p.play(tube, 2, "Long"); p.fill(p.turn, true); settle(); open(); settle(); p.next(); assertEquals(0, told); p.fill(p.turn, false); assertEquals(1, told); p.next(); assertEquals(2, told)
+        // Similar songs come behind all of the list, not into its middle.
+        lib!!.settings { it.copy(listsGoOn = true) }; asked.clear(); p.play(tube, 2, "Long"); p.fill(p.turn, true); settle(); open(); settle(); assertEquals(0, asked.size); p.extend(p.turn, more); p.fill(p.turn, false); assertEquals(tube + more, p.queue.value.tracks.take(7)) }
     @Test fun aStationKeepsToTheChosenLanguages() = with { p, _, open ->
         fun by(n: String, i: String) = Track(i, "Song $i", listOf(Ref(n)), seconds = 200)
         answer = { n -> listOf(by("Pawan Singh", "bho$n"), by("Hiphop Tamizha", "ta$n"), by("Arijit Singh", "hi$n"), by("Nobody knows", "x$n"), by("Karan Aujla", "pa$n")) }
