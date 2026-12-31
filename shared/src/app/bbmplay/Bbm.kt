@@ -391,7 +391,7 @@ fun Bbm.tongue(t: Track): Clue? = library.tongue(t)
 /** Plays a list from elsewhere to its real end: [next] leads to the songs that are not here yet, and they are added behind as they arrive. */
 fun Bbm.playAll(name: String, songs: List<Track>, next: String?, at: Int = 0, shuffle: Boolean = false) {
     if (songs.isEmpty()) { say("Nothing to play here"); return }
-    player.play(songs, at, name, shuffle = shuffle); if (next != null) { val turn = player.turn; scope.launch { try { rest(next, { player.turn == turn }) { player.extend(turn, it) } } catch (e: CancellationException) { throw e } catch (_: Exception) { if (player.turn == turn) say("The rest of this list didn't load") } } }
+    player.play(songs, at, name, shuffle = shuffle); if (next != null) { val turn = player.turn; player.fill(turn, true); scope.launch { try { rest(next, { player.turn == turn }) { player.extend(turn, it) } } catch (e: CancellationException) { throw e } catch (_: Exception) { if (player.turn == turn) say("The rest of this list didn't load") } finally { player.fill(turn, false) } } }
 }
 /** Reads the parts of a long list that are still missing, one by one. */
 private suspend fun rest(from: String, wanted: () -> Boolean = { true }, part: suspend (List<Track>) -> Unit) {

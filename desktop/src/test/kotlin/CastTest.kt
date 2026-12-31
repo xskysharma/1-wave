@@ -24,7 +24,7 @@ class CastTest {
     }
 
     /** The device: one song and what follows it, in real time. */
-    class Box(val keepsQueue: Boolean = true) : Closeable {
+    class Box(val keepsQueue: Boolean = true, /** Whether an app may be started there. */ val lets: Boolean = true) : Closeable {
         val door = tls.serverSocketFactory.createServerSocket(0, 5, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
         val device = CastDevice("box", "Living Room", "Chromecast", "127.0.0.1", door.localPort)
         val told = CopyOnWriteArrayList<JsonObject>(); val got = java.util.concurrent.ConcurrentHashMap<String, ByteArray>(); val types = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -44,7 +44,7 @@ class CastTest {
         @Synchronized fun press(on: Boolean) { if (on) since = System.nanoTime() else at = place; state = if (on) "PLAYING" else "PAUSED"; status() }
         private fun talk(s: Socket) { val i = DataInputStream(s.getInputStream()); synchronized(door) { out = s.getOutputStream() }
             while (true) { val m = Said.read(ByteArray(i.readInt()).also { i.readFully(it) }); peer = m.from; val x = json.parseToJsonElement(m.text).jsonObject; if (m.space != Wire.BEAT) told += x; val id = x["requestId"].long?.toInt() ?: 0
-                synchronized(this) { when (x["type"].str) { "PING" -> say(Wire.BEAT, m.to, buildJsonObject { put("type", "PONG") }); "LAUNCH" -> { host(id); running = true; host(id) }
+                synchronized(this) { when (x["type"].str) { "PING" -> say(Wire.BEAT, m.to, buildJsonObject { put("type", "PONG") }); "LAUNCH" -> { host(id); if (lets) { running = true; host(id) } else { Thread.sleep(400); say(Wire.HOST, Wire.ROOT, buildJsonObject { put("type", "LAUNCH_ERROR"); put("requestId", id) }) } }
                     "GET_STATUS" -> if (m.space == Wire.HOST) host(id) else status(id)
                     "SET_VOLUME" -> { volume = x["volume"]["level"].str?.toDouble() ?: volume; host(id) }
                     "STOP" -> if (m.space == Wire.HOST) quit() else { state = "IDLE"; status(id, "CANCELLED") }
@@ -59,7 +59,7 @@ class CastTest {
     private class Mine : Engine { override var listener: Engine.Listener? = null; var at = 0L; var on = false; var song: String? = null; var loud = 1f
         override val playing get() = on; override val waiting = false; override val positionMs get() = at; override val durationMs = 5000L; override val bufferedMs = 0L; override val format: String? = null
         override fun load(p: Playable?, startMs: Long, play: Boolean) { song = p?.track?.id; at = startMs; on = play && p != null; listener?.changed() }
-        override fun next(p: Playable?) {}; override fun play() { on = true }; override fun pause() { on = false }; override fun seek(ms: Long) { at = ms }; override fun volume(v: Float) { loud = v }; override fun sound(s: SoundSettings) {}; override fun level(track: Track, lufs: Double?) {}; override fun release() {} }
+        override fun next(p: Playable?) {}; override fun play() { on = true }; override fun pause() { on = false }; override fun seek(ms: Long) { at = ms }; override fun volume(v: Float) { loud = v }; override fun sound(s: SoundSettings) {}; override fun level(track: Track, lufs: Double?) {}; override fun release() {}; override fun whole(p: Playable) = Decoded({ _, _ -> throw IOException() }, { null }, p.stream.url) }
     private class Room(val box: Box, val cast: Cast, val player: Player, val mine: Mine, val said: List<String>)
     private suspend fun till(what: String, secs: Int = 12, ok: () -> Boolean) { val t = System.nanoTime(); while (!ok()) { if (System.nanoTime() - t > secs * 1e9) fail("never: $what"); delay(20) } }
     private fun with(box: Box = Box(), stream: (Track) -> Stream = { Stream(it.id, it.quality.orEmpty()) }, f: suspend Room.() -> Unit) = runBlocking { val s = CoroutineScope(coroutineContext + SupervisorJob()); val home = File(dir, "app${System.nanoTime()}"); val mine = Mine(); val said = ArrayList<String>()
@@ -86,6 +86,10 @@ class CastTest {
         player.volume(0.7f); till("louder") { box.volume > 0.69 }; assertEquals(1f, mine.loud); player.mute(); till("mute") { box.volume == 0.0 }; player.mute(); till("as before") { box.volume > 0.69 }
         delay(1600); box.press(false); till("paused with the remote") { !player.state.value.playing }; box.press(true); till("and on") { player.state.value.playing }
         box.quit(); till("closed over there") { cast.on == null }; delay(200); assertFalse("not suddenly loud here", mine.on); assertFalse(player.state.value.playing); player.resume(); till("here") { mine.on } }
+    @Test fun aDeviceThatRefusesLeavesTheVolumeAlone() = with(Box(lets = false)) { player.play(listOf(a, b)); player.volume(0.8f); till("here") { mine.on }; cast.connect(box.device); till("asked") { box.told.any { it["type"].str == "LAUNCH" } }; delay(200)
+        assertNotNull(cast.joining); assertEquals("the sound is still here", 0.8f, player.volume, 0.01f); till("refused") { cast.joining == null && said.isNotEmpty() }
+        assertNull(cast.level); player.volume(0.6f); assertEquals(0.6f, mine.loud); assertEquals("and is kept", 0.6f, player.volume, 0.01f); assertTrue(mine.on); assertTrue(box.told.none { it["type"].str == "SET_VOLUME" }) }
+    @Test fun aSongCanBeReadWhileItSoundsElsewhere() = with { player.play(listOf(a, b)); till("here") { mine.on }; cast.connect(box.device); till("there") { box.state == "PLAYING" }; val x = Playable(a, Stream(a.id, "FLAC")); assertNull("no crossfade over there", cast.whole(x)); assertNotNull("a video is still found by its sound", cast.read(x)) }
     @Test fun aBrokenLineIsMended() = with { val long = track(sound("long.flac", secs = 20), "Long").copy(seconds = 20); player.play(listOf(long)); till("here") { mine.on }; cast.connect(box.device); till("there") { box.state == "PLAYING" && !player.state.value.waiting }; val n = box.told.count { it["type"].str == "LOAD" }
         box.line!!.close(); till("noticed") { cast.lost }; till("mended") { !cast.lost }; delay(400); assertTrue(player.state.value.playing); assertEquals("the music never stopped", n, box.told.count { it["type"].str == "LOAD" }); assertEquals(box.place * 1000, player.positionMs.toDouble(), 400.0); player.pause(); till("still obeys") { box.state == "PAUSED" } }
     @Test fun whatItCantPlayIsDecoded() = with { val high = track(sound("high.flac", "-ar", "192000", "-sample_fmt", "s32"), "High", "FLAC 24-bit 192 kHz"); player.play(listOf(high)); till("here") { mine.on }; cast.connect(box.device); till("there") { box.state == "PLAYING" && box.got.isNotEmpty() }; assertEquals("audio/wav", box.last("LOAD")["media"]["contentType"].str)

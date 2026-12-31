@@ -176,10 +176,17 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
     }
     /** One song that was picked by itself. Similar songs follow if endless music is on; otherwise it plays alone. */
     fun playSong(t: Track, from: String) { if (t.source == Source.YouTube && library.data.value.settings.autoplay) playRadio(t, from) else play(listOf(t), 0, from) }
+    /** The list whose later songs are still on their way, and the song at its present end that waits for them. */
+    private var filling: Long? = null; private var hungry: Long? = null
+    private val fills get() = filling == turn
+    /** Says that more songs of this list are coming, or that all have come. */
+    fun fill(turn: Long, on: Boolean) { if (turn != this.turn) return; filling = if (on) turn else null
+        if (!on) { val waits = hungry == generation; hungry = null; if (waits && !rest && !grows) last(); if (_queue.value.index >= 0 && _queue.value.upNext.isEmpty() && grows) grow { if (waits) next(!rest) } } }
     /** The songs of a long list that were still being fetched when it began. */
     fun extend(turn: Long, more: List<Track>) {
         if (turn != this.turn || more.isEmpty() || _queue.value.index < 0) return
         _queue.update { q -> q.copy(tracks = if (q.shuffled) q.tracks.take(q.index + 1) + spread(q.upNext + more) else q.tracks + more) }; order = order + more; again(); remember()
+        if (hungry == generation) { hungry = null; next() }
     }
     private val grows get() = _queue.value.let { it.open && !it.once && it.repeat == Repeat.Off }
     /** Whether similar songs follow what plays now. Switched off, those that came by themselves and are still ahead go again. */
@@ -212,7 +219,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
     // ---- controls
     fun toggle() = if (_state.value.playing) pause() else resume()
     fun resume() { tries = 0; if (rest) start(resting) else if (_state.value.error != null) start(positionMs) else if (coming == null) { engine.play(); sync() } }
-    fun pause() { reconnect?.cancel(); reconnect = null; loading?.takeIf { it.isActive }?.let { it.cancel(); rest = true; resting = coming ?: 0; coming = null }; engine.pause(); _state.update { it.copy(playing = false, waiting = false) }; remember() }
+    fun pause() { hungry = null; reconnect?.cancel(); reconnect = null; loading?.takeIf { it.isActive }?.let { it.cancel(); rest = true; resting = coming ?: 0; coming = null }; engine.pause(); _state.update { it.copy(playing = false, waiting = false) }; remember() }
     fun seek(ms: Long) { if (queue.value.current?.live == true) return; lastPosition = ms; if (coming != null) coming = ms else if (rest) resting = ms else engine.seek(ms.coerceIn(0, durationMs.coerceAtLeast(0))) }
     /** Repeats this song from [a] to [b]; with a beginning only it waits for the end, and without both it is over. */
     fun loop(a: Long?, b: Long?) { val t = queue.value.current ?: return; if (t.live) return; val end = durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE; val was = _loop.value?.b != null; val from = a?.coerceIn(0, (end - 1500).coerceAtLeast(0))
@@ -220,7 +227,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
         _loop.value = if (from == null) null else Loop(t.id, from, b?.coerceAtMost(end - 300)?.takeIf { it >= from + 1000 }); if (was || _loop.value?.b != null) again() }
     fun next(byHand: Boolean = true) {
         val q = _queue.value; if (q.index < 0) return
-        val i = when { !byHand && q.repeat == Repeat.One -> q.index; q.index < q.tracks.lastIndex -> q.index + 1; q.repeat == Repeat.All -> 0; else -> -1 }
+        val i = when { !byHand && q.repeat == Repeat.One -> q.index; q.index < q.tracks.lastIndex -> q.index + 1; fills -> { hungry = generation; return }; q.repeat == Repeat.All -> 0; else -> -1 }
         if (i >= 0) jump(i, byHand) else if (byHand && !grows) last() else if (byHand) grow { if (_queue.value.index < _queue.value.tracks.lastIndex) jump(_queue.value.index + 1) }
     }
     fun previous() { if (positionMs > 4000 && _queue.value.current?.live != true || _queue.value.index <= 0) { seek(0); resume() } else jump(_queue.value.index - 1) }
@@ -353,7 +360,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
     }
     /** Lets the station play on: more songs like these. */
     private fun grow(first: Boolean = false, then: () -> Unit = {}) {
-        if (!grows) return
+        if (!grows || fills) return
         growing?.takeIf { it.isActive }?.let { g -> scope.launch { g.join(); if (!g.isCancelled) then() }; return }
         val seed = _queue.value.tracks.lastOrNull { it.source == Source.YouTube } ?: return
         growing = scope.launch {
@@ -407,7 +414,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
         finish()
         if (_state.value.sleepAfterSong) { _state.update { it.copy(sleepAfterSong = false, playing = false, waiting = false) }; rest = true; resting = 0; next(false); pause(); return }
         val q = _queue.value
-        if (following() != null) next(false) else { rest = true; resting = 0; _state.update { it.copy(playing = false, waiting = false) }; /* Without a station the song can still be played again. */ if (grows && q.current?.source == Source.YouTube) grow { if (rest && _queue.value.index == q.index) next(false) } }
+        if (following() != null) next(false) else { rest = true; resting = 0; _state.update { it.copy(playing = false, waiting = false) }; /* Without a station the song can still be played again. */ if (fills) hungry = generation else if (grows && q.current?.source == Source.YouTube) grow { if (rest && _queue.value.index == q.index) next(false) } }
     }
     override fun failed(track: Track, message: String) = stopped(track, message, false)
     override fun broke(track: Track, message: String) = stopped(track, message, true)
