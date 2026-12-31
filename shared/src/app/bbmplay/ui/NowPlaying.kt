@@ -423,11 +423,11 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
             Column { Box(Modifier.fillMaxWidth().height(a), contentAlignment = Alignment.Center) { when (nav.side) { "lyrics" -> LyricsView(t); "queue" -> QueueView(); else -> StageView(t, min((w - 40.dp).value, (a - 24.dp).value).dp) } }; Spacer(Modifier.height(gap)); Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 560.dp).padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) { val room = h - a - gap; val tight = room < 330.dp
                     TitleBlock(t, false, Modifier.fillMaxWidth()); acts(); WaveBar(tall = if (tight) 28.dp else 40.dp); PlayerTransport(f, tight); foot() } } }
         else if (tv) { // The hands stay where they are; words and queue take the place of the record, and the remote always has something under it.
-            val spot = remember { mutableStateOf<FocusRequester?>(null, neverEqualPolicy()) }; val first = remember { FocusRequester() }; val panel = nav.side.takeIf { it == "lyrics" || it == "queue" }; var held by remember { mutableStateOf(false) }
-            fun hands() = spot.value?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true || runCatching { f.requestFocus() }.getOrDefault(false)
+            val grip = remember { Grip() }; val first = remember { FocusRequester() }; val panel = nav.side.takeIf { it == "lyrics" || it == "queue" }; var held by remember { mutableStateOf(false) }
+            fun hands() = grip.take() || runCatching { f.requestFocus() }.getOrDefault(false)
             var previousPanel by remember { mutableStateOf(panel) }
             LaunchedEffect(nav.menu, panel) {
-                if (nav.menu) return@LaunchedEffect
+                if (nav.menu) { grip.hold(); return@LaunchedEffect }
                 // The old queue row survives briefly during its exit animation.
                 // Put focus back on a transport control before the row disappears.
                 val returningToCover = previousPanel != null && panel == null
@@ -436,12 +436,12 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
                     withFrameMillis { }
                     if (nav.open && runCatching { f.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
                 }
-                repeat(10) { delay(70); /* Closed meanwhile, the remote belongs to the bar. */ if (!nav.open) return@LaunchedEffect; if (if (panel == "queue") runCatching { first.requestFocus() }.getOrDefault(false) else hands()) return@LaunchedEffect }; hands() }
+                repeat(10) { delay(70); /* Closed meanwhile, the remote belongs to the bar. */ if (!nav.open) return@LaunchedEffect; if (grip.back()) return@LaunchedEffect; if (if (panel == "queue") runCatching { first.requestFocus() }.getOrDefault(false) else hands()) return@LaunchedEffect }; hands() }
             LaunchedEffect(held, nav.menu) { if (!held && !nav.menu) { delay(240); if (nav.open) hands() } }
-            Row(Modifier.fillMaxSize().padding(horizontal = 51.dp).onFocusChanged { held = it.hasFocus }, verticalAlignment = Alignment.CenterVertically) {
+            Gripped(grip) { Row(Modifier.fillMaxSize().gripped(grip).padding(horizontal = 51.dp).onFocusChanged { held = it.hasFocus }, verticalAlignment = Alignment.CenterVertically) {
                 AnimatedContent(panel, Modifier.weight(1.08f).fillMaxHeight().focusGroup(), transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(130)) }, label = "side") { v -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { when (v) { "queue" -> QueueView(Modifier.padding(top = 30.dp), pad = 12.dp, focus = first); "lyrics" -> LyricsView(t, size = 34f, pad = 12.dp); else -> StageView(t, min(h.value - 48, w.value * 0.44f).dp) } } }
                 Spacer(Modifier.width(44.dp))
-                CompositionLocalProvider(LocalSpot provides spot) { Column(Modifier.weight(1f).focusGroup(), horizontalAlignment = Alignment.CenterHorizontally) { Row(verticalAlignment = Alignment.CenterVertically) { if (panel != null) { Art(t.art, Modifier.size(78.dp), RoundedCornerShape(16.dp), 300); Spacer(Modifier.width(16.dp)) }; TitleBlock(t, panel == null, Modifier.weight(1f)) }
+                Column(Modifier.weight(1f).focusGroup(), horizontalAlignment = Alignment.CenterHorizontally) { Row(verticalAlignment = Alignment.CenterVertically) { if (panel != null) { Art(t.art, Modifier.size(78.dp), RoundedCornerShape(16.dp), 300); Spacer(Modifier.width(16.dp)) }; TitleBlock(t, panel == null, Modifier.weight(1f)) }
                     Spacer(Modifier.height(10.dp)); line(); Spacer(Modifier.height(10.dp)); WaveBar(); Spacer(Modifier.height(10.dp)); Transport(66.dp, f); Spacer(Modifier.height(18.dp)); Tools(t); Spacer(Modifier.height(12.dp)); Row(verticalAlignment = Alignment.CenterVertically) { SoundLine(t); CastLine(); SleepLine(); SpeedLine(); Spacer(Modifier.width(12.dp)); Hint("Back", if (panel == null || nav.leads) "mini player" else "player") } } } } }
         else if (beside) { val tiny = h < 330.dp; val pad = if (tv) 48.dp else if (w > 900.dp) 40.dp else 20.dp; val wantSide = nav.side; val panel = if (wantSide == "cover") null else wantSide; val gapW = if (bend != null && !bend.level) with(den) { (bend.to - bend.from).toDp() } + 24.dp else if (w > 900.dp) 52.dp else 24.dp
             Column { if (!tiny && !tv && !touch) top(Modifier) else if (tv) Spacer(Modifier.height(26.dp)) else Spacer(Modifier.height(14.dp)); Row(Modifier.weight(1f).padding(horizontal = pad), verticalAlignment = Alignment.CenterVertically) { val room = h - (if (tiny || tv || touch) 24.dp else 64.dp)

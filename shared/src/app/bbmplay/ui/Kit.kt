@@ -72,8 +72,8 @@ fun Modifier.tap(shape: Shape = RoundedCornerShape(14.dp), sink: Float = 0.96f, 
     val size1 = if (down) sink - (if (further) 0.035f else 0f) else if (lit) grow else 1f; val z = remember { Way(size1, scope) }; if (z.goal != size1) SideEffect { z.to(size1, spring(dampingRatio = 0.7f, stiffness = 700f)) }
     // The mouse is watched beside the composition: rows that run past below it are not built anew.
     val glow = remember { Way(if (lit) 1f else 0f, scope) }; SideEffect { i.hover = { glow.to(if (lit) 1f else if (i.over) 0.35f else 0f, tween(140)) }; i.hover() }
-    val spot = LocalSpot.current; val me = if (spot != null) remember { FocusRequester() } else null; val kept = LocalKept.current; val id = if (kept != null) currentCompositeKeyHashCode.hashCode() else 0; if (kept != null && spot != null) DisposableEffect(Unit) { if (spot.value == null && kept.intValue == id) spot.value = me; onDispose { } }
-    this.then(if (spot != null) Modifier.focusRequester(me!!).onFocusChanged { if (it.isFocused) { spot.value = me; kept?.intValue = id } } else Modifier).then(if (deep) Modifier.deep(shape) { z.value } else Modifier.graphicsLayer { scaleX = z.value; scaleY = z.value })
+    val spot = LocalSpot.current; val me = if (spot != null) remember { FocusRequester() } else null; val kept = LocalKept.current; val here = if (kept != null && me != null) kept.here(me) else null
+    this.then(if (spot != null) Modifier.focusRequester(me!!).onFocusChanged { if (it.isFocused) spot.value = me }.then(if (here != null) Modifier.listed(kept!!, here) else Modifier) else Modifier).then(if (deep) Modifier.deep(shape) { z.value } else Modifier.graphicsLayer { scaleX = z.value; scaleY = z.value })
         .drawWithContent { drawContent(); val g = glow.value; if (g > 0f) { val o = shape.createOutline(size, layoutDirection, this)
             if (!lit || !ring) drawOutline(o, p.text.copy(alpha = 0.10f * g)); if (lit && ring) { if (out) { val e = 4.5.dp.toPx(); translate(-e, -e) { drawOutline(shape.createOutline(Size(size.width + 2 * e, size.height + 2 * e), layoutDirection, this), p.text.copy(alpha = g), style = Stroke(2.5.dp.toPx())) } } else { if (tv) drawOutline(o, p.ground.copy(alpha = 0.6f * g), style = Stroke(7.dp.toPx())); drawOutline(o, p.text.copy(alpha = g), style = Stroke((if (tv) 3.5f else 2.5f).dp.toPx())) } } } }
         // The Menu key of a remote is the short way to what a long OK opens.
@@ -82,6 +82,14 @@ fun Modifier.tap(shape: Shape = RoundedCornerShape(14.dp), sink: Float = 0.96f, 
         .let { m -> if (hold != null) m.pointerInput(hold) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) { e.changes.forEach { it.consume() }; hold() } } } } else m }
 }
 
+/** In the player and the search: where the remote is, and where it was as a sheet opened. As the sheet closes, the system hands the remote to the first thing there is; the sheet gives it back to its own key. */
+internal class Grip { val spot = mutableStateOf<FocusRequester?>(null, neverEqualPolicy()); val kept = Kept(); private var held: FocusRequester? = null; /** What the page showed then. */ var of = ""
+    fun hold() { if (held == null) held = spot.value }
+    /** Back to the key a sheet was opened from. */ fun back() = held.land().also { if (it) held = null }
+    fun take() = (back() || spot.value.land() || kept.nearest().land()).also { if (it) held = null }
+    fun forget() { held = null; spot.value = null; kept.forget() } }
+@Composable internal fun Gripped(grip: Grip, content: @Composable () -> Unit) = CompositionLocalProvider(LocalSpot provides grip.spot, LocalKept provides grip.kept, content = content)
+internal fun Modifier.gripped(grip: Grip) = onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) grip.kept.mark(); false }
 /** On a television: a row that ends before the edge of the page. At its end Right goes nowhere, instead of on to whatever lies further that way in another row. */
 internal fun Modifier.lane(): Modifier = focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange() } }
 
@@ -92,9 +100,26 @@ internal fun Modifier.stop(shape: Shape): Modifier = composed { if (LocalForm.cu
 /** On a television: a place where the page notes what the remote was on last. */
 val LocalSpot = staticCompositionLocalOf<MutableState<FocusRequester?>?> { null }
 /** For what takes the remote without being a button: the page notes it as the last place, too. */
-internal fun Modifier.spotted(): Modifier = composed { val spot = LocalSpot.current ?: return@composed this; val me = remember { FocusRequester() }; focusRequester(me).onFocusChanged { if (it.hasFocus) spot.value = me } }
-/** The same, kept with the page while others lie over it: Back returns to the very tile one opened. */
-val LocalKept = staticCompositionLocalOf<MutableIntState?> { null }
+internal fun Modifier.spotted(): Modifier = composed { val spot = LocalSpot.current ?: return@composed this; val me = remember { FocusRequester() }; val kept = LocalKept.current; val here = kept?.here(me); focusRequester(me).onFocusChanged { if (it.hasFocus) spot.value = me }.then(if (here != null) Modifier.listed(kept, here) else Modifier) }
+/** Something on the page that the remote can be on, and where it lies. */
+internal class Here(val way: FocusRequester, val id: Int) { var at: LayoutCoordinates? = null; fun box() = at?.takeIf { it.isAttached }?.boundsInRoot() }
+/** What the remote was on, kept with the page while others lie over it. Back returns to the very tile one opened, and when that has gone away, as a song does that is taken out of a list, the remote goes on with what lies in its place. */
+@Stable internal class Kept(var id: Int = 0, private var x: Float = -1f, private var y: Float = -1f, private var w: Float = 0f) { val all = LinkedHashSet<Here>(); var on: Here? = null
+    /** Whether the remote was on this page before. */ val known get() = x >= 0
+    /** Whether what it was on is there again; a page may still be filling. */ fun back() = all.any { it.id == id && it.box()?.isEmpty == false }
+    fun forget() { on = null; x = -1f }
+    /** Notes where the remote is, before a key changes anything. */
+    fun mark() { val h = on ?: return; val b = h.box() ?: return; if (b.isEmpty) return; id = h.id; x = b.left; y = b.center.y; w = b.width }
+    /** What is nearest to where the remote was, first among its like. */
+    fun nearest(): FocusRequester? { if (x < 0) return null; val l = all.mapNotNull { h -> h.box()?.takeIf { !it.isEmpty }?.let { h to it } }; val like = l.filter { it.first.id == id }
+        // What lies in the same row comes before what lies above or below it, and a song before a small key.
+        return like.ifEmpty { l }.minByOrNull { (_, b) -> abs(b.left - x) + 4 * abs(b.center.y - y) + abs(b.width - w) }?.first?.way }
+    companion object { val Saver = androidx.compose.runtime.saveable.listSaver<Kept, Any>({ it.mark(); listOf(it.id, it.x, it.y, it.w) }, { Kept(it[0] as Int, it[1] as Float, it[2] as Float, it[3] as Float) }) } }
+@Composable internal fun Kept.here(me: FocusRequester): Here { val id = currentCompositeKeyHashCode.hashCode(); val h = remember { Here(me, id) }; DisposableEffect(this) { all += h; onDispose { all -= h } }; return h }
+internal fun Modifier.listed(kept: Kept, h: Here) = onFocusChanged { if (it.hasFocus) kept.on = h }.onPlaced { h.at = it }
+/** To exactly this thing. A row that is entered may lead to its first tile instead; asked again from within the row, it goes where it was sent. */
+internal fun FocusRequester?.land(): Boolean = this != null && runCatching { requestFocus() && requestFocus() }.getOrDefault(false)
+internal val LocalKept = staticCompositionLocalOf<Kept?> { null }
 /** Whether the window can be seen at all. */
 val LocalAwake = compositionLocalOf { true }
 val LocalHaze = staticCompositionLocalOf<HazeState?> { null }

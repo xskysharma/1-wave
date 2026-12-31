@@ -76,13 +76,13 @@ private fun shortName(t: Track): String = Radio.frequency(t.title)?.first ?: t.t
                 // The search and the menu lie at the thumb, one on each side of the bar.
                 Row(Modifier.widthIn(max = 500.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { FootKey(Icons.Rounded.Search, "Find a station") { stationSought = true; nav.close(); nav.go(Page.RadioPage) }; Box(Modifier.weight(1f)) { HomeAndFaces(true) }; FootKey(Icons.Rounded.MoreHoriz, "More") { menu(Menu.ForSong(t, playing = true)) } } } } }
             val bend = app.fold?.takeIf { it.level && !tv }
-            if (tv) { val spot = remember { mutableStateOf<FocusRequester?>(null, neverEqualPolicy()) }; var held by remember { mutableStateOf(false) }
-                fun hands() = spot.value?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true || runCatching { play.requestFocus() }.getOrDefault(false)
-                LaunchedEffect(nav.menu, side) { if (nav.menu) return@LaunchedEffect; repeat(10) { delay(70); if (!nav.open) return@LaunchedEffect; if (if (side) runCatching { chosen.requestFocus() }.getOrDefault(false) else hands()) return@LaunchedEffect } }
+            if (tv) { val grip = remember { Grip() }; var held by remember { mutableStateOf(false) }
+                fun hands() = grip.take() || runCatching { play.requestFocus() }.getOrDefault(false)
+                LaunchedEffect(nav.menu, side) { if (nav.menu) { grip.hold(); return@LaunchedEffect }; repeat(10) { delay(70); if (!nav.open) return@LaunchedEffect; if (grip.back()) return@LaunchedEffect; if (if (side) runCatching { chosen.requestFocus() }.getOrDefault(false) else hands()) return@LaunchedEffect } }
                 LaunchedEffect(held, nav.menu) { if (!held && !nav.menu) { delay(240); if (nav.open) hands() } }
-                Row(Modifier.fillMaxSize().padding(horizontal = 51.dp, vertical = 27.dp).onFocusChanged { held = it.hasFocus }, Arrangement.spacedBy(36.dp), Alignment.CenterVertically) {
+                Gripped(grip) { Row(Modifier.fillMaxSize().gripped(grip).padding(horizontal = 51.dp, vertical = 27.dp).onFocusChanged { held = it.hasFocus }, Arrangement.spacedBy(36.dp), Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).fillMaxHeight().focusGroup()) { if (side) stations(Modifier.fillMaxSize()) else Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) { screen(Modifier.fillMaxWidth(), 64f); Sound(s.playing && !s.waiting, Modifier.weight(1f).fillMaxWidth()) } }
-                    CompositionLocalProvider(LocalSpot provides spot) { Column(Modifier.weight(1f).fillMaxHeight().focusGroup(), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) {
+                    Column(Modifier.weight(1f).fillMaxHeight().focusGroup(), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) {
                         if (side) screen(Modifier.fillMaxWidth(), 40f)
                         scale(Modifier.fillMaxWidth()); hands(false); if (!side) keys(Modifier.fillMaxWidth())
                         Row(verticalAlignment = Alignment.CenterVertically) { Pill(if (side) "Receiver" else "Stations", if (side) Icons.Rounded.Radio else Icons.AutoMirrored.Rounded.QueueMusic) { nav.side = if (side) "cover" else "queue" }; Spacer(Modifier.width(12.dp)); Hint("Back", if (!side || nav.leads) "mini player" else "receiver") } } } } }

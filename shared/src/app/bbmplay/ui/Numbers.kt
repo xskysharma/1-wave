@@ -151,11 +151,13 @@ private fun count(app: Bbm, h: List<Play>, span: Int, today: LocalDate): Counted
     return Counted(span, today, numbers(h, app.library.lookBack(start?.let(::ms) ?: 0L), start?.let(::ms), start?.let { back(it.atStartOfDay()).atZone(zone).toInstant().toEpochMilli() }, back(LocalDateTime.now(zone)).atZone(zone).toInstant().toEpochMilli(), known(app.library.data.value), zone)) }
 
 // ---- looking back
+/** What was counted last. Coming back to the page shows it at once, and the page stands where one left it. */
+private var counted: Pair<List<*>, Counted>? = null
 @Composable
 fun LookBack() { val app = LocalApp.current; val h by app.library.history.collectAsState(); val p = paint; val still = LocalStill.current; var span by rememberSaveable { mutableIntStateOf(1) }
-    val today = LocalDate.now(); var got by remember { mutableStateOf(if (still) count(app, h, span, today) else null) }
+    val today = LocalDate.now(); var got by remember { mutableStateOf(if (still) count(app, h, span, today) else counted?.takeIf { it.first === h && it.second.span == span && it.second.today == today }?.second) }
     // Years of listening take a moment to count, so that is done aside and the page stays smooth.
-    LaunchedEffect(h, span, today) { got = if (still) count(app, h, span, today) else withContext(Dispatchers.Default) { count(app, h, span, today) } }
+    LaunchedEffect(h, span, today) { got = if (still) count(app, h, span, today) else withContext(Dispatchers.Default) { count(app, h, span, today) }.also { counted = h to it } }
     var cut by rememberSaveable(span) { mutableIntStateOf(0) }; var more by rememberSaveable { mutableStateOf(false) }; var allSongs by rememberSaveable { mutableStateOf(false) }
     // The new numbers come in from the side the hand has pulled them from.
     val slide = remember { Animatable(0f) }; var from by remember { mutableIntStateOf(span) }
