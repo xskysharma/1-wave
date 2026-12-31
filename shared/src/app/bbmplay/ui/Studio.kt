@@ -171,9 +171,9 @@ fun Toggle(name: String, about: String, on: Boolean, change: () -> Unit) = Row(M
     Column(Modifier.weight(1f)) { T(name, Type.item, lines = 2); if (about.isNotEmpty()) T(about, Type.small, color = paint.soft, lines = 3) }; Spacer(Modifier.width(16.dp)); Switch(on)
 }
 @Composable
-fun Choice(name: String, options: List<String>, chosen: Int, about: String? = null, pick: (Int) -> Unit) {
+fun Choice(name: String, options: List<String>, chosen: Int, about: String? = null, also: List<List<String>> = emptyList(), pick: (Int) -> Unit) {
     val menu = LocalMenu.current
-    Row(Modifier.fillMaxWidth().found(name).tap(RoundedCornerShape(16.dp), sink = 0.985f) { menu(Menu.Pick(name, options, chosen, pick)) }.padding(vertical = 14.dp, horizontal = inset()), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().found(name).tap(RoundedCornerShape(16.dp), sink = 0.985f) { menu(Menu.Pick(name, options, chosen, also, pick)) }.padding(vertical = 14.dp, horizontal = inset()), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { T(name, Type.item, lines = 2); if (about != null) T(about, Type.small, color = paint.soft, lines = 3) }; Spacer(Modifier.width(12.dp)); T(options.getOrElse(chosen) { "" }, Type.item, color = paint.accent); Ic(Icons.Rounded.UnfoldMore, 20.dp, paint.faint)
     }
 }

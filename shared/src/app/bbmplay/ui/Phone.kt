@@ -45,7 +45,7 @@ private suspend fun playCard(app: Bbm, c: Card) {
     val app = LocalApp.current; val day = daytime()
     Column(Modifier.fillMaxWidth().padding(horizontal = side())) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Crest(tall = 40.dp); Spacer(Modifier.weight(1f)); /* Raised keys stand far enough apart that no shade falls on the next one. */ Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) { Stands { updates(); NumbersB() }; GearB() }
+            Crest(tall = 40.dp); Spacer(Modifier.weight(1f)); Stands { updates(); NumbersB() }; GearB()
         }
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             T(day.words, if (LocalLow.current) Type.title.copy(fontSize = 24.sp) else Type.title, Modifier.weight(1f, false).semantics { heading() })
@@ -54,11 +54,11 @@ private suspend fun playCard(app: Bbm, c: Card) {
     }
 }
 
-/** The name of a section and, where there is more of it, the way there. */
+/** The name of a section and, where there is more of it, an arrow that leads there. */
 @Composable internal fun PhoneHeading(title: String, more: (() -> Unit)? = null, action: String = "See all") {
     Row(Modifier.fillMaxWidth().padding(start = side(), end = side() - 10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         T(title, Type.head.copy(fontSize = 22.sp, lineHeight = 28.sp), Modifier.weight(1f).semantics { heading() }, lines = 2)
-        if (more != null) Box(Modifier.heightIn(min = 48.dp).tap(RoundedCornerShape(16.dp), label = "$action, $title", onClick = more).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { T(action, Type.item.copy(fontSize = 14.5.sp), color = paint.accent) }
+        if (more != null) Box(Modifier.heightIn(min = 48.dp).tap(RoundedCornerShape(16.dp), label = "$action, $title", onClick = more).semantics { contentDescription = "$action, $title" }.widthIn(min = 48.dp), contentAlignment = Alignment.CenterEnd) { Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 26.dp, paint.text, Modifier.padding(end = 6.dp)) }
     }
 }
 @Composable internal fun shelfMore(s: Shelf): (() -> Unit)? { val nav = LocalApp.current.nav
@@ -111,18 +111,38 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
     }
 }
 
+/** How wide a cover stands in a row of Home, and how round. */
+@Composable private fun tileWide() = if (LocalLow.current) 112.dp else 138.dp
+private val TileShape = RoundedCornerShape(22.dp)
+/** A picture and its name below it: nothing lies on the picture. A longer press offers all the rest, playing it at once too. */
+@Composable private fun QuietTile(title: String, sub: String?, open: String, hold: () -> Unit, go: () -> Unit, picture: @Composable (Dp) -> Unit) { val w = tileWide()
+    Column(Modifier.width(w).tap(TileShape, sink = 0.97f, label = open, hold = hold, onClick = go)) { picture(w)
+        T(title, Type.item.copy(fontSize = 14.5.sp), Modifier.padding(top = 9.dp)); if (!sub.isNullOrBlank()) T(sub, Type.small.copy(fontSize = 12.5.sp), color = paint.soft) } }
+@Composable private fun CardTile(c: Card) { val app = LocalApp.current; val menu = LocalMenu.current
+    // The singer of an album is told, all else speaks for itself.
+    val by = if (c.kind == Kind.Album) c.subtitle.split(" • ").lastOrNull { x -> x.any { !it.isDigit() } } else null
+    QuietTile(c.title, by, "Open ${c.title}", { menu(Menu.ForCard(c)) }, { app.open(c) }) { w -> Art(c.art, Modifier.size(w), TileShape, 480, icon(c.kind)) } }
+
+/** The lists one has made and those one keeps. */
+@Composable internal fun PhonePlaylists(own: List<Playlist>, kept: List<Card>) {
+    val app = LocalApp.current; val menu = LocalMenu.current; val st = rememberLazyListState()
+    Column { PhoneHeading("Your playlists", { app.nav.go(Page.Mine) })
+        LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            items(own.size, key = { "own" + own[it].id }) { i -> val l = own[i]; QuietTile(l.name, null, "Open ${l.name}", { menu(listMenu(app, l.name, l.tracks, l, menu)) }, { app.nav.go(Page.OwnList(l.id)) }) { w -> Cover(l, w, TileShape) } }
+            items(kept.size, key = { "kept" + kept[it].id }) { CardTile(kept[it]) }
+        }
+    }
+}
+
 @Composable internal fun PhoneRecents(recent: List<Track>) {
-    val app = LocalApp.current; val menu = LocalMenu.current; val st = rememberLazyListState(); val shape = RoundedCornerShape(22.dp)
+    val app = LocalApp.current; val menu = LocalMenu.current; val st = rememberLazyListState()
     // The song in the player is on the page and in the bar already; it is not shown a third time.
     val q by app.player.queue.collectAsState(); val now = q.current?.id ?: recent.firstOrNull()?.id
     val picks = remember(recent, now) { recent.filter { it.id != now }.distinctBy { it.id }.take(16) }; if (picks.isEmpty()) return
     Column { PhoneHeading("Recently played")
-        LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(picks.size, key = { picks[it].id }) { i -> val t = picks[i]
-                Column(Modifier.width(124.dp).tap(shape, label = "Play ${t.title}", hold = { menu(Menu.ForSong(t)) }) { app.player.play(picks, i, "Play it again") }) {
-                    Art(t.art, Modifier.fillMaxWidth().aspectRatio(1f), shape, 400)
-                    T(t.title, Type.item.copy(fontSize = 15.sp), Modifier.padding(top = 9.dp)); T(t.artist, Type.small.copy(fontSize = 13.sp), color = paint.soft)
-                }
+                QuietTile(t.title, t.artist, "Play ${t.title}", { menu(Menu.ForSong(t)) }, { app.player.play(picks, i, "Play it again") }) { w -> Art(t.art, Modifier.size(w), TileShape, 480) }
             }
         }
     }
@@ -134,13 +154,13 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
             Sign(Icons.Rounded.Person, 48.dp); Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { T("Make it yours", Type.item); T("Pick the artists you love", Type.small, color = paint.soft, lines = 2) }; Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 24.dp, paint.soft) }
         return }
     val st = rememberLazyListState()
-    Column { PhoneHeading("Your artists", edit, if (fresh) "Pick artists" else "Edit")
+    Column { PhoneHeading(if (fresh) "Top artists" else "Your artists", edit, if (fresh) "Pick artists" else "Edit")
         LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side() - 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { items(artists.size) { circle(artists[it]) } } }
 }
 
 /** A shelf: songs as soft rows, four to a hand's width; singers round; albums and lists as large covers. */
 @Composable internal fun PhoneShelf(s: Shelf) {
-    val app = LocalApp.current; val menu = LocalMenu.current; val st = rememberLazyListState()
+    val app = LocalApp.current; val st = rememberLazyListState()
     val songs = remember(s.entries) { s.entries.filterIsInstance<Song>() }
     if (s.entries.isEmpty()) return
     Column(Modifier.fillMaxWidth()) {
@@ -149,17 +169,11 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
             val rows = 4; val tracks = remember(songs) { songs.map { it.track } }; val snap = rememberSnapFlingBehavior(st)
             Room { room -> val w = if (songs.size > rows) room - side() * 2 - 14.dp else room - side() * 2
                 LazyRow(Modifier.grab(st, true, fling = snap), st, PaddingValues(start = side() - 6.dp, end = side() - 6.dp, bottom = 10.dp), flingBehavior = snap) { items((songs.size + rows - 1) / rows) { c -> Column(Modifier.width(w + 12.dp)) {
-                    for (i in c * rows until minOf((c + 1) * rows, songs.size)) SongRow(tracks[i], number = songs[i].rank, pad = 10.dp) { app.player.play(tracks, i, s.title, after = After.Similar) } } } } }
+                    for (i in c * rows until minOf((c + 1) * rows, songs.size)) SongRow(tracks[i], number = songs[i].rank, pad = 6.dp, card = true) { app.player.play(tracks, i, s.title, after = After.Similar) } } } } }
         } else LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(s.entries.size) { i -> when (val e = s.entries[i]) {
                 is Song -> VideoTile(e.track, 226.dp) { app.player.playSong(e.track, s.title) }
-                is Tile -> if (e.card.kind == Kind.Artist) FaceTile(e.card, 116.dp) else { val c = e.card; val shape = RoundedCornerShape(24.dp)
-                    Column(Modifier.width(168.dp)) {
-                        Box { Art(c.art, Modifier.tap(shape, hold = { menu(Menu.ForCard(c)) }, label = c.title) { app.open(c) }.fillMaxWidth().aspectRatio(1f), shape, 544, icon(c.kind))
-                            if (c.kind == Kind.Album || c.kind == Kind.Playlist) PlayDisc(c, 40.dp, Modifier.align(Alignment.BottomEnd).padding(5.dp)) }
-                        T(c.title, Type.item, Modifier.padding(top = 10.dp), lines = 2)
-                        if (c.subtitle.isNotEmpty()) T(c.subtitle.removePrefix("Album • ").removePrefix("Playlist • "), Type.small, color = paint.soft)
-                    } }
+                is Tile -> if (e.card.kind == Kind.Artist) FaceTile(e.card, 116.dp) else CardTile(e.card)
             } }
         }
     }

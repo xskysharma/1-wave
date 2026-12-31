@@ -40,7 +40,7 @@ internal fun FreeMusicView(part: Int, go: (Int) -> Unit) {
         else Commons.Pick.entries[pick].let { p -> listOf(load("commons:${p.name}", 24 * 60) { Shelf(p.label, Commons.of(p).map { Song(it) }) }) }
     }
     val states = shelves.map { it.state.value }; val failed = states.filterIsInstance<Load.Failed>()
-    Rows(contentPadding = pads(), verticalArrangement = Arrangement.spacedBy(if (albums) 22.dp else 0.dp)) {
+    Rows(contentPadding = pads(), verticalArrangement = Arrangement.spacedBy(if (albums) Air.part else 0.dp)) {
         item {
             PageTop(if (albums) "Free albums" else "Free classical")
             T(if (albums) "Whole albums in FLAC that their labels give away. Yours to keep, on the terms shown with each." else "Recordings in FLAC that are free for everyone. The licence is in the menu of each.", Type.body, Modifier.padding(horizontal = side(), vertical = 4.dp).widthIn(max = 700.dp), paint.soft, 4)

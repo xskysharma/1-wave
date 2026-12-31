@@ -34,6 +34,10 @@ private val radioTags by lazy { Kinds.map { it.tag to it.name } + listOf("hiphop
 private val radioLanguages = listOf("Any language", "Hindi", "English", "Punjabi", "Urdu", "Bengali", "Tamil", "Telugu", "Marathi", "Gujarati", "Kannada", "Malayalam", "Nepali", "Arabic", "French", "Spanish", "German", "Italian", "Portuguese", "Russian", "Japanese", "Korean", "Chinese", "Turkish", "Dutch", "Indonesian")
 private val radioSorts = listOf("Clicks", "Trend", "Votes", "Name")
 private val radioCountries by lazy { listOf("" to "All countries") + java.util.Locale.getISOCountries().map { it to java.util.Locale("", it).getDisplayCountry(java.util.Locale.ENGLISH) }.sortedBy { it.second } }
+/** What people type for a country besides its name: its codes, and what it is called in daily life. */
+internal val countryWords by lazy { radioCountries.map { wordsFor(it.first) } }
+private val moreWords = mapOf("GB" to listOf("UK", "England", "Britain", "Scotland", "Wales"), "US" to listOf("America"), "AE" to listOf("UAE", "Emirates", "Dubai"), "NL" to listOf("Holland"), "TR" to listOf("Turkey"), "MM" to listOf("Burma"), "CZ" to listOf("Czech Republic"), "CI" to listOf("Ivory Coast"), "IN" to listOf("Bharat", "Hindustan"))
+internal fun wordsFor(c: String) = if (c.isEmpty()) emptyList() else listOfNotNull(c, runCatching { java.util.Locale("", c).isO3Country }.getOrNull()?.takeIf { it.isNotEmpty() }) + moreWords[c].orEmpty()
 private const val MINE = 0; private const val NEAR = 1; private const val LOSSLESS = 2; private const val WORLD = 3
 /** So many stations stand in the row at the top; the list below goes on after them. */
 private const val TOP = 12
@@ -88,14 +92,14 @@ fun RadioView() {
             item("kinds", "kinds") { KindRow(tag, ::kind) }
         }
         item("tabs", "tabs") {
-            Heading(listTitle, modifier = Modifier.padding(top = 14.dp))
+            Heading(listTitle, modifier = Modifier.padding(top = Air.part - Air.head))
             Segments(listOf("Mine", "Near you", "Lossless", "World"), pick, Modifier.padding(horizontal = side()).widthIn(max = 580.dp).fillMaxWidth(), 48.dp) { pick = it; if (it == NEAR || it == WORLD) country = 0 }
             if (pick != MINE && filters) {
                 Spacer(Modifier.height(10.dp))
                 Chips(listOf(if (tag == 0) "All kinds" else radioTags[tag - 1].second, radioLanguages[language], if (pick == NEAR) "Near you · $code" else radioCountries[country].second, "Sort · " + radioSorts[sort], if (descending) "↓ Descending" else "↑ Ascending", "Reset"), -1) { when (it) {
                     0 -> menu(Menu.Pick("Kind of station", listOf("All kinds") + radioTags.map { t -> t.second }, tag) { i -> tag = i })
                     1 -> menu(Menu.Pick("Station language", radioLanguages, language) { i -> language = i })
-                    2 -> menu(Menu.Pick("Country", radioCountries.map { c -> c.second }, if (pick == NEAR) radioCountries.indexOfFirst { c -> c.first == code } else country) { i -> country = i; if (pick == NEAR) pick = WORLD })
+                    2 -> menu(Menu.Pick("Country", radioCountries.map { c -> c.second }, if (pick == NEAR) radioCountries.indexOfFirst { c -> c.first == code } else country, countryWords) { i -> country = i; if (pick == NEAR) pick = WORLD })
                     3 -> menu(Menu.Pick("Sort stations by", radioSorts, sort) { i -> sort = i; descending = i != 3 })
                     4 -> descending = !descending
                     else -> { tag = 0; language = 0; country = 0; sort = 0; descending = true; pick = WORLD; q = ""; ask = "" } } }
@@ -129,28 +133,29 @@ fun RadioView() {
 private fun LazyListScope.stationRows(l: List<Station>, now: String?, saved: List<Track>, play: (Track) -> Unit) {
     items((l.size + 1) / 2, { "s:" + l[it * 2].track.id }, { "station" }) { i -> Room { room ->
         val pair = l.subList(i * 2, minOf(i * 2 + 2, l.size)); val row = @Composable { s: Station, m: Modifier -> StationRow(s, s.track.id == now, saved.any { it.id == s.track.id }, m) { play(s.track) } }
-        if (room > 740.dp) Row(Modifier.padding(horizontal = side() - 8.dp), Arrangement.spacedBy(20.dp)) { pair.forEach { row(it, Modifier.weight(1f)) }; if (pair.size == 1) Spacer(Modifier.weight(1f)) }
-        else Column(Modifier.padding(horizontal = side() - 8.dp)) { pair.forEach { row(it, Modifier) } } } }
+        val rim = side() - if (LocalForm.current == Form.Tv) 8.dp else 0.dp
+        if (room > 740.dp) Row(Modifier.padding(horizontal = rim), Arrangement.spacedBy(if (LocalForm.current == Form.Tv) 20.dp else 14.dp)) { pair.forEach { row(it, Modifier.weight(1f)) }; if (pair.size == 1) Spacer(Modifier.weight(1f)) }
+        else Column(Modifier.padding(horizontal = rim)) { pair.forEach { row(it, Modifier) } } } }
 }
 
 /** One station: its round picture, what it is, a star that keeps it, and the sign that starts it. The star is reached from the row with Right. */
 @Composable private fun StationRow(s: Station, now: Boolean, kept: Boolean, modifier: Modifier = Modifier, play: () -> Unit) {
-    val app = LocalApp.current; val menu = LocalMenu.current; val p = paint; val t = s.track; val sh = RoundedCornerShape(24.dp)
+    val app = LocalApp.current; val menu = LocalMenu.current; val p = paint; val t = s.track; val tv = LocalForm.current == Form.Tv; val sh = if (tv) RoundedCornerShape(24.dp) else Air.row
     // On a narrow phone the place says more than the country, and the sound's format is found in the player.
     val wide = LocalWide.current || LocalForm.current == Form.Tv; val near = listOfNotNull(s.place, s.language, s.kind)
     val about = if (wide || near.isEmpty()) listOfNotNull(t.artist.ifEmpty { null }, t.quality?.takeIf { !t.lossless }).joinToString(" • ") else near.joinToString(" • ")
-    Row(modifier.fillMaxWidth().padding(vertical = 3.dp).clip(sh).background(if (now) p.text.copy(.09f) else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).tap(sh, sink = .985f, label = "Play ${t.title}", hold = { menu(Menu.ForSong(t)) }, onClick = play).padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            PlaySign(now, 40.dp, first = true) { StationLogo(t, 54.dp, CircleShape) }
-            Column(Modifier.weight(1f).padding(start = 13.dp)) {
-                T(t.title, Type.item, color = if (now) p.accent else p.text)
-                Row(verticalAlignment = Alignment.CenterVertically) { if (t.lossless) { Tag("LOSSLESS"); Spacer(Modifier.width(6.dp)) }; T(about, Type.small, color = p.soft) }
+    Row(modifier.fillMaxWidth().then(if (tv) Modifier.padding(vertical = 3.dp).clip(sh).background(if (now) p.text.copy(.09f) else Color.Transparent) else Modifier.padding(vertical = Air.seam / 2).softCard(sh, now, cut = false)), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).tap(sh, sink = .985f, label = "Play ${t.title}", hold = { menu(Menu.ForSong(t)) }, onClick = play).padding(start = if (tv) 8.dp else Air.inner, top = if (tv) 8.dp else Air.inner, bottom = if (tv) 8.dp else Air.inner, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            PlaySign(now, 40.dp, first = true) { StationLogo(t, if (tv) 54.dp else Air.cover, CircleShape) }
+            Column(Modifier.weight(1f).padding(start = Air.text)) {
+                T(t.title, rowName(), color = if (now) p.accent else p.text)
+                Row(verticalAlignment = Alignment.CenterVertically) { if (t.lossless) { Tag("LOSSLESS"); Spacer(Modifier.width(6.dp)) }; T(about, rowSmall(), color = p.soft) }
             }
             if (s.plays > 0 && LocalWide.current) Plays(s.plays, p.soft, Modifier.padding(start = 10.dp))
         }
         RoundB(if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (kept) "Remove from your stations" else "Keep this station", 42.dp, 21.dp, if (kept) starred(p) else p.soft) { keepStation(app, t, menu) }
-        if (LocalForm.current != Form.Tv) Box(Modifier.padding(start = 2.dp, end = 8.dp).tap(CircleShape, sink = .88f, onClick = play).semantics { contentDescription = if (now) "Play or pause ${t.title}" else "Start ${t.title}" }) { PlaySign(now, 40.dp) }
-        else Spacer(Modifier.width(8.dp))
+        if (!tv && (now || LocalForm.current == Form.Desk || LocalWide.current)) Box(Modifier.padding(start = 2.dp, end = 10.dp).tap(CircleShape, sink = .88f, onClick = play).semantics { contentDescription = if (now) "Play or pause ${t.title}" else "Start ${t.title}" }) { PlaySign(now, 40.dp) }
+        else Spacer(Modifier.width(if (tv) 8.dp else 4.dp))
     }
 }
 /** Gold, as deep as the page asks for. */

@@ -40,21 +40,21 @@ import kotlin.math.*
 /** A song in a long list, on a raised card of its own: one line for the name and one for who sings. [picked]: null while nothing is being selected. */
 @Composable
 internal fun QuietRow(t: Track, modifier: Modifier = Modifier, number: Int? = null, playing: Boolean? = null, picked: Boolean? = null, order: Int = 0, hold: (() -> Unit)? = null, /** Whether the row ends in a key that plays it. */ plays: Boolean = true, end: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
-    val app = LocalApp.current; val p = paint; val soft = softKeys(); val sh = RoundedCornerShape(20.dp)
+    val app = LocalApp.current; val p = paint; val soft = softKeys(); val sh = Air.row; val phone = LocalForm.current == Form.Phone
     val same by remember(t.id) { app.player.queue.map { it.current?.id == t.id }.distinctUntilChanged() }.collectAsState(app.player.queue.value.current?.id == t.id)
     val here by remember(t.id) { app.library.data.map { t.id in it.downloads }.distinctUntilChanged() }.collectAsState(t.id in app.library.data.value.downloads)
     val now = playing ?: same
-    Row(modifier.fillMaxWidth().padding(horizontal = side() - if (soft) 6.dp else 10.dp).padding(vertical = 4.dp).height(68.dp).softCard(sh, now, cut = false).tap(sh, sink = .985f, hold = hold, onClick = onClick)
+    Row(modifier.fillMaxWidth().padding(horizontal = side() - if (soft) 0.dp else 10.dp).padding(vertical = if (soft) Air.seam / 2 else 4.dp).height(if (phone) 72.dp else if (soft) 70.dp else 68.dp).softCard(sh, now, cut = false).tap(sh, sink = .985f, hold = hold, onClick = onClick)
         .then(if (picked != null) Modifier.semantics { selected = picked } else Modifier).clip(sh)
-        .background(if (picked == true) p.text.copy(.12f) else if (now && !soft) p.text.copy(.12f) else Color.Transparent).padding(start = if (soft) 9.dp else 10.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (number != null) T("$number", Type.small, Modifier.widthIn(min = 26.dp).padding(end = 10.dp), if (now) p.accent else p.soft, align = TextAlign.End)
-        Box { Art(t.art, Modifier.size(50.dp), RoundedCornerShape(11.dp), 200); if (now) Box(Modifier.matchParentSize().clip(RoundedCornerShape(11.dp)).background(Color.Black.copy(.5f)), contentAlignment = Alignment.Center) { Dancing() } }
-        if (wideRow()) { Row(Modifier.weight(1.25f).padding(start = 13.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) { T(t.title, Type.item.copy(fontSize = 16.sp, lineHeight = 21.sp), Modifier.weight(1f, false), if (now) p.accent else p.text); if (here) { Spacer(Modifier.width(8.dp)); Ic(Icons.Rounded.DownloadForOffline, 14.dp, p.accent) } }
+        .background(if (picked == true) p.text.copy(.12f) else if (now && !soft) p.text.copy(.12f) else Color.Transparent).padding(start = Air.inner, end = if (soft) 4.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (number != null) Rank(number, now)
+        Box { Art(t.art, Modifier.size(if (phone) Air.cover else 50.dp), Air.pic, 200); if (now) Box(Modifier.matchParentSize().clip(Air.pic).background(Color.Black.copy(.5f)), contentAlignment = Alignment.Center) { Dancing() } }
+        if (wideRow()) { Row(Modifier.weight(1.25f).padding(start = Air.text, end = 20.dp), verticalAlignment = Alignment.CenterVertically) { T(t.title, rowName(), Modifier.weight(1f, false), if (now) p.accent else p.text); if (here) { Spacer(Modifier.width(8.dp)); Ic(Icons.Rounded.DownloadForOffline, 14.dp, p.accent) } }
             Box(Modifier.weight(1f).padding(end = 20.dp)) { Names(t, Type.small) }; AlbumCell(t, Modifier.weight(1f).padding(end = 12.dp)); if (t.seconds > 0) T(time(t.seconds * 1000L), Type.small, Modifier.padding(horizontal = 10.dp), p.faint) }
-        else Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
-            T(t.title, Type.item.copy(fontSize = 16.sp, lineHeight = 21.sp), color = if (now) p.accent else p.text)
+        else Column(Modifier.weight(1f).padding(start = Air.text, end = 8.dp)) {
+            T(t.title, rowName(), color = if (now) p.accent else p.text)
             Row(verticalAlignment = Alignment.CenterVertically) { if (here) { Ic(Icons.Rounded.DownloadForOffline, 14.dp, p.accent); Spacer(Modifier.width(5.dp)) }
-                T(t.artist.ifBlank { t.album?.name.orEmpty() }, Type.small, color = p.soft) } }
+                T(t.artist.ifBlank { t.album?.name.orEmpty() }, rowSmall(), Modifier.weight(1f, false), p.soft); if (phone && t.seconds > 0) T(" • " + time(t.seconds * 1000L), rowSmall(), color = p.soft) } }
         if (picked != null) Box(Modifier.padding(end = 12.dp)) { Mark(picked, order) } else { if (soft && plays && !t.live) RowPlay(t, now, onClick); end?.invoke() }
     }
 }
@@ -121,7 +121,7 @@ private fun listed(d: LibraryData): List<Listed> {
     // Where the lists come from; asked only when there is more than one answer.
     val kinds = remember(every) { listOf("Made here" to every.filter { it.own?.imported == false }, "Imported" to every.filter { it.own?.imported == true }, "Saved" to every.filter { it.card != null }).filter { it.second.isNotEmpty() } }
     var kind by rememberSaveable { mutableStateOf("") }; val part = if (kinds.size < 2) every else kinds.firstOrNull { it.first == kind }?.second ?: every
-    var find by rememberSaveable { mutableStateOf("") }; val asks = every.size > 12 && !tv; val all = if (!asks || find.isBlank()) part else part.filter { it.name.contains(find.trim(), true) }
+    var find by rememberSaveable { mutableStateOf("") }; val asks = every.size > 12 && !tv; val all = if (!asks || find.isBlank()) part else part.filter { has(it.name, find) }
     // The rows need the number of columns before they are laid out; the head of the section knows the width.
     var room by remember { mutableStateOf(0.dp) }; val sd = side(); val shelf = shelving(room, sd)
     fun open(x: Listed) { if (picks.active) picks.toggle(x.id) else if (x.card != null) app.open(x.card) else app.nav.go(Page.OwnList(x.id)) }
@@ -247,7 +247,7 @@ internal fun findQueued(songs: List<Track>, q: String): List<Int> { val s = q.tr
                     if (q.from == QUEUED && !live && q.shuffled) T("Shuffle is on. Changes count the next time you play this list.", Type.small, Modifier.padding(horizontal = side(), vertical = 6.dp), p.soft, 2) }
             } }
             items(shown.size, { "queued:${shown[it]}:${songs[shown[it]].id}" }) { k -> val i = shown[k]; val t = songs[i]
-                val step = st.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 1 + held }?.size?.toFloat() ?: with(density) { 66.dp.toPx() }
+                val step = st.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 1 + held }?.size?.toFloat() ?: with(density) { 80.dp.toPx() }
                 val gap by animateFloatAsState(when { held < 0 -> 0f; i > held && i <= goal -> -step; i < held && i >= goal -> step; else -> 0f }, if (held < 0 || LocalStill.current) snap() else tween(130), label = "gap")
                 QuietRow(t, Modifier.graphicsLayer { translationY = gap; alpha = if (i == held) 0f else 1f }, number = i + 1, playing = if (live) i == at else null, picked = if (picking) i in chosen else null, order = chosen.indexOf(i) + 1, plays = LocalWide.current,
                     hold = { if (tv) menu(more(i)) else { picking = true; if (i !in chosen) chosen += i } },
@@ -287,7 +287,7 @@ internal fun findQueued(songs: List<Track>, q: String): List<Int> { val s = q.tr
                     Pill("Play", Icons.Rounded.PlayArrow, true, true) { if (shown.isNotEmpty()) app.player.play(shown, 0, name) }; Spacer(Modifier.width(8.dp)); RoundB(Icons.Rounded.Shuffle, "Shuffle", 48.dp, 22.dp, fill = p.text.copy(.09f)) { if (shown.isNotEmpty()) app.player.play(shown, 0, name, shuffle = true) }
                     Spacer(Modifier.weight(1f)); Stands { if (l.size > 8 && !tv) RoundB(Icons.Rounded.Search, "Find in liked songs", 46.dp, 21.dp) { finding = !finding; find = "" }; RoundB(Icons.Rounded.Checklist, "Select songs", 46.dp, 22.dp) { if (picks.active) picks.clear() else picks.active = true } } }
                 if (l.size > 1) SongSort("liked", datedOrders, sort, Modifier.padding(horizontal = side() - 10.dp))
-                if (l.isNotEmpty()) TongueChips(l, tongue, Modifier.padding(vertical = 4.dp)) { tongue = it }
+                if (l.isNotEmpty()) TongueChips(l, tongue, Modifier.padding(top = 4.dp, bottom = Air.head)) { tongue = it }
                 if (finding && l.isNotEmpty()) Field(find, "Find", Modifier.fillMaxWidth().widthIn(max = 760.dp).padding(horizontal = side(), vertical = 6.dp)) { find = it }
                 before?.let { b -> Notice("${songCount(gone)} unliked", null, "Undo", { app.library.relike(b); before = null }, "OK") { before = null } }
             } }

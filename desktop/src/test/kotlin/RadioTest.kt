@@ -35,7 +35,7 @@ class RadioTest {
 
     /** The sheet for a station of one's own. */
     @Test fun sheet() = runBlocking(Dispatchers.Main) { org.junit.Assume.assumeTrue(System.getenv("SHOTS") != null)
-        for (l in listOf(Look.Dark, Look.Cream)) for ((n, f, z) in listOf(Triple("phone", Form.Phone, 412 to 915), Triple("desk", Form.Desk, 1300 to 860), Triple("tv", Form.Tv, 960 to 540))) for (k in listOf("mine", "sheet")) if (System.getenv("SHOT")?.split(',')?.contains("a-$n") != false) open(f, z.first, z.second, "a-$n-$k-${l.name}", l, live = false, set = { a -> stations().slice(listOf(12, 1)).forEach { a.library.station(it.track) }; a.library.ownStation(Radio.byHand("https://x.example/live", "Garden Radio", "MP3 128 kbps")) }, start = if (k == "sheet") StationSheet(null) else null) }
+        for (l in listOf(Look.Dark, Look.Cream)) for ((n, f, z) in listOf(Triple("phone", Form.Phone, 412 to 915), Triple("desk", Form.Desk, 1300 to 860), Triple("tv", Form.Tv, 960 to 540))) for (k in listOf("mine", "sheet", "pick")) if (System.getenv("SHOT")?.split(',')?.contains("a-$n") != false) open(f, z.first, z.second, "a-$n-$k-${l.name}", l, live = false, set = { a -> stations().slice(listOf(12, 1)).forEach { a.library.station(it.track) }; a.library.ownStation(Radio.byHand("https://x.example/live", "Garden Radio", "MP3 128 kbps")) }, start = when (k) { "sheet" -> StationSheet(null); "pick" -> Menu.Pick("Country", listOf("All countries") + java.util.Locale.getISOCountries().map { java.util.Locale("", it).getDisplayCountry(java.util.Locale.ENGLISH) }.sorted(), 100) {}; else -> null }) }
 
     /** The receiver on every kind of screen. */
     @Test fun receiver() = runBlocking(Dispatchers.Main) { org.junit.Assume.assumeTrue(System.getenv("SHOTS") != null)
@@ -92,6 +92,12 @@ class RadioTest {
         val t = a.library.data.value.stations.single(); assertTrue(Radio.mine(t)); assertEquals("nobody else is asked for it", t.id, Radio.another(t))
         a.library.ownStation(t.copy(title = "My garden"), t); run(); assertEquals(listOf("My garden"), kept())
         keepStation(a, a.library.data.value.stations.single()) {}; assertTrue(kept().isEmpty()); a.toasts.last().undo!!.invoke(); assertEquals(listOf("My garden"), kept()) } } finally { s.stop(0) } }
+
+    /** The long list of countries is searched, by name, by an everyday word and without accents. */
+    @Test fun aCountryIsFoundByTyping() = runBlocking(Dispatchers.Main) { val l = listOf("All", "Guinea", "India", "British Indian Ocean Territory", "Côte d’Ivoire", "Papua New Guinea", "United States"); assertEquals(listOf("India", "British Indian Ocean Territory"), found("ind", l).map { l[it] }); assertEquals(listOf("Guinea", "Papua New Guinea"), found("GUINEA ", l).map { l[it] }); assertEquals(listOf(4), found("cote", l)); assertEquals(listOf(6), found("usa", l, l.map { if (it == "United States") listOf("US", "USA") else emptyList() })); assertEquals(l.indices.toList(), found(" ", l)); assertTrue(found("zz", l).isEmpty())
+        open(Form.Phone, 412, 915, "pick", live = false, start = null) { a, nodes, run -> suspend fun press(x: String) { val n = nodes().key(x) ?: nodes().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == x } == true }.let { n -> generateSequence(n) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null } }; assertNotNull(x, n); n!!.config[SemanticsActions.OnClick].action!!.invoke(); run() }
+            press("Station filters"); press("Near you · IN"); assertTrue("it opens at the chosen one", nodes().says("India")); val f = nodes().filter { it.config.getOrNull(SemanticsActions.SetText) != null }.key("Search")!!
+            f.config[SemanticsActions.SetText].action!!.invoke(androidx.compose.ui.text.AnnotatedString("uk")); run(); assertTrue(nodes().says("United Kingdom")); assertFalse(nodes().says("Albania")); press("United Kingdom"); assertFalse(a.nav.menu); assertTrue(nodes().says("United Kingdom")) } }
 
     /** Only what the register says: no count where it has none, and the short name of a country. */
     @Test fun theRegisterIsReadAsItIs() { fun read(s: String) = Radio.station(Json.parseToJsonElement(s))
