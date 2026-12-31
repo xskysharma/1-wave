@@ -54,11 +54,13 @@ class FadeTest {
         val sc = ImageComposeScene(w, h, Density(1f), coroutineContext = Dispatchers.Main) { BbmApp(a, form, still = true, start = menu) }
         try { var t = 0L; repeat(if (base != null) 150 else 40) { t += 40_000_000; sc.render(t).close(); delay(if (base != null) 15 else 3) }; val img: Image = sc.render(t); val b = Bitmap.makeFromImage(img); val bad = ArrayList<String>(); val met = HashSet<String>(); val over = "-over-" in name; val sheet = "-sheet-" in name; val side = a.nav.open && !over
             val under = (if (over || sheet || side || a.nav.spot) beneath["$form"].orEmpty() else emptySet()) + (if (over) beneath["$form player"].orEmpty() else emptySet()) + (if (side) beneath["$form ${a.nav.side}"].orEmpty() else emptySet()) + (if (side && a.player.queue.value.current?.live == true) radio.flatMap { beneath["$form ${it.first}"].orEmpty() } else emptyList())
+            /** A row of the page may name the same singer beneath the glass bars: only the one drawn last, in the song's pill, has to be read there. */
+            val pill = sc.semanticsOwners.flatMap { all(it.unmergedRootSemanticsNode) }.filter { it.boundsInWindow.bottom > h - 150 }.mapNotNull { n -> n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }?.let { it to n.id } }.toMap()
             for (o in sc.semanticsOwners) for (n in all(o.unmergedRootSemanticsNode)) { val r = n.boundsInWindow; if (r.width < 4 || r.height < 6 || r.height < n.size.height * 0.8f || r.width < n.size.width * 0.8f) continue
                 val text = n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }?.takeIf { it.isNotBlank() }; val said = n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "); val sign = text == null && said != null && n.config.getOrNull(SemanticsActions.OnClick) != null && r.width < 90 && r.height < 90
                 if (text == null && !sign || text != null && text.none { it.isLetterOrDigit() } || n.config.getOrNull(SemanticsProperties.Disabled) != null) continue
                 val key = "${text ?: said}@${r.left.toInt()},${r.top.toInt()}"; met += key; if (under.any { same(it, (text ?: said)!!, r.left, r.top, w, h) } || (over || side || sheet) && (text ?: said)!!.length < 2) continue
-                if (!over && !side && !sheet && !a.nav.spot && r.bottom > h - 150 && (text ?: said) !in foot) continue
+                if (!over && !side && !sheet && !a.nav.spot && r.bottom > h - 150 && ((text ?: said) !in foot || text != null && pill[text] != n.id)) continue
                 val c = clear(b, r.left.toInt().coerceIn(0, w), r.top.toInt().coerceIn(0, h), r.right.toInt().coerceIn(0, w), r.bottom.toInt().coerceIn(0, h), text == null)
                 if (c < 2.8) bad += "$name: '${(text ?: said)!!.take(40)}' ${"%.2f".format(c)} at ${r.left.toInt()},${r.top.toInt()} ${r.width.toInt()}x${r.height.toInt()}" }
             if (base != null) { beneath[base] = met; return }
