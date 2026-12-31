@@ -77,6 +77,7 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 - **In numbers.** New graphs by day, week, month and year, with your top artists, albums and songs.
 - **Sorting and undo.** The same sorting in every list, remembered for each one, and Undo after removing songs, playlists and downloads.
 - **Windows and Linux.** Voice search that runs on your computer after a one-time 32 MB download, song lists in columns, Back and Forward, and the whole app by keyboard. The installed Linux .deb also starts faster.
+- **Laptops.** The window now always fits the screen, with larger minimise, maximise and close buttons, and a maximised window no longer covers the Windows taskbar.
 - **Android widget.** Raised buttons, a glowing play button in your accent colour, and tidier sizes.
 - **Fixes.** Around 30 faults fixed, a lighter side menu on Android TV, and colours that stand out in every theme.
 
