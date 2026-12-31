@@ -85,6 +85,7 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 
 ## What's new in 2.0.27
 
+- **Player.** The switch to the music video is taken out for now.
 - **Fixes.** 
 
 ## What's new in 2.0.25
