@@ -2,20 +2,20 @@
 
 <p align="center"><strong>All your music in one app, without ads and without an account.</strong><br>
 Android phones and tablets · Android TV · Windows 10 and 11 · Linux<br>
-Version 2.0.25 · Developed by Aakash Sharma</p>
+Version 2.0.27 · Developed by Aakash Sharma</p>
 
-## Download 1-wave 2.0.25
+## Download 1-wave 2.0.27
 
 | Device | File |
 | --- | --- |
-| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.25-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Android.apk) |
-| Android TV, Google TV, Fire TV | [1-wave-2.0.25-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Android-TV.apk) |
-| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.25-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-x64-Setup.exe) |
-| Windows 11 on Snapdragon | [1-wave-2.0.25-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-ARM64-Setup.exe) |
-| Windows 10 and 11 (Intel, AMD), no install | [1-wave-2.0.25-Windows-x64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-x64-Portable.zip) | 
-| Windows 11 on Snapdragon, no install | [1-wave-2.0.25-Windows-ARM64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-ARM64-Portable.zip) |
-| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.25-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Linux-x86_64.deb) |
-| Any other Linux | [1-wave-2.0.25-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Linux-x86_64.AppImage) |
+| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.27-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Android.apk) |
+| Android TV, Google TV, Fire TV | [1-wave-2.0.27-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Android-TV.apk) |
+| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.27-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Windows-x64-Setup.exe) |
+| Windows 11 on Snapdragon | [1-wave-2.0.27-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Windows-ARM64-Setup.exe) |
+| Windows 10 and 11 (Intel, AMD), no install | [1-wave-2.0.27-Windows-x64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Windows-x64-Portable.zip) | 
+| Windows 11 on Snapdragon, no install | [1-wave-2.0.27-Windows-ARM64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Windows-ARM64-Portable.zip) |
+| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.27-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Linux-x86_64.deb) |
+| Any other Linux | [1-wave-2.0.27-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Linux-x86_64.AppImage) |
 
 All releases: https://github.com/xskysharma/1-wave/releases
 
@@ -83,6 +83,10 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 </tr>
 </table>
 
+## What's new in 2.0.27
+
+- **Fixes.** 
+
 ## What's new in 2.0.25
 
 - **A new look.** Raised buttons with a pink to purple glow, clearer cards and slightly taller glass bars. On phones the song that plays now stands right under the greeting, and its cover fills the top of the player.
@@ -97,15 +101,6 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 - **Laptops.** The window now always fits the screen, with larger minimise, maximise and close buttons, and a maximised window no longer covers the Windows taskbar.
 - **Android widget.** Raised buttons, a glowing play button in your accent colour, and tidier sizes.
 - **Fixes.** Around 30 faults fixed, a lighter side menu on Android TV, and colours that stand out in every theme.
-
-## What's new in 2.0.22
-
-- **Android TV.** Lighter drawing without 3D effects, a remote that stays in the row it is in, and page tops that are no longer cut off.
-- **Search.** A blue ring, a greeting when it opens, and a calmer glass panel.
-- **Radio.** A new page, and a receiver with a tuner and presets. Stations stay listed even when the directory is down.
-- **Playlists.** A turning wheel of covers on playlists, and singers' faces on folders.
-- **Phone.** Your songs and player right under the greeting, a clearer widget with radio controls, and **Stop when swiped away** in Settings > Player.
-- **Windows and Linux.** Downloaded songs show their covers, a side tab brings a closed panel back, and the player's buttons are flat glass.
 
 ## What's new in 2.0.21
 
