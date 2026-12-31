@@ -70,19 +70,27 @@ private fun DrawScope.halo(color: Color, wide: Float, move: Offset, inset: Float
  */
 private object Moulds { private const val ROOM = 6_000_000; private var used = 0; private val kept = object : LinkedHashMap<Any, ImageBitmap>(32, 0.75f, true) {}
     @Synchronized fun get(key: Any, w: Int, h: Int, make: () -> ImageBitmap): ImageBitmap { kept[key]?.let { return it }; val b = make(); kept[key] = b; used += w * h * 4
-        val old = kept.entries.iterator(); while (used > ROOM && old.hasNext()) { val e = old.next(); if (e.value === b) break; used -= e.value.width * e.value.height * 4; old.remove() }; return b } }
+        val old = kept.entries.iterator(); while (used > ROOM && old.hasNext()) { val e = old.next(); if (e.value === b) break; used -= e.value.width * e.value.height * 4; old.remove(); lines.remove(e.key) }; return b }
+    private val lines = HashMap<Any, List<Band>>()
+    @Synchronized fun bands(key: Any, make: () -> List<Band>) = lines.getOrPut(key, make) }
 private data class Mould(val kind: Int, val w: Int, val h: Int, val density: Float, val a: Any?, val b: Any?, val flat: Boolean)
 // Made when first drawn with: this file's colours are also asked for where nothing is drawn yet.
-private val plain by lazy { androidx.compose.ui.graphics.Paint().apply { isAntiAlias = false; filterQuality = FilterQuality.Low } }; private val pulled by lazy { androidx.compose.ui.graphics.Paint().apply { isAntiAlias = false; filterQuality = FilterQuality.None } }
+private val plain by lazy { androidx.compose.ui.graphics.Paint().apply { isAntiAlias = false; filterQuality = FilterQuality.Low } }
 
-/** Draws what [draw] says, on a field [w] by [h] with [air] around it for its shade, from one picture for all that look the same. With [cap] the picture holds only the two ends of something longer, and one column between them is pulled out to the full length. */
+/** Draws what [draw] says, on a field [w] by [h] with [air] around it for its shade, from one picture for all that look the same. With [cap] the picture holds only the two ends of something longer, and the lines between them are drawn to the full length. */
 private fun CacheDrawScope.moulded(app: Bbm, key: (Int, Int) -> Mould, air: Int, cap: Int, draw: DrawScope.() -> Unit): DrawResult { val w = size.width.roundToInt(); val h = size.height.roundToInt(); val short = if (cap > 0) 2 * cap + 1 else w
     if (w <= 0 || h <= 0 || short > w || short > 400 * density || h > 120 * density || cap == 0 && w > 1.2f * h) return onDrawBehind { draw() }
     val pw = short + 2 * air; val ph = h + 2 * air; val scope = this
     val pic = Moulds.get(key(short, h), pw, ph) { ImageBitmap(pw, ph).also { b -> CanvasDrawScope().draw(scope, scope.layoutDirection, Canvas(b), Size(pw.toFloat(), ph.toFloat())) { translate(air.toFloat(), air.toFloat()) { Resized(this, Size(short.toFloat(), h.toFloat())).draw() } } }.let(app.platform::settled) }
-    return onDrawBehind { val c = drawContext.canvas
-        if (short == w) c.drawImage(pic, Offset(-air.toFloat(), -air.toFloat()), plain) else { val side = air + cap; val top = IntSize(side, ph)
-            c.drawImageRect(pic, IntOffset.Zero, top, IntOffset(-air, -air), top, plain); c.drawImageRect(pic, IntOffset(side, 0), IntSize(1, ph), IntOffset(cap, -air), IntSize(w - 2 * cap, ph), pulled); c.drawImageRect(pic, IntOffset(side + 1, 0), top, IntOffset(w - cap, -air), top, plain) } } }
+    // From end to end each line of a card has one colour, and many lines share it. As plain fields of colour they look the same, and cost the chip far less than a picture pulled wide.
+    val bands = if (short < w) Moulds.bands(key(short, h)) { bandsOf(pic, air + cap) } else null
+    if (bands != null) return onDrawBehind { val side = air + cap; val top = IntSize(side, ph); val c = drawContext.canvas; c.drawImageRect(pic, IntOffset.Zero, top, IntOffset(-air, -air), top, plain); c.drawImageRect(pic, IntOffset(side + 1, 0), top, IntOffset(w - cap, -air), top, plain)
+        for (b in bands) c.drawRect(cap.toFloat(), (b.from - air).toFloat(), (w - cap).toFloat(), (b.to - air).toFloat(), b.ink) }
+    return onDrawBehind { drawContext.canvas.drawImage(pic, Offset(-air.toFloat(), -air.toFloat()), plain) } }
+/** Lines [from] until [to] of a card, all of one colour. */
+private class Band(val from: Int, val to: Int, color: Color) { val ink = androidx.compose.ui.graphics.Paint().apply { isAntiAlias = false; this.color = color } }
+private fun bandsOf(pic: ImageBitmap, column: Int): List<Band> { val line = IntArray(pic.height); pic.readPixels(line, column, 0, 1, pic.height); val all = ArrayList<Band>(); var from = 0
+    for (y in 1..line.size) if (y == line.size || line[y] != line[from]) { if (line[from] ushr 24 != 0) all += Band(from, y, Color(line[from])); from = y }; return all }
 /** The same place to draw, seen as if it had another size. */
 private class Resized(from: DrawScope, override val size: Size) : DrawScope by from
 
@@ -99,13 +107,17 @@ private class Resized(from: DrawScope, override val size: Size) : DrawScope by f
         if (!flat) { halo(g.to.copy(if (p.dark) 0.50f else 0.42f), min(d, 80.dp.toPx()) * 0.22f, Offset(0f, d * 0.05f)); halo(c.shade, d * 0.12f, Offset(d * 0.02f, d * 0.06f)) }
             if (!bare) { pane(Brush.verticalGradient(listOf(c.top, c.bottom)), 0f); pane(c.rim, w / 2, Stroke(w)) }; pane(body, ring); if (!flat) pane(shine, ring); pane(rim, ring + w / 2, Stroke(w)) } } }
 
+/** The radius of a shape with four like corners. */
+private fun CacheDrawScope.rounding(shape: Shape): Float? = (shape.createOutline(size, layoutDirection, this) as? Outline.Rounded)?.roundRect?.let { it.topLeftCornerRadius.x.takeIf { x -> it.isSimple && x > 0f } }
 /** A card that stands out of the page: light on its upper edge, shade beneath. [on]: it holds what plays, and takes a breath of the glow. */
-@Composable internal fun Modifier.softCard(shape: Shape, on: Boolean = false, /** What it holds is cut to its shape; a row, in which nothing reaches the corners, says no. */ cut: Boolean = true): Modifier { val p = paint; if (LocalForm.current == Form.Tv) return (if (cut) clip(shape) else this).background(p.card, shape).border(1.dp, p.edge, shape)
-    val app = LocalApp.current; val flat = app.light; val g = if (on) rememberGlow() else null; val card = p.card
+@Composable internal fun Modifier.softCard(shape: Shape, on: Boolean = false, /** What it holds is cut to its shape; a row, in which nothing reaches the corners, says no. */ cut: Boolean = true): Modifier { val p = paint; val app = LocalApp.current
+    if (LocalForm.current == Form.Tv) return drawWithCache { val round = rounding(shape); moulded(app, { w, h -> Mould(4, w, h, density, p.card, p.edge to round, true) }, 0, if (round != null) ceil(round + 1).toInt() else 0) { val o = shape.createOutline(size, layoutDirection, this); drawOutline(o, p.card); val w = ceil(1.dp.toPx())
+            if (round != null) drawRoundRect(p.edge, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(round - w / 2), style = Stroke(w)) else clipPath(Path().apply { addOutline(o) }) { drawOutline(o, p.edge, style = Stroke(2 * w)) } } }.then(if (cut) Modifier.clip(shape) else Modifier)
+    val flat = app.light; val g = if (on) rememberGlow() else null; val card = p.card
     val top = (if (p.dark) lerp(card, Color.White, 0.055f) else lerp(card, Color.White, 0.6f)).let { if (g != null) lerp(it, g.to, if (p.dark) 0.20f else 0.13f) else it }; val low = (if (p.dark) card else lerp(card, p.text, 0.025f)).let { if (g != null) lerp(it, g.from, if (p.dark) 0.16f else 0.09f) else it }
     val shade = if (p.dark) Color.Black.copy(0.55f) else p.text.copy(0.16f); val edge = if (g != null) g.to.copy(0.75f) else p.edge
     val rim = if (p.dark && g == null) lerp(edge, Color.White, 0.22f) else edge
-    return drawWithCache { val round = (shape.createOutline(size, layoutDirection, this) as? Outline.Rounded)?.roundRect?.let { it.topLeftCornerRadius.x.takeIf { x -> it.isSimple && x > 0f } }; val reach = 7.dp.toPx(); val down = 3.dp.toPx()
+    return drawWithCache { val round = rounding(shape); val reach = 7.dp.toPx(); val down = 3.dp.toPx()
         moulded(app, { w, h -> Mould(3, w, h, density, listOf(top, low, shade, rim, edge), round, flat) }, (reach + down + 1).toInt(), if (round != null) ceil(round + 1).toInt() else 0) { val o = shape.createOutline(size, layoutDirection, this)
             if (!flat) halo(shade, reach, Offset(0f, down), -1f, round ?: 0f); drawOutline(o, Brush.verticalGradient(listOf(top, low))); val w = 1.dp.toPx(); val line = Brush.verticalGradient(listOf(rim, edge))
             if (round != null) drawRoundRect(line, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(round - w / 2), style = Stroke(w)) else clipPath(Path().apply { addOutline(o) }) { drawOutline(o, line, style = Stroke(2 * w)) } } }.then(if (cut) Modifier.clip(shape) else Modifier) }
