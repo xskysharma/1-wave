@@ -1,0 +1,31 @@
+name: Release checks (temporary)
+on:
+  push:
+    branches: ['claude/project-thread-bdu4pz']
+    paths: ['.github/workflows/check.yml']
+permissions: { contents: read, actions: read }
+concurrency: { group: relcheck, cancel-in-progress: true }
+jobs:
+  again:
+    runs-on: windows-11-arm
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh run download 52894965848 -n 1-wave-windows-arm64 -D new; 7z x new/*Portable.zip -oapp > /dev/null; ls app
+      - shell: powershell
+        run: |
+          $bad = 0; $dir = "$PWD\app\1-wave"; $h = "$env:APPDATA\1-wave"; $end = (Get-Date).AddMinutes(27); $i = 0
+          while ((Get-Date) -lt $end -and $bad -lt 2) { $i++
+            foreach ($api in 'DIRECT3D', '') { if ($api) { $env:SKIKO_RENDER_API = $api } else { Remove-Item Env:SKIKO_RENDER_API -ErrorAction Ignore }; $t = Get-Date
+              try { $null = ./packaging/try.ps1 $dir "$env:RUNNER_TEMP/shot.jpg"; "ROUND $i '$api' good $([int]((Get-Date) - $t).TotalSeconds) s" }
+              catch { $bad++; "ROUND $i '$api' BAD $_"; 'PACE'; Get-Content "$h\pace.txt" -ErrorAction Ignore; "written $((Get-Item "$h\pace.txt" -ErrorAction Ignore).LastWriteTime) started $t now $(Get-Date)"; 'FAULTS'; Get-Content "$h\faults.txt" -ErrorAction Ignore | Select-Object -First 80; 'LOG'; Get-Content "$env:RUNNER_TEMP\try.log" -ErrorAction Ignore | Select-Object -Last 60
+                foreach ($p in Get-Process 1-wave -ErrorAction Ignore) { "PROCESS $($p.Id) responding $($p.Responding) cpu $($p.CPU) window '$($p.MainWindowTitle)'"; foreach ($n in 1..2) { & "$env:JAVA_HOME\bin\jstack.exe" -l $p.Id 2>&1 | Select-Object -First 500; Start-Sleep 3 } }
+                Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "WINDOW $($_.ProcessName) '$($_.MainWindowTitle)'" }
+                Get-Process 1-wave -ErrorAction Ignore | Stop-Process -Force; Start-Sleep 2; Remove-Item "$h\pace.txt", "$h\faults.txt" -ErrorAction Ignore } } }
+          exit $bad
