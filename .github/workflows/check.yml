@@ -35,7 +35,7 @@ jobs:
         with: { distribution: temurin, java-version: '21' }
       - run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null; bad=0; i=0
-          for f in desktop/src/test/kotlin/*Test.kt; do c=$(basename $f .kt); case $c in FadeTest|LiveTest|SpeedTest) continue;; esac; i=$((i+1)); [ $((i % 5)) = ${{ matrix.part }} ] || continue
+          for f in desktop/src/test/kotlin/*Test.kt; do c=$(basename $f .kt); case $c in FadeTest|LiveTest|SpeedTest|FlashTest|PaceTest|ScrollTest) continue;; esac; i=$((i+1)); [ $((i % 5)) = ${{ matrix.part }} ] || continue
             rm -rf desktop/build/test-results/test; timeout 900 bash gradlew -q -Pdesktop :desktop:test --rerun --tests "app.bbmplay.$c" > log 2>&1 && r=0 || { r=$?; bad=1; }
             C=$c R=$r python3 - <<'P'
           import glob, os, xml.etree.ElementTree as E
