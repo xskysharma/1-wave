@@ -92,7 +92,7 @@ class Stretch(private val a: State<Float>, private val b: State<Float>) { val fr
 @Composable fun Segments(items: List<String>, chosen: Int, modifier: Modifier = Modifier, height: Dp = 40.dp, onPick: (Int) -> Unit) { val p = paint
     Glider(items.size, chosen, modifier.height(height).clip(CircleShape).background(p.text.copy(if (p.dark) 0.08f else 0.07f)).padding(3.dp), radius = height * 0.5f - 3.dp, name = { items[it] }, onPick = onPick) { i, c -> T(items[i], Type.item.copy(fontSize = 13.5.sp), Modifier.padding(horizontal = 6.dp), c) } }
 
-/** A sweep of the hand across a page: [go] gets 1 for the next one and -1 for the one before, and says whether there is one. What scrolls sideways by itself keeps its own movement, and the page gives way a little under the finger. */
+/** A sweep of the hand across a page: [go] gets 1 for the next one and -1 for the one before, and says whether there is one. What scrolls sideways by itself keeps its own movement, until it stands at its end: a sweep that begins there is the page's. The page gives way a little under the finger. */
 fun Modifier.sweep(steps: Boolean = true, go: (Int) -> Boolean): Modifier = composed {
     if (LocalForm.current != Form.Phone) return@composed this
     val now by rememberUpdatedState(go)
@@ -100,7 +100,32 @@ fun Modifier.sweep(steps: Boolean = true, go: (Int) -> Boolean): Modifier = comp
     val still = LocalStill.current
     val sc = rememberCoroutineScope()
     val offset = remember(still) { mutableFloatStateOf(0f) }
-    pointerInput(steps, still) {
+    val den = LocalDensity.current
+    val beyond = remember(still, steps, den) { object : NestedScrollConnection {
+        /** Whether the row under the finger moves by itself; unknown until it has had its first chance. */
+        private var own: Boolean? = null
+        private var sum = 0f
+        private var settling: Job? = null
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (source != NestedScrollSource.UserInput || consumed.x == 0f && available.x == 0f) return Offset.Zero
+            if (own == null) { own = abs(consumed.x) > 0.5f; sum = 0f; if (own == false) settling?.cancel() }
+            if (own != false) return Offset.Zero
+            sum += available.x
+            if (!still) with(den) { offset.floatValue = (sum * 0.24f).coerceIn(-40.dp.toPx(), 40.dp.toPx()) }
+            return Offset(available.x, 0f)
+        }
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            val mine = own == false; own = null; if (!mine) return Velocity.Zero
+            val far = abs(sum) / den.density; val fast = abs(available.x) / den.density; val way = if (sum < 0) 1 else -1
+            // A little more is asked for than on free ground: the hand may only have wanted the row.
+            val hit = (far >= 72f || far >= 32f && fast > 500f) && available.x * sum >= 0f && now(way)
+            if (hit) app.platform.tick()
+            val from = if (hit && steps) way * with(den) { 22.dp.toPx() } else offset.floatValue
+            settling = sc.launch { if (still) offset.floatValue = 0f else animate(from, 0f, animationSpec = Springs.settle) { v, _ -> offset.floatValue = v } }
+            return Velocity(available.x, 0f)
+        }
+    } }
+    nestedScroll(beyond).pointerInput(steps, still) {
         var sum = 0f
         var start = 0L
         var settling: Job? = null

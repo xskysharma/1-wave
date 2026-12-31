@@ -475,6 +475,7 @@ class Nav {
     /** The Back gesture under way: how far the finger is, and what gives way to it. */
     var peel by mutableFloatStateOf(0f); var peels by mutableStateOf("")
     /** The way out of a film that fills the screen. */ var film by mutableStateOf<(() -> Unit)?>(null)
+    /** On a phone: Back has been used on Home, and the next one closes the app. */ var leaves by mutableStateOf(false)
     fun peeled() = when { menu || open && film != null -> ""; spot -> "spot"; open -> if (side == "lyrics" || side == "queue") "" else "player"; inner.isNotEmpty() -> ""; else -> "page" }
     /** What Back has just left, the nearest last: a page, or a tab with nothing opened on it. */
     private class Left(val tab: Page, val entry: Entry?)
@@ -485,7 +486,7 @@ class Nav {
     /** What is being written in. */ var writer: Any? = null
     /** Moves the page that is open. */ var turn: ((app.bbmplay.ui.Turn) -> Boolean)? = null
     /** The key the mouse rests on. */ var named by mutableStateOf<app.bbmplay.ui.Named?>(null)
-    fun go(p: Page) { ahead.clear()
+    fun go(p: Page) { ahead.clear(); leaves = false
         if (p == Page.Home) {
             barred = false; open = false; spot = false; side = null; ask = ""
             before.clear(); forward = false; tab = Page.Home
@@ -511,6 +512,8 @@ class Nav {
     fun fresh() { ahead.clear(); spot = false; ask = ""; open = false; side = null; menu = false; shut = null; inner.clear(); before.clear(); stacks.values.forEach { while (it.size > 1) it.removeAt(it.lastIndex) }; tab = Page.Home }
     val canBack get() = menu || side == "queue" || side == "lyrics" || inner.isNotEmpty() || spot || open || rail != null && !railed || stack.size > 1 || tab != Page.Home
     /** From the song at the foot, or on the way out, Back leads to the page before; from Home to the rail. */ val deeper get() = stack.size > 1 || tab != Page.Home
+    /** A sweep across the page, 1 for the next section and -1 for the one before: from an opened page it leads back, behind the last section lies the search. */
+    fun step(w: Int): Boolean { if (stack.size > 1) return w < 0 && back(); val i = Tabs.indexOf(tab) + w; /* Home stands as it was left: only a touch on its sign leads to its top and asks for new things. */ if (i == 0) { ahead.clear(); before.clear(); forward = false; tab = Page.Home } else if (i in Tabs.indices) go(Tabs[i]) else if (i == Tabs.size) spot = true else return false; return true }
     fun back(): Boolean { forward = false; when { menu && shut != null -> shut!!(); spot -> if (spotBack?.invoke() != true) spot = false; open && film != null -> film!!(); open -> if ((side == "lyrics" || side == "queue") && side != began) { side = "cover"; stepped = true } else { close(); side = null }; side == "queue" || side == "lyrics" -> side = null; inner.isNotEmpty() && !inBar -> inner.last()(); !inBar && !railed && !leaving && controls?.invoke() == true -> waits = false; stack.size > 1 -> { leaving = true; val x = stack.removeAt(stack.lastIndex); ahead += Left(tab, x); if (x.found) spot = true }; before.isNotEmpty() -> { leaving = true; ahead += Left(tab, null); tab = before.removeLast() }; tab != Page.Home -> { leaving = true; ahead += Left(tab, null); tab = Page.Home }; rail != null && !railed && run { waits = false; rail?.invoke() == true } -> {}; else -> return false }; return true }
 }
 

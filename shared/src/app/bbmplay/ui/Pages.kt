@@ -148,7 +148,7 @@ private fun HomeFeed(regionKey: String) {
         // Without a finger to pull it, the ring only shows while something is loading.
         indicator = { if (form == Form.Phone || refreshing) androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(pull, refreshing, Modifier.align(Alignment.TopCenter)) }
     ) {
-    if (phoneLook()) Rows(Modifier.fillMaxSize(), st, pads(), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+    if (phoneLook()) Rows(Modifier.fillMaxSize(), st, pads(), verticalArrangement = Arrangement.spacedBy(if (LocalLow.current) 24.dp else 34.dp)) {
         val shelves = sifted((home.state.value as? Load.Done)?.v?.shelves.orEmpty())
         val edit = { editing = true; sc.launch { st.scrollToItem(0) }; Unit }
         item("greeting") { PhoneGreeting { HomeUpdates() } }
@@ -163,11 +163,11 @@ private fun HomeFeed(regionKey: String) {
             }
         }
         // What is one's own stands right under the greeting: the three lists and the song, as one block.
-        item("own") { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { ContinueCard(); PhoneQuick(d) } }
+        item("own") { Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { ContinueCard(); PhoneQuick(d) } }
         if (chips.isNotEmpty()) item("moods") { Chips(chips.map { it.title }, chips.indexOf(mood)) { i -> mood = if (mood == chips[i]) null else chips[i] } }
         if (mood == null) {
             val picks = heroCards(shelves, d.saved)
-            if (picks.isNotEmpty()) item("hero") { PhoneHero(picks) }
+            if (picks.isNotEmpty()) item("hero") { Column { PhoneHeading("Featured"); PhoneHero(picks) } }
         }
         if (mood == null) {
             if (d.recent.isNotEmpty()) item("recent-artwork") { PhoneRecents(d.recent) }
@@ -196,14 +196,14 @@ private fun HomeFeed(regionKey: String) {
             is Load.Done -> { val l = sifted(s.v.shelves + later); items(l.size) { PhoneShelf(l[it]) }; if (next != null) item { Busy() } }
         }
     } else
-    Rows(Modifier.fillMaxSize(), st, pads(), verticalArrangement = Arrangement.spacedBy(if (LocalLow.current) 14.dp else if (rail) 28.dp else 20.dp)) {
+    Rows(Modifier.fillMaxSize(), st, pads(), verticalArrangement = Arrangement.spacedBy(if (LocalLow.current) 14.dp else if (rail) 28.dp else if (form == Form.Phone) 26.dp else 20.dp)) {
         item { val day = daytime()
             // In a window the name with "Premium" always stands at the top: in the sidebar, or here while that shows only icons or is not there.
             val tall = form != Form.Tv && !LocalWide.current && !LocalLow.current; val slim = app.library.data.collectAsState().value.settings.slimSidebar; val crest = if (form == Form.Desk) !tall && (!rail || slim) else !tv && LocalWide.current && !LocalLow.current
             val hello = @Composable { m: Modifier -> Row(m, verticalAlignment = Alignment.CenterVertically) { AnimatedContent(day, Modifier.weight(1f, false), transitionSpec = { (fadeIn(tween(400)) + slideInVertically { it / 3 }) togetherWith fadeOut(tween(200)) }, label = "day") { T(it.words, if (LocalLow.current) Type.title.copy(fontSize = 24.sp) else Type.title) }; Spacer(Modifier.width(12.dp)); Smiley(if (LocalLow.current) 48.dp else 62.dp, day = day) } }
             Column(Modifier.fillMaxWidth().padding(horizontal = side())) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { if (tall) { Crest(tall = 48.dp); Spacer(Modifier.weight(1f)) } else hello(Modifier.weight(1f)); if (crest) Crest(tall = if (LocalLow.current) 40.dp else 46.dp)
                 
-                Stands { HomeUpdates(); NumbersB(); if (form != Form.Desk || !rail) GearB() } }; if (tall) hello(Modifier.padding(top = 14.dp)) } }
+                Row(Modifier.padding(start = if (form == Form.Phone && crest) 12.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(if (form == Form.Phone) 9.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) { Stands { HomeUpdates(); NumbersB(); if (form != Form.Desk || !rail) GearB() } } }; if (tall) hello(Modifier.padding(top = 14.dp)) } }
         if (choosing) item("artist-picker") {
             val shelves = (home.state.value as? Load.Done)?.v?.shelves.orEmpty()
             val options = remember(shelves, lately) {
@@ -226,7 +226,7 @@ private fun HomeFeed(regionKey: String) {
             }
         }
         // In a window these stand in the sidebar.
-        if (!rail) item("quick-access") { QuickGrid(d) }
+        if (!rail) item("quick-access") { if (form == Form.Phone) PhoneQuick(d) else QuickGrid(d) }
         if (!choosing && selected == null) {
             item("preferences") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = side()), verticalAlignment = Alignment.CenterVertically) {
@@ -453,7 +453,7 @@ private fun ContinueCard() {
             else area.seekSurface(song, "Open player, $title", single = openSong), verticalAlignment = Alignment.CenterVertically) {
             Art(song.art, Modifier.size(if (large) 108.dp else 60.dp), cover, 320)
             Column(Modifier.weight(1f).padding(horizontal = if (large) 20.dp else 12.dp)) {
-                T(if (playing) "NOW PLAYING" else if (current == null) "CONTINUE LISTENING" else "PAUSED", Type.tag, color = p.soft)
+                T(if (song.live) { if (playing) "ON AIR" else if (current == null) "LIVE RADIO" else "LIVE RADIO • PAUSED" } else if (playing) "NOW PLAYING" else if (current == null) "CONTINUE LISTENING" else "PAUSED", Type.tag, color = p.soft)
                 T(title, if (large) Type.title else Type.head.copy(fontSize = 19.sp, lineHeight = 23.sp), lines = 2)
                 val length = if (!large && current == null && !song.live && song.seconds > 0) time(song.seconds * 1000L) else ""
                 val subtitle = listOf(song.artist.ifBlank { song.album?.name.orEmpty() }, length).filter { it.isNotBlank() }.joinToString(" • ")
@@ -476,9 +476,7 @@ private fun ContinueCard() {
                 WaveBar(tall = if (large) 36.dp else 30.dp)
                 PlayerTransport(null, !large)
             }
-        } else if (song.live) {
-            T("LIVE", Type.tag, Modifier.padding(top = 6.dp), p.soft)
-        } else if (large && song.seconds > 0) {
+        } else if (large && !song.live && song.seconds > 0) {
             T(time(song.seconds * 1000L), Type.tag, Modifier.padding(top = 6.dp), p.soft)
         }
     }
