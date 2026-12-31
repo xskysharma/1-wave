@@ -100,7 +100,7 @@ private class Resized(from: DrawScope, override val size: Size) : DrawScope by f
             if (!bare) { pane(Brush.verticalGradient(listOf(c.top, c.bottom)), 0f); pane(c.rim, w / 2, Stroke(w)) }; pane(body, ring); if (!flat) pane(shine, ring); pane(rim, ring + w / 2, Stroke(w)) } } }
 
 /** A card that stands out of the page: light on its upper edge, shade beneath. [on]: it holds what plays, and takes a breath of the glow. */
-@Composable internal fun Modifier.softCard(shape: Shape, on: Boolean = false, /** What it holds is cut to its shape; a row that sees to that itself says no. */ cut: Boolean = true): Modifier { val p = paint; if (LocalForm.current == Form.Tv) return clip(shape).background(p.card).border(1.dp, p.edge, shape)
+@Composable internal fun Modifier.softCard(shape: Shape, on: Boolean = false, /** What it holds is cut to its shape; a row, in which nothing reaches the corners, says no. */ cut: Boolean = true): Modifier { val p = paint; if (LocalForm.current == Form.Tv) return (if (cut) clip(shape) else this).background(p.card, shape).border(1.dp, p.edge, shape)
     val app = LocalApp.current; val flat = app.light; val g = if (on) rememberGlow() else null; val card = p.card
     val top = (if (p.dark) lerp(card, Color.White, 0.055f) else lerp(card, Color.White, 0.6f)).let { if (g != null) lerp(it, g.to, if (p.dark) 0.20f else 0.13f) else it }; val low = (if (p.dark) card else lerp(card, p.text, 0.025f)).let { if (g != null) lerp(it, g.from, if (p.dark) 0.16f else 0.09f) else it }
     val shade = if (p.dark) Color.Black.copy(0.55f) else p.text.copy(0.16f); val edge = if (g != null) g.to.copy(0.75f) else p.edge

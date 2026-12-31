@@ -13,8 +13,7 @@ mkdir -p "$out"
 # Keep Windows startup independent of ZGC address space reservations.
 if [[ "$system" == windows-* ]]; then
   heap=(--java-options -Xms96m --java-options -Xmx900m --java-options -XX:+UseG1GC --java-options -XX:G1PeriodicGCInterval=15000)
-  # As the app is closed for the first time, Java writes down what the start took, and every later start has it ready. For Linux see learn.sh.
-  heap+=(--java-options -XX:+AutoCreateSharedArchive --java-options '-XX:SharedArchiveFile=$APPDIR/start.jsa')
+  # No notes about the start as on Linux (learn.sh): Java can only take them on the listener's own computer, and the start it does that in lasted 7.5 seconds instead of 3.6.
 else
   heap=(--java-options -Xms192m --java-options -Xmx900m --java-options -XX:SoftMaxHeapSize=600m --java-options -XX:+UseZGC --java-options -XX:+ZGenerational --java-options -XX:ZCollectionInterval=10)
 fi
