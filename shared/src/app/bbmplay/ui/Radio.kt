@@ -34,6 +34,9 @@ private val radioTags by lazy { Kinds.map { it.tag to it.name } + listOf("hiphop
 private val radioLanguages = listOf("Any language", "Hindi", "English", "Punjabi", "Urdu", "Bengali", "Tamil", "Telugu", "Marathi", "Gujarati", "Kannada", "Malayalam", "Nepali", "Arabic", "French", "Spanish", "German", "Italian", "Portuguese", "Russian", "Japanese", "Korean", "Chinese", "Turkish", "Dutch", "Indonesian")
 private val radioSorts = listOf("Clicks", "Trend", "Votes", "Name")
 private val radioCountries by lazy { listOf("" to "All countries") + java.util.Locale.getISOCountries().map { it to java.util.Locale("", it).getDisplayCountry(java.util.Locale.ENGLISH) }.sortedBy { it.second } }
+/** What people type for a country besides its name: its codes, and what it is called in daily life. */
+internal val countryWords by lazy { val more = mapOf("GB" to listOf("UK", "England", "Britain", "Scotland", "Wales"), "US" to listOf("America"), "AE" to listOf("UAE", "Emirates", "Dubai"), "NL" to listOf("Holland"), "TR" to listOf("Turkey"), "MM" to listOf("Burma"), "CZ" to listOf("Czech Republic"), "CI" to listOf("Ivory Coast"), "IN" to listOf("Bharat", "Hindustan"))
+    radioCountries.map { (c, _) -> if (c.isEmpty()) emptyList() else listOfNotNull(c, runCatching { java.util.Locale("", c).isO3Country }.getOrNull()?.takeIf { it.isNotEmpty() }) + more[c].orEmpty() } }
 private const val MINE = 0; private const val NEAR = 1; private const val LOSSLESS = 2; private const val WORLD = 3
 /** So many stations stand in the row at the top; the list below goes on after them. */
 private const val TOP = 12
@@ -95,7 +98,7 @@ fun RadioView() {
                 Chips(listOf(if (tag == 0) "All kinds" else radioTags[tag - 1].second, radioLanguages[language], if (pick == NEAR) "Near you · $code" else radioCountries[country].second, "Sort · " + radioSorts[sort], if (descending) "↓ Descending" else "↑ Ascending", "Reset"), -1) { when (it) {
                     0 -> menu(Menu.Pick("Kind of station", listOf("All kinds") + radioTags.map { t -> t.second }, tag) { i -> tag = i })
                     1 -> menu(Menu.Pick("Station language", radioLanguages, language) { i -> language = i })
-                    2 -> menu(Menu.Pick("Country", radioCountries.map { c -> c.second }, if (pick == NEAR) radioCountries.indexOfFirst { c -> c.first == code } else country) { i -> country = i; if (pick == NEAR) pick = WORLD })
+                    2 -> menu(Menu.Pick("Country", radioCountries.map { c -> c.second }, if (pick == NEAR) radioCountries.indexOfFirst { c -> c.first == code } else country, countryWords) { i -> country = i; if (pick == NEAR) pick = WORLD })
                     3 -> menu(Menu.Pick("Sort stations by", radioSorts, sort) { i -> sort = i; descending = i != 3 })
                     4 -> descending = !descending
                     else -> { tag = 0; language = 0; country = 0; sort = 0; descending = true; pick = WORLD; q = ""; ask = "" } } }
