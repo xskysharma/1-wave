@@ -50,14 +50,14 @@ jobs:
           ${{ matrix.on == 'tv' && 'timeout 1000 bash .github/perf/start.sh live new' || 'true' }}
   windows:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - shell: bash
-        env: { GH_TOKEN: '${{ github.token }}', RUN: '52862447519' }
+        env: { GH_TOKEN: '${{ github.token }}', NOTHING: '' }
         run: |
           gh release download v2.0.22 -p '*Windows-x64-Portable.zip' -O live.zip
-          for i in $(seq 40); do gh run download $RUN -n 1-wave-windows-x64 -D new 2>/dev/null && break; sleep 30; done
+          for i in $(seq 90); do RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/desktop.yml/runs?head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id'); gh run download $RUN -n 1-wave-windows-x64 -D new 2>/dev/null && break; sleep 30; done
           mkdir a b; 7z x live.zip -oa > /dev/null; 7z x new/*Portable.zip -ob > /dev/null; ls a b
       - shell: powershell
         run: ./.github/perf/start.ps1 "live=$PWD\a\1-wave" "new=$PWD\b\1-wave"
