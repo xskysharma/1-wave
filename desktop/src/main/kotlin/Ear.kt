@@ -37,9 +37,9 @@ internal interface VoiceLibrary : com.sun.jna.Library {
 }
 
 /** Speech to text on this computer. The voice pack is fetched once, when it is asked for, and checked before it is used. */
-internal class Ear(private val dir: File, private val mic: () -> Mic = SystemMic::open) : Voice {
+internal class Ear(private val dir: File, private val lib: VoiceLibrary? = library, private val mic: () -> Mic = SystemMic::open) : Voice {
     private class Part(val name: String, val size: Long, val sum: String)
-    @Volatile private var stop = false; private val lock = Any(); private var model: Pointer? = null
+    @Volatile private var stop = false; private val lock = Any(); private var model: Pointer? = null; @Volatile private var ears: Mic? = null
     private fun file(p: Part) = File(dir, p.name)
     override val ready get() = PARTS.all { file(it).length() == it.size }
     override val size get() = PARTS.sumOf { it.size }
@@ -55,22 +55,25 @@ internal class Ear(private val dir: File, private val mic: () -> Mic = SystemMic
         part(1f) }
 
     override fun forget() { rest(); dir.deleteRecursively() }
-    override fun enough() { stop = true }
-    override fun rest() { synchronized(lock) { model?.let { library?.wave_voice_close(it) }; model = null } }
+    /** A microphone that was pulled out may never say another word: then it is closed from here, or what listens would wait for it for ever. */
+    override fun enough() { stop = true; ears?.let { m -> beside { Thread.sleep(1500); if (ears === m) m.close() } } }
+    /** The window never waits for this: the voice pack may just be read in, which takes seconds. */
+    override fun rest() { stop = true; beside { synchronized(lock) { model?.let { lib?.wave_voice_close(it) }; model = null } } }
+    private fun beside(f: () -> Unit) { Thread({ runCatching(f) }, "voice-rest").apply { isDaemon = true; start() } }
 
-    private fun text(p: Pointer?): String { if (p == null) return ""; try { return p.getString(0, "UTF-8") } finally { library!!.wave_voice_text_free(p) } }
+    private fun text(p: Pointer?): String { if (p == null) return ""; try { return p.getString(0, "UTF-8") } finally { lib!!.wave_voice_text_free(p) } }
     private fun load(lib: VoiceLibrary): Pointer = model ?: run { val (a, v) = PARTS.map { p -> GZIPInputStream(file(p).inputStream().buffered()).use { it.readBytes() } }
         (lib.wave_voice_open(a, a.size.toLong(), v, v.size.toLong(), (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)) ?: throw java.io.IOException("the voice pack can't be read")).also { model = it } }
 
-    override suspend fun hear(draft: (String) -> Unit, loud: (Float) -> Unit): List<String> = withContext(Dispatchers.IO) { stop = false; val job = currentCoroutineContext(); val lib = library ?: throw Voice.Deaf("no engine")
-        mic().use { from -> synchronized(lock) { val m = load(lib); if (lib.wave_voice_start(m) != 1) return@withContext emptyList(); var heard = 0; var silent = true; var shown = ""
+    override suspend fun hear(draft: (String) -> Unit, loud: (Float) -> Unit): List<String> = withContext(Dispatchers.IO) { val job = currentCoroutineContext(); job.ensureActive(); stop = false; val lib = lib ?: throw Voice.Deaf("no engine")
+        mic().use { from -> ears = from; try { synchronized(lock) { val m = load(lib); if (lib.wave_voice_start(m) != 1) return@withContext emptyList(); var heard = 0; var silent = true; var shown = ""
             while (!stop) { job.ensureActive(); val s = from.read() ?: break; heard += s.size; val power = sqrt(s.fold(0f) { a, x -> a + x * x } / s.size)
                 if (power > 0f) silent = false else if (silent && heard > 16_000 * 2) throw Voice.Deaf("only silence")
                 loud(((20 * log10(power + 1e-6f) + 50) / 38).coerceIn(0f, 1f))
                 val end = lib.wave_voice_push(m, s, s.size); val now = text(lib.wave_voice_draft(m)); if (now != shown) { shown = now; draft(now) }
                 if (end != 0) break; if (shown.isEmpty() && heard > 16_000 * 8) break }
             from.close(); loud(0f)
-            text(lib.wave_voice_finish(m)).lines().filter { it.isNotBlank() } } } }
+            text(lib.wave_voice_finish(m)).lines().filter { it.isNotBlank() } } } finally { ears = null } } }
 
     companion object {
         // One fixed state of the makers' own files. The Hindi pack also understood English and Punjabi names best.

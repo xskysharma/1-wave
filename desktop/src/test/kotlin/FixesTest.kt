@@ -26,6 +26,17 @@ class FixesTest {
             assertTrue("$n: ${n.toByteArray().size}", n.toByteArray().size in 60..200); assertEquals("no letter is cut in half", n, String(n.toByteArray())); assertTrue(File(dir, "$n (2).flac").createNewFile()) } } finally { dir.deleteRecursively() }
         assertTrue(Tagger.name(Track("a", "Song", listOf(Ref("Singer")))).contains("Song"))
     }
+    /** Windows deletes no file that is being read. */
+    @Test fun aSongThatIsBeingReadGoesLater() = runBlocking { val dir = kotlin.io.path.createTempDirectory().toFile(); try { val a = File(dir, "a.mp3").apply { writeText("x") }; val b = File(dir, "b.mp3").apply { writeText("x") }; val d = Desk(File(dir, "home").apply { mkdirs() }, dir); d.erase = { false }
+        d.remove(a.path); d.remove(b.path); assertTrue(a.exists()); a.delete(); val next = Desk(File(dir, "home"), dir); next.empty(50); withTimeout(5000) { while (b.exists() || File(dir, "home/waste.txt").exists()) delay(20) }; val c = File(dir, "c.mp3").apply { writeText("x") }; next.remove(c.path); assertFalse(c.exists()); assertFalse(File(dir, "home/waste.txt").exists()) } finally { dir.deleteRecursively() } }
+    private class SlowEar : VoiceLibrary { val closed = java.util.concurrent.atomic.AtomicInteger(); private val one = com.sun.jna.Memory(8)
+        override fun wave_voice_open(asr: ByteArray, asrLen: Long, vad: ByteArray, vadLen: Long, threads: Int): com.sun.jna.Pointer? { Thread.sleep(1200); return one }
+        override fun wave_voice_start(v: com.sun.jna.Pointer) = 1; override fun wave_voice_push(v: com.sun.jna.Pointer, sound: FloatArray, n: Int) = 0; override fun wave_voice_draft(v: com.sun.jna.Pointer): com.sun.jna.Pointer? = null; override fun wave_voice_finish(v: com.sun.jna.Pointer): com.sun.jna.Pointer? = null; override fun wave_voice_text_free(s: com.sun.jna.Pointer) {}; override fun wave_voice_close(v: com.sun.jna.Pointer) { closed.incrementAndGet() } }
+    /** The search is closed while the voice pack is read in, and the microphone says nothing any more: the window must not wait for either. */
+    @Test fun closingTheSearchNeverWaitsForTheVoice() = runBlocking { val dir = kotlin.io.path.createTempDirectory().toFile(); try { for (n in listOf("hi-mr-ur.tzf.gz", "silero_vad.onnx.gz")) java.util.zip.GZIPOutputStream(File(dir, n).outputStream()).use { it.write(1) }
+        val gone = java.util.concurrent.CountDownLatch(1); val lib = SlowEar(); val ear = Ear(dir, lib) { object : Mic { override fun read(): FloatArray? { gone.await(); return null }; override fun close() = gone.countDown() } }
+        val heard = async(Dispatchers.IO) { ear.hear({}, {}) }; delay(300); val t = System.nanoTime(); ear.enough(); ear.rest(); assertTrue("the window waited", System.nanoTime() - t < 300_000_000)
+        withTimeout(6000) { heard.await(); while (lib.closed.get() == 0) delay(20) } } finally { dir.deleteRecursively() } }
     @Test fun lyricsKeepWordsThatOnlyLookLikeGuests() { assertEquals("Left. Right", LyricsFinder.clean("Left. Right")); assertEquals("Song", LyricsFinder.clean("Song ft. Somebody").trim()); assertEquals("Song", LyricsFinder.clean("Song (feat. Somebody)").trim()) }
     @Test fun everyCountryHasItsNameAndAWayBack() {
         assertEquals("Austria", regionName("AT")); assertEquals("AT" to "Austria", regions("AT", "IN").first()); assertEquals(Regions, regions("IN", "IN")); assertEquals(1, regions("IN", "AT").count { it.first == "AT" }); assertTrue(regionName("?").isNotEmpty())

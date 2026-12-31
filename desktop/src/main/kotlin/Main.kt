@@ -122,7 +122,7 @@ fun main(args: Array<String>) {
     }
     val starting = if (Desk.windows) road(desk) else null
     words.take(); if (args.isNotEmpty()) words.give(args.joinToString(" "))
-    main = desk; val app = runBlocking(Dispatchers.Main) { Bbm(desk) }; desk.said = { app.say(it) }; if (Learn.on) runBlocking(Dispatchers.Main) { Learn.fill(app) }
+    desk.empty(20_000); main = desk; val app = runBlocking(Dispatchers.Main) { Bbm(desk) }; desk.said = { app.say(it) }; if (Learn.on) runBlocking(Dispatchers.Main) { Learn.fill(app) }
     Runtime.getRuntime().addShutdownHook(Thread { app.library.save() })
     if (Desk.windows) runCatching { com.sun.jna.NativeLibrary.getInstance("shell32").getFunction("SetCurrentProcessExplicitAppUserModelID").invokeInt(arrayOf(com.sun.jna.WString("xskysharma.1wave"))) }
     if (ram in 1..(10L shl 30) || System.getProperty("skiko.renderApi") == "SOFTWARE_FAST") app.light = true
@@ -161,7 +161,7 @@ fun main(args: Array<String>) {
                         withContext(Dispatchers.IO) { starting.delete() }
                     }
                 }
-                LaunchedEffect(Unit) { desk.window = window; var was = st.placement; desk.wider = { on -> if (on) { if (st.placement != WindowPlacement.Fullscreen) { was = st.placement; st.placement = WindowPlacement.Fullscreen } } else if (st.placement == WindowPlacement.Fullscreen) st.placement = was }; MediaKeys.raise = { front() }; MediaKeys.quit = { quit() }; if (life == 0 && ends == 0) MediaKeys.panel(app, window); window.minimumSize = Room.least(Room.first()); while (true) { val t = withContext(Dispatchers.IO) { words.take() }; if (t.isNotEmpty()) { front(); t.filter { it.isNotBlank() }.forEach { app.link(it) } }; delay(700) } }
+                LaunchedEffect(Unit) { desk.window = window; var was = st.placement; desk.wider = { on -> if (on) { if (st.placement != WindowPlacement.Fullscreen) { was = st.placement; st.placement = WindowPlacement.Fullscreen } } else if (st.placement == WindowPlacement.Fullscreen) st.placement = was }; MediaKeys.raise = { front() }; MediaKeys.quit = { quit() }; MediaKeys.panel(app, window); window.minimumSize = Room.least(Room.first()); while (true) { val t = withContext(Dispatchers.IO) { words.take() }; if (t.isNotEmpty()) { front(); t.filter { it.isNotBlank() }.forEach { app.link(it) } }; delay(700) } }
                 // A second screen that is unplugged, or another scale, must not leave the keys where nobody sees them.
                 if (custom) DisposableEffect(Unit) { fun look() { if (Desk.windows) Room.large(window); if (st.placement == WindowPlacement.Floating && window.extendedState == java.awt.Frame.NORMAL && window.isShowing) Room.back(window.bounds, Room.all())?.let { window.bounds = it } }
                     /* The window itself is asked, and only once it has settled: on Windows the word that it is back comes before it is. */ fun soon() = java.awt.EventQueue.invokeLater { look() }
