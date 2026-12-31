@@ -14,6 +14,8 @@ import java.io.File
  * is laid under it without its own sound: going there and back never interrupts the music or loses the place.
  */
 class Cinema(private val app: Bbm) {
+    /** Whether videos are offered at all. They are not for now: without this there is no button for them anywhere, and nothing is looked for. */
+    internal var offered = false
     internal var seek: suspend (Track) -> List<Track> = Clips::find
     /** A video, ready to be shown. [laps] say where it stands while the song is heard. */
     class Show(val song: String, val clip: String, val film: Stream, val laps: List<Lap>, private val app: Bbm) {
@@ -39,8 +41,8 @@ class Cinema(private val app: Bbm) {
     var words by mutableStateOf(true)
     private var job: Job? = null; private var ahead: Pair<String, Deferred<Show?>>? = null; private val broken = HashSet<String>()
 
-    fun offers(t: Track?) = t != null && app.platform.films.isNotEmpty() && Clips.fits(t)
-    fun toggle() { if (on) { on = false; full = false; job?.cancel(); ahead?.second?.cancel(); ahead = null; show = null; looking = false; missing = null } else { on = true; missing = null; follow() } }
+    fun offers(t: Track?) = offered && t != null && app.platform.films.isNotEmpty() && Clips.fits(t)
+    fun toggle() { if (!offered) return; if (on) { on = false; full = false; job?.cancel(); ahead?.second?.cancel(); ahead = null; show = null; looking = false; missing = null } else { on = true; missing = null; follow() } }
 
     private fun follow() { job?.cancel(); job = app.scope.launch { app.player.queue.map { it.current }.distinctUntilChangedBy { it?.id }.collectLatest { t ->
         show = null; missing = null; looking = false; if (t == null) return@collectLatest
