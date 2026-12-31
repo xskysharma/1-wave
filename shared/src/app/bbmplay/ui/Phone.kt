@@ -45,7 +45,7 @@ private suspend fun playCard(app: Bbm, c: Card) {
     val app = LocalApp.current; val day = daytime()
     Column(Modifier.fillMaxWidth().padding(horizontal = side())) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Crest(tall = 40.dp); Spacer(Modifier.weight(1f)); Stands { updates(); NumbersB() }; GearB()
+            Crest(tall = 40.dp); Spacer(Modifier.weight(1f)); /* Raised keys stand far enough apart that no shade falls on the next one. */ Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) { Stands { updates(); NumbersB() }; GearB() }
         }
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             T(day.words, if (LocalLow.current) Type.title.copy(fontSize = 24.sp) else Type.title, Modifier.weight(1f, false).semantics { heading() })
@@ -71,11 +71,12 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
 /** Large pictures that lead the page, one at a time with the next one looking in. */
 @Composable internal fun PhoneHero(cards: List<Card>) {
     val app = LocalApp.current; val menu = LocalMenu.current; val low = LocalLow.current; val st = rememberLazyListState(); val shape = RoundedCornerShape(26.dp)
-    Room { room -> val w = if (cards.size > 1) (room * 0.58f).coerceIn(200.dp, 280.dp) else (room - side() * 2).coerceAtMost(280.dp); val h = if (low) 160.dp else w * 0.86f
+    Room { room -> val w = if (cards.size > 1) (room * 0.56f).coerceIn(200.dp, 280.dp) else (room - side() * 2).coerceAtMost(280.dp); /* As square as the pictures are: nothing in them is cut, neither a headline nor the round badge of a ready-made list. */ val h = if (low) 160.dp else w
         LazyRow(Modifier.grab(st, true, fling = rememberSnapFlingBehavior(st)), st, PaddingValues(horizontal = side(), vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), flingBehavior = rememberSnapFlingBehavior(st)) {
             items(cards.size, key = { cards[it].id }) { i -> val c = cards[i]
                 Box(Modifier.size(w, h).raisedCard(shape).tap(shape, sink = 0.98f, hold = { menu(Menu.ForCard(c)) }, label = "Open ${c.title}") { app.open(c) }) {
-                    Art(c.art, Modifier.fillMaxSize(), shape, 960, icon(c.kind))
+                    // Where a low screen leaves no room for all of it, that badge goes first.
+                    Art(c.art, Modifier.fillMaxSize(), shape, 960, icon(c.kind), if (low && c.kind == Kind.Playlist) Alignment.BottomCenter else Alignment.Center)
                     CoverVeil(c.art, shape, 0.50f)
                     Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 15.dp, end = 11.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
                         Column(Modifier.weight(1f).padding(end = 8.dp)) {
@@ -93,14 +94,20 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
 /** A sign in a soft field of the accent. */
 @Composable private fun Sign(i: ImageVector, size: Dp = 42.dp) { val p = paint; Box(Modifier.size(size).background(p.lit, CircleShape), contentAlignment = Alignment.Center) { Ic(i, size * 0.52f, readable(p.accent, p.lit, 3.5f)) } }
 
+/** What is one's own: each with its sign, the newest picture in it and how much there is. */
 @Composable internal fun PhoneQuick(d: LibraryData) {
-    val app = LocalApp.current; val shape = RoundedCornerShape(22.dp)
-    Row(Modifier.padding(horizontal = side()).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        for ((name, icon, to) in listOf(Triple("Liked", Icons.Rounded.Favorite, "liked" to d.liked.size), Triple("Queued", Icons.AutoMirrored.Rounded.QueueMusic, "queued" to d.queuedSongs.size), Triple("Downloads", Icons.Rounded.DownloadDone, "downloads" to d.downloads.size)))
-            Column(Modifier.weight(1f).fillMaxHeight().raisedCard(shape).tap(shape, label = "$name songs, ${to.second}") { app.nav.go(Page.Mine2(to.first)) }.padding(horizontal = 6.dp, vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Sign(icon, 34.dp); T(name, Type.item.copy(fontSize = 14.5.sp), Modifier.padding(top = 5.dp), align = TextAlign.Center)
-                T(if (to.second == 1) "1 song" else "${to.second} songs", Type.small.copy(fontSize = 12.5.sp), color = paint.soft, align = TextAlign.Center)
-            }
+    val app = LocalApp.current; val shape = RoundedCornerShape(24.dp); val low = LocalLow.current
+    class Own(val name: String, val icon: ImageVector, val page: String, val count: Int, val art: String?)
+    val downloaded = remember(d.downloads) { d.downloads.values.maxByOrNull { it.at }?.track?.art }
+    Room { room -> val tight = room < 370.dp
+        Row(Modifier.padding(horizontal = side()).widthIn(max = 840.dp).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(if (tight) 10.dp else 14.dp)) {
+            for (o in listOf(Own("Liked", Icons.Rounded.Favorite, "liked", d.liked.size, d.liked.firstOrNull()?.art), Own("Queued", Icons.AutoMirrored.Rounded.QueueMusic, "queued", d.queuedSongs.size, d.queuedSongs.firstOrNull()?.art), Own("Downloads", Icons.Rounded.DownloadDone, "downloads", d.downloads.size, downloaded)))
+                Column(Modifier.weight(1f).fillMaxHeight().raisedCard(shape).tap(shape, label = "${o.name} songs, ${o.count}") { app.nav.go(Page.Mine2(o.page)) }.padding(horizontal = if (tight) 9.dp else 11.dp, vertical = if (low) 10.dp else 13.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Sign(o.icon, 36.dp); Spacer(Modifier.weight(1f)); if (o.art != null) Art(o.art, Modifier.size(if (tight) 34.dp else 36.dp), RoundedCornerShape(11.dp), 160) }
+                    T(o.name, Type.item.copy(fontSize = 14.5.sp), Modifier.padding(top = if (low) 7.dp else 12.dp))
+                    T(if (o.count == 0) if (tight) "No songs" else "No songs yet" else if (o.count == 1) "1 song" else "${o.count} songs", Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 1.dp), color = paint.soft)
+                }
+        }
     }
 }
 
