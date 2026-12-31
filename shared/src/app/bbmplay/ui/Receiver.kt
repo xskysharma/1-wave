@@ -65,7 +65,7 @@ private fun shortName(t: Track): String = Radio.frequency(t.title)?.first ?: t.t
             val screen = @Composable { m: Modifier, big: Float -> Screen(shown, turning, s, m, big) { app.player.resume() } }
             val scale = @Composable { m: Modifier -> Scale(list, dial, m, tune) }
             val hands = @Composable { small: Boolean -> Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { val kept = saved.any { it.id == t.id }; val by = if (small) 48.dp else 56.dp
-                RoundB(if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (kept) "Remove from your stations" else "Keep this station", 48.dp, 25.dp, if (kept) starred(p) else p.text) { app.library.station(t); app.platform.tick() }
+                RoundB(if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (kept) "Remove from your stations" else "Keep this station", 48.dp, 25.dp, if (kept) starred(p) else p.text) { keepStation(app, t, menu); app.platform.tick() }
                 RoundB(Icons.Rounded.SkipPrevious, "Previous", by, by * .56f) { dial.go(dial.goal - 1, 0, still, tune) }
                 PlayPause(if (small) 58.dp else 72.dp, p.fill, p.onFill, play)
                 RoundB(Icons.Rounded.SkipNext, "Next", by, by * .56f) { dial.go(dial.goal + 1, 0, still, tune) }

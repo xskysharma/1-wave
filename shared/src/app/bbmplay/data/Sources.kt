@@ -58,6 +58,40 @@ object Concerts {
 @kotlinx.serialization.Serializable class Station(val track: Track, val plays: Long = 0, val place: String? = null, val language: String? = null, val kind: String? = null)
 /** Radio from all over the world, from the community's Radio Browser. */
 object Radio {
+    /** What stands below the name of a station that somebody typed in. */
+    const val BY_HAND = "Added by you"
+    fun mine(t: Track) = t.source == Source.Radio && t.artists.singleOrNull()?.name == BY_HAND
+    fun byHand(url: String, name: String, quality: String?) = Track(url, name, listOf(Ref(BY_HAND)), source = Source.Radio, quality = quality)
+
+    /** What answers at an address: the stream itself, also when a small list only points to it, and what it says of itself. */
+    class Heard(val url: String, val name: String?, val quality: String?)
+    /** The addresses that may be meant by what was typed. Without a beginning the safe one is asked first. */
+    internal fun meant(typed: String): List<String> { val t = typed.trim().trim('<', '>', '"').replace(Regex("^(icy|icyx|shout)://", RegexOption.IGNORE_CASE), "http://"); if (t.isEmpty() || t.any { it.isWhitespace() }) return emptyList()
+        val l = if ("://" in t) listOf(t) else listOf("https://$t", "http://$t"); return l.filter { x -> x.toHttpUrlOrNull()?.host?.let { '.' in it || ':' in it || it == "localhost" } == true } }
+    /** Asks an address whether it is a station. Throws words that can be shown when it is something else. */
+    suspend fun hear(typed: String): Heard { val ways = meant(typed); if (ways.isEmpty()) throw java.io.IOException("That isn't a full address. It looks like https://radio.example.com/live")
+        var fault: Exception? = null
+        for (w in ways) try { return hear(w, 0) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (fault == null || e.javaClass == java.io.IOException::class.java) fault = e }
+        throw fault!! }
+    private suspend fun hear(url: String, deep: Int): Heard { if (deep > 3) throw java.io.IOException("This list only leads to more lists")
+        var next: String? = null
+        val h = try { Net.media.fetch(Net.request(url), 12) { r -> if (!r.isSuccessful) throw HttpError(r.code, url)
+            val kind = r.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase(); val path = r.request.url.encodedPath.lowercase()
+            val page = "html" in kind; val list = !page && (listOf("mpegurl", "scpls", "pls+xml", "xspf").any { it in kind } || listOf(".pls", ".m3u", ".m3u8").any { path.endsWith(it) })
+            if (!page && !list && !(kind.isEmpty() || kind.startsWith("audio/") || kind.startsWith("video/") || "ogg" in kind || "octet-stream" in kind)) throw java.io.IOException("There is no radio stream at this address")
+            // Such servers show people a page and keep the sound one step further.
+            if (page) { if (path == "/" && r.request.url.query == null && deep == 0) next = r.request.url.newBuilder().encodedPath("/;").build().toString() else throw java.io.IOException("This is a web page, not a stream. Look for the station's stream address, often ending in .mp3, .aac or .m3u8"); return@fetch null }
+            if (list) { val source = r.body.source(); source.request(65_536); val text = source.buffer.readUtf8(minOf(source.buffer.size, 65_536)); if ("#EXT-X-" in text) return@fetch Heard(url, null, "HLS")
+                next = first(text)?.let { r.request.url.resolve(it)?.toString() } ?: throw java.io.IOException("This list holds no stream"); return@fetch null }
+            val sort = when { "flac" in kind -> "FLAC lossless"; "mpeg" in kind || "mp3" in kind -> "MP3"; "aac" in kind -> "AAC"; "opus" in kind -> "Opus"; "ogg" in kind -> "Ogg"; else -> null }
+            val rate = r.header("icy-br")?.substringBefore(',')?.trim()?.toIntOrNull()?.takeIf { it in 8..2000 }
+            Heard(url, r.header("icy-name")?.trim()?.takeIf { it.length > 1 && !it.equals("no name", true) }?.take(80), if (sort != null && rate != null && "lossless" !in sort) "$sort $rate kbps" else sort) }
+        } catch (e: java.net.ProtocolException) { /* The oldest servers greet with "ICY 200 OK". */ if ("ICY 200" in e.message.orEmpty()) Heard(url, null, null) else throw e }
+        return h ?: hear(next!!, deep + 1) }
+    /** The first stream in a playlist file of any of the usual kinds. */
+    internal fun first(text: String): String? = Regex("(?im)^\\s*File\\d+\\s*=\\s*(\\S+)").find(text)?.groupValues?.get(1) ?: Regex("(?i)<location>\\s*([^<\\s]+)").find(text)?.groupValues?.get(1)?.replace("&amp;", "&")
+        ?: text.lineSequence().map { it.trim().removePrefix("\uFEFF") }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("[") && !it.startsWith("<") }
+
     internal fun filterQuery(name: String, tag: String, language: String, country: String, lossless: Boolean, sort: Int, descending: Boolean): String {
         val order = listOf("clickcount", "clicktrend", "votes", "name").getOrNull(sort) ?: "clickcount"
         return buildString {
@@ -107,7 +141,7 @@ object Radio {
         return (if (ask["order"] == "name") l.sortedBy { it.station.track.title.lowercase() } else l).take(100).map { it.station } }
 
     /** The way to a station broke: another stream it sends on, one after the other, and then the first again. The same name in another country is another station. */
-    suspend fun another(t: Track): String { val l = streams.getOrPut(t.id) { val own = t.artist.substringBefore(" • ")
+    suspend fun another(t: Track): String { if (mine(t)) return t.id; val l = streams.getOrPut(t.id) { val own = t.artist.substringBefore(" • ")
             val same = { x: Track -> x.title.trim().equals(t.title.trim(), true) && x.artist.substringBefore(" • ") == own }
             val live = try { withTimeoutOrNull(5_000L) { ask("name=${Net.enc(t.title)}&nameExact=true&order=clickcount&reverse=true&limit=20") }.orEmpty() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
             (listOf(t.id) + (live.map { it.track } + all.map { it.station.track }).filter(same).map { it.id }).distinct() }

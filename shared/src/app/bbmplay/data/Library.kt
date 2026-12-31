@@ -185,6 +185,8 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     fun relike(before: List<Track>) = change { d -> val had = before.mapTo(HashSet()) { it.id }; d.copy(liked = d.liked.filter { it.id !in had } + before) }
     fun isLiked(id: String) = data.value.liked.any { it.id == id }
     fun keep(c: Card) = change { d -> d.copy(saved = if (d.saved.any { it.id == c.id }) d.saved.filter { it.id != c.id } else listOf(c) + d.saved) }
+    /** A station that was typed in, first among yours, or in the place of [old]. */
+    fun ownStation(t: Track, old: Track? = null) = change { d -> val at = d.stations.indexOfFirst { it.id == (old ?: t).id }; val rest = d.stations.filter { it.id != t.id && it.id != old?.id }; d.copy(stations = rest.toMutableList().apply { add(at.coerceIn(0, size), t) }) }
     fun station(t: Track) = change { d -> d.copy(stations = if (d.stations.any { it.id == t.id }) d.stations.filter { it.id != t.id } else listOf(t) + d.stations) }
     /** Dislikes a song, or takes the dislike back. It then stays out of recommendations, and is no longer a liked song. */
     fun hide(id: String) {
