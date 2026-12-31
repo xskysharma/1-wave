@@ -79,6 +79,18 @@ class PanelShots {
             ui { app.nav.go(Page.Mine2("liked")) }; pass(900); rule.onNodeWithContentDescription("More for Song of rain 2").performClick(); pass(1200); snap("page-$look-menu"); ui { app.nav.back() }; pass(600)
             ui { app.nav.open = true; app.nav.side = "queue" }; pass(1200); snap("page-$look-upnext"); ui { app.nav.side = "cover" }; pass(500); rule.onNodeWithContentDescription("Volume and controls").performClick(); pass(1200); snap("page-$look-controls"); ui { app.nav.back(); app.nav.open = false }; pass(600) } }
 
+    /** A cover that fills the head of the player, as bright as a cover can be: the words on it and the name below it stay readable in every theme. */
+    @Test fun fullCover() { ready(); fun whole(n: String) = android.graphics.BitmapFactory.decodeFile(File(System.getProperty("java.io.tmpdir"), "bbm-android-$n.png").path)
+        val b = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888); b.eraseColor(-1); val white = File(rule.activity.cacheDir, "white.png").also { f -> f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }.let { "file://" + it.path }
+        for (look in Look.entries) { app.library.settings { it.copy(look = look) }
+            for ((n, art) in listOf("white" to white, "sleeve" to sleeve(3), "cover" to cover)) { if (n != "white" && look != Look.Black && look != Look.Light) continue
+                ui { app.player.play(listOf(song(1, "Paper Boats").copy(id = "local-$look-$n", art = art), song(2)), 0, "Road trip"); app.nav.open = true; app.nav.side = "cover" }; pass(1200); snap("full-$look-$n")
+                val m = whole("full-$look-$n"); val top = android.graphics.Color.luminance(m.getPixel(m.width / 2, m.height / 5)); if (n == "white") assertTrue("$look: the picture is not there", top > 0.5f)
+                for (w in listOf("Playing from", "Road trip", "Paper Boats")) { val r = rule.onAllNodesWithText(w, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }.last { it.top > 0 }
+                    // The ground right beside the word, on the line of the word.
+                    val x = if (w == "Paper Boats") r.left.toInt() - 8 else r.left.toInt() - 12; val l = (r.top.toInt()..r.bottom.toInt()).maxOf { y -> android.graphics.Color.luminance(m.getPixel(x, y)) }; assertTrue("$look, $n: white on $l behind $w", 1.05f / (l + 0.05f) >= 4.5f) } } }
+        rule.onNodeWithContentDescription("Close the player").assertIsDisplayed() }
+
     @Test fun tapsOnTheCover() { ready()
         ui { app.player.play(listOf(song(1), song(2)), 0); app.nav.open = true }; pass(1000)
         val cover = rule.onNodeWithContentDescription("Show lyrics"); val shown = { s: String -> rule.onAllNodesWithText(s, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
