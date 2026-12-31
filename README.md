@@ -89,6 +89,7 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 - **A calmer Home.** On phones your playlists, artists and new releases stand in clean rows.
 - **Song lists.** Longer names, even spacing in every section, and on phones the round play button only on the song that is playing.
 - **Search in long lists.** Long lists of playlists, albums, artists, countries and languages have a search, and lists open at your choice.
+- **Android TV.** The remote stays where you were. Back returns to the same song or album, and menus opened in the player can be used with the remote.
 - **Player.** The switch to the music video is taken out for now.
 - **Fixes.** On Windows, closing the search no longer freezes the window, removed downloads really leave the disk, media keys keep working, and the window opens as you left it.
 
