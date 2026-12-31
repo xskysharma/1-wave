@@ -116,6 +116,8 @@ private fun HomeFeed(regionKey: String) {
     val country = regionKey.substringBefore(':')
     val local = regionName(country)
     val charts = if (selected == null) load("charts:$market") { YtMusic.charts() } else null
+    // What Explore shows as new; asked for once Home itself stands, and kept for both.
+    val fresh = if (phoneLook() && selected == null && home.state.value is Load.Done) (load("explore:$market") { YtMusic.explore() }.state.value as? Load.Done)?.v?.shelves?.firstOrNull { it.more?.browse?.contains("new_releases") == true && it.entries.size > 2 } else null
     val favourites = d.settings.favouriteArtists
     var editing by rememberSaveable { mutableStateOf(false) }
     val choosing = !d.settings.welcomed || editing
@@ -148,10 +150,14 @@ private fun HomeFeed(regionKey: String) {
         // Without a finger to pull it, the ring only shows while something is loading.
         indicator = { if (form == Form.Phone || refreshing) androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(pull, refreshing, Modifier.align(Alignment.TopCenter)) }
     ) {
-    if (phoneLook()) Rows(Modifier.fillMaxSize(), st, pads(), verticalArrangement = Arrangement.spacedBy(if (LocalLow.current) 24.dp else 34.dp)) {
+    val gap = if (LocalLow.current) 24.dp else 34.dp
+    if (phoneLook()) Rows(Modifier.fillMaxSize(), st, pads(), verticalArrangement = Arrangement.spacedBy(gap)) {
         val shelves = sifted((home.state.value as? Load.Done)?.v?.shelves.orEmpty())
+        val kept = d.saved.filter { it.kind == Kind.Playlist }.take(12)
+        val lead = if (mood != null || kept.isNotEmpty() || d.playlists.isNotEmpty()) null else shelves.firstOrNull { s -> s.entries.count { it is Tile && it.card.kind != Kind.Artist && !it.card.art.isNullOrBlank() } > 2 }
         val edit = { editing = true; sc.launch { st.scrollToItem(0) }; Unit }
-        item("greeting") { PhoneGreeting { HomeUpdates() } }
+        // Greeting and player are one head: what stands wider apart begins below them.
+        item("greeting") { Box(Modifier.layout { m, c -> val x = m.measure(c); val less = (gap - (if (gap < 26.dp) gap else 26.dp)).roundToPx(); layout(x.width, x.height - less) { x.place(0, 0) } }) { PhoneGreeting { HomeUpdates() } } }
         if (choosing) item("artist-picker") {
             val options = remember(shelves, lately) {
                 lately.artists.map { Card(Kind.Artist, it.id.orEmpty(), it.name, art = it.art) } +
@@ -166,22 +172,21 @@ private fun HomeFeed(regionKey: String) {
         item("own") { Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { ContinueCard(); PhoneQuick(d) } }
         if (chips.isNotEmpty()) item("moods") { Chips(chips.map { it.title }, chips.indexOf(mood)) { i -> mood = if (mood == chips[i]) null else chips[i] } }
         if (mood == null) {
-            val picks = heroCards(shelves, d.saved)
-            if (picks.isNotEmpty()) item("hero") { Column { PhoneHeading("Featured"); PhoneHero(picks) } }
-        }
-        if (mood == null) {
-            if (d.recent.isNotEmpty()) item("recent-artwork") { PhoneRecents(d.recent) }
+            // One's own lists come first; who has none finds the first covers of the feed here, and not again further down.
+            if (kept.isNotEmpty() || d.playlists.isNotEmpty()) item("playlists") { PhonePlaylists(d.playlists.take(12), kept) } else if (lead != null) item("lead") { PhoneShelf(lead) }
             if (!choosing) {
                 val known = (favourites + lately.artists.map { Card(Kind.Artist, it.id.orEmpty(), it.name, art = it.art) }).distinctBy { it.title.lowercase() }.take(16)
                 item("artists") { PhoneArtists(known, favourites.isEmpty(), edit) { a -> ArtistCircle(a, false, 88.dp) { app.open(a) } } }
-                if (favourites.isNotEmpty()) item("artist-mix") { PersonalMix(favourites, market) { PhoneShelf(it) } }
             }
+            if (fresh != null) item("new-releases") { PhoneShelf(fresh.copy(title = "New releases")) }
+            // What has nothing to show leaves no gap either.
+            if (d.recent.isNotEmpty() || roots.isNotEmpty() || seed != null || favourites.isNotEmpty()) item("recent-artwork") { Column(verticalArrangement = Arrangement.spacedBy(gap)) { PhoneRecents(d.recent)
+                if (!choosing && favourites.isNotEmpty()) PersonalMix(favourites, market, quiet = true) { PhoneShelf(it) }
+                if (roots.isNotEmpty()) NewForYou(roots, market) { PhoneShelf(it) }; if (seed != null) BecauseYouPlayed(seed.i, seed.a, market, d.hidden) { PhoneShelf(it) } } }
             val regional = (charts?.state?.value as? Load.Done)?.v?.shelves
             val chart = regional?.firstOrNull { shelf -> shelf.entries.any { it is Song } } ?: regional?.firstOrNull { it.entries.isNotEmpty() }
             if (chart != null) item("country:$market") { PhoneShelf(chart.copy(title = chart.title + " · " + local)) }
             if (repeat.size >= 6) item("repeat") { PhoneShelf(Shelf("On repeat", repeat.map { Song(it) })) }
-            if (roots.isNotEmpty()) item("new-for-you") { NewForYou(roots, market) { PhoneShelf(it) } }
-            if (seed != null) item("because") { BecauseYouPlayed(seed.i, seed.a, market, d.hidden) { PhoneShelf(it) } }
         }
         if (podcasts) item("podcasts") {
             val world = load("podcast-world:$market", 180) { YtMusic.worldPodcasts(selected?.params) }
@@ -193,7 +198,7 @@ private fun HomeFeed(regionKey: String) {
         }
         when (val s = home.state.value) {
             Load.Busy -> item { Ghosts() }; is Load.Failed -> item { Sorry(s.why) { home.again() } }
-            is Load.Done -> { val l = sifted(s.v.shelves + later); items(l.size) { PhoneShelf(l[it]) }; if (next != null) item { Busy() } }
+            is Load.Done -> { val l = sifted(s.v.shelves + later).filter { it !== lead && it != lead }; items(l.size) { PhoneShelf(l[it]) }; if (next != null) item { Busy() } }
         }
     } else
     Rows(Modifier.fillMaxSize(), st, pads(), verticalArrangement = Arrangement.spacedBy(if (LocalLow.current) 14.dp else if (rail) 28.dp else if (form == Form.Phone) 26.dp else 20.dp)) {
@@ -203,7 +208,7 @@ private fun HomeFeed(regionKey: String) {
             val hello = @Composable { m: Modifier -> Row(m, verticalAlignment = Alignment.CenterVertically) { AnimatedContent(day, Modifier.weight(1f, false), transitionSpec = { (fadeIn(tween(400)) + slideInVertically { it / 3 }) togetherWith fadeOut(tween(200)) }, label = "day") { T(it.words, if (LocalLow.current) Type.title.copy(fontSize = 24.sp) else Type.title) }; Spacer(Modifier.width(12.dp)); Smiley(if (LocalLow.current) 48.dp else 62.dp, day = day) } }
             Column(Modifier.fillMaxWidth().padding(horizontal = side())) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { if (tall) { Crest(tall = 48.dp); Spacer(Modifier.weight(1f)) } else hello(Modifier.weight(1f)); if (crest) Crest(tall = if (LocalLow.current) 40.dp else 46.dp)
                 
-                Row(Modifier.padding(start = if (form == Form.Phone && crest) 12.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(if (form == Form.Phone) 9.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) { Stands { HomeUpdates(); NumbersB(); if (form != Form.Desk || !rail) GearB() } } }; if (tall) hello(Modifier.padding(top = 14.dp)) } }
+                Stands { HomeUpdates(); NumbersB(); if (form != Form.Desk || !rail) GearB() } }; if (tall) hello(Modifier.padding(top = 14.dp)) } }
         if (choosing) item("artist-picker") {
             val shelves = (home.state.value as? Load.Done)?.v?.shelves.orEmpty()
             val options = remember(shelves, lately) {
@@ -871,7 +876,7 @@ private fun ArtistPicker(saved: List<Card>, options: List<Card>, region: String,
 }
 
 @Composable
-private fun PersonalMix(artists: List<Card>, market: String, show: @Composable (Shelf) -> Unit = { ShelfView(it) }) {
+private fun PersonalMix(artists: List<Card>, market: String, /** Says nothing until there is something to show. */ quiet: Boolean = false, show: @Composable (Shelf) -> Unit = { ShelfView(it) }) {
     val mix = load("favourites:$market:" + artists.joinToString { it.id + ":" + it.title }) {
         val lists = artists.chunked(3).flatMap { group ->
             coroutineScope {
@@ -891,8 +896,8 @@ private fun PersonalMix(artists: List<Card>, market: String, show: @Composable (
     }
     when (val state = mix.state.value) {
         is Load.Done -> show(Shelf("Made for you", state.v.map { Song(it) }))
-        is Load.Failed -> Pill("Retry artist mix", modifier = Modifier.padding(horizontal = side())) { mix.again() }
-        Load.Busy -> T("Finding songs from your artists…", Type.small, Modifier.padding(horizontal = side()), paint.soft)
+        is Load.Failed -> if (!quiet) Pill("Retry artist mix", modifier = Modifier.padding(horizontal = side())) { mix.again() }
+        Load.Busy -> if (!quiet) T("Finding songs from your artists…", Type.small, Modifier.padding(horizontal = side()), paint.soft)
     }
 }
 
