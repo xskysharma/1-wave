@@ -4,7 +4,6 @@ import androidx.compose.runtime.withFrameNanos
 import app.bbmplay.data.*
 import app.bbmplay.ui.*
 import kotlinx.coroutines.*
-import java.io.File
 
 /**
  * How the app comes up in half the time. When the package is made, the app is started once, walks through its own pages with songs that are only made up, and ends; Java writes down everything it had to read and check for that (packaging/learn.sh).
@@ -27,8 +26,4 @@ internal object Learn {
         for (p in pages) { app.nav.go(p); rest(900) }; app.nav.spot = true; rest(900); app.nav.spot = false; rest(300)
         app.player.play(app.library.data.value.playlists.first().tracks, 0, "Road trip"); for (part in listOf("lyrics", "queue")) { app.nav.show(part); rest(1200); app.nav.close(); rest(300) }
         kotlin.system.exitProcess(0) }
-
-    /** What Java wrote down holds only in the folder where that happened, and it does not write anew by itself. When the folder was moved, the old notes go, and the next start and end bring new ones. */
-    fun here() { val dir = System.getProperty("bbmplay.parts")?.let { File(it).absoluteFile.parentFile } ?: return; val notes = File(dir, "start.jsa"); val place = File(dir, "start.txt")
-        runCatching { if (!dir.canWrite() || place.exists() && place.readText() == dir.path) return; if (place.exists()) notes.delete(); place.writeText(dir.path) } }
 }

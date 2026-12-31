@@ -1,6 +1,6 @@
 #!/bin/bash
 # Lets the app come up in about half the time. It is started once and walks through its own pages (Learn.kt); Java writes down what that took, and every later start has it ready.
-# That only holds for the place where it was made, so the folder must already lie where the package will put it. On Windows the app does the same by itself, as it is closed for the first time (app.sh).
+# That only holds for the place where it was made, so the folder must already lie where the package will put it.
 # Usage: learn.sh </opt/1-wave>
 set -euo pipefail
 app="$1"; inner="$app/lib/app"; work="$(mktemp -d)"; screen=(); [ -n "${DISPLAY:-}" ] || screen=(xvfb-run -a -s "-screen 0 1400x900x24")

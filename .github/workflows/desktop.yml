@@ -57,7 +57,7 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with: { name: "sound-${{ matrix.system }}", path: tools }
       - run: chmod +x tools/*; ls -l tools; tools/ffmpeg* -hide_banner -version | head -n 1; echo "$PWD/tools" >> "$GITHUB_PATH"
-      - run: ./gradlew -Pdesktop :desktop:classpath :desktop:test --tests '*SoundTest*' --tests '*TasteTest*' --tests '*ReadTest*' --tests '*LatinTest*' --tests '*VoiceTest*' --tests '*LoadTest*' --tests '*LearnTest*' --tests '*PlayerTest*' --tests '*EngineTest.aBroken*' --tests '*EngineTest.gapless*' --tests '*EngineTest.cross*' --tests '*EngineTest.seeks*' --tests '*EngineTest.says*'
+      - run: ./gradlew -Pdesktop :desktop:classpath :desktop:test --tests '*SoundTest*' --tests '*TasteTest*' --tests '*ReadTest*' --tests '*LatinTest*' --tests '*VoiceTest*' --tests '*LoadTest*' --tests '*PlayerTest*' --tests '*EngineTest.aBroken*' --tests '*EngineTest.gapless*' --tests '*EngineTest.cross*' --tests '*EngineTest.seeks*' --tests '*EngineTest.says*'
       - run: bash packaging/app.sh ${{ matrix.system }} "$(ls tools/ffmpeg*)" app
       - name: Packages for Linux
         if: matrix.system == 'linux-x64'
@@ -82,10 +82,6 @@ jobs:
           foreach ($round in 1..2) { $p = Start-Process $setup '/SILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru; if ($p.ExitCode -ne 0) { throw "setup ended with $($p.ExitCode)" } }
           $env:SKIKO_RENDER_API = 'DIRECT3D'; ./packaging/try.ps1 $dir "$env:RUNNER_TEMP/direct.jpg"; Remove-Item Env:SKIKO_RENDER_API
           ./packaging/try.ps1 $dir "$env:RUNNER_TEMP/shot.jpg"
-          # As it is closed for the first time the app writes down its start, and the next one must use that.
-          $env:JAVA_TOOL_OPTIONS = '-Xlog:class+load:start.txt'
-          foreach ($round in 1..2) { $p = Start-Process "$dir\1-wave.exe" -PassThru; Start-Sleep 15; Get-Process 1-wave | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { [void]$_.CloseMainWindow() }; Start-Sleep 10; if (Get-Process 1-wave -ErrorAction Ignore) { throw 'the app does not end' } }
-          Remove-Item Env:JAVA_TOOL_OPTIONS; Get-Item "$dir\app\start.jsa"; $ready = @(Select-String -Path start.txt -SimpleMatch '(top)').Count; "ready from the start: $ready classes"; if ($ready -lt 4000) { throw 'the start is put together piece by piece' }
           Start-Process "$dir\unins000.exe" '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait; Start-Sleep 3
           if (Test-Path "$dir\1-wave.exe") { throw 'the app is still there after uninstalling' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
