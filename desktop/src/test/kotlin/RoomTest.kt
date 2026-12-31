@@ -14,6 +14,9 @@ class RoomTest {
     @Test fun opensInsideEveryScreen() { for ((w, h) in laptops) for ((a, b) in listOf(1320 to 860, 420 to 560, 4000 to 3000)) for ((x, y) in listOf(0 to 0, 0 to 48, -1920 to 200)) { val room = Rectangle(x, y, w, h); val o = Room.open(a, b, room)
             assertTrue("$a x $b in $room became $o", room.contains(o)); assertTrue(o.width <= a && o.height <= b); assertNull("it stays where it opened", Room.back(o, listOf(room))); val l = Room.least(room); assertTrue("$l in $room", l.width <= w && l.height <= h) }
         assertEquals("where there is room nothing changes", Rectangle(300, 86, 1320, 860), Room.open(1320, 860, Rectangle(0, 0, 1920, 1032))) }
+    @Test fun opensWhereItWasClosed() { val one = Rectangle(0, 0, 1280, 672); val two = Rectangle(1280, 0, 1920, 1032); val both = listOf(one, two)
+        assertEquals(Rectangle(1400, 60, 1000, 700), Room.again(1000, 700, 1400, 60, one, both)); val mid = Room.open(1000, 600, one)
+        assertEquals("never opened before", mid, Room.again(1000, 600, Int.MIN_VALUE, 0, one, both)); assertEquals("the second screen is gone", mid, Room.again(1000, 600, 1400, 60, one, listOf(one))); assertEquals("minimised by Windows", mid, Room.again(1000, 600, -32000, -32000, one, both)); assertEquals("larger than the screen", Room.open(1400, 900, one), Room.again(1400, 900, 0, 0, one, listOf(one))) }
     @Test fun comesBack() { val one = Rectangle(0, 0, 1280, 672); val two = Rectangle(1280, 0, 1920, 1032)
         // As 2.0.22 opened: the bar above the rim.
         assertTrue(one.contains(Room.back(Rectangle(-20, -94, 1320, 860), listOf(one))!!))

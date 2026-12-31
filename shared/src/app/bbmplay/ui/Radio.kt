@@ -35,8 +35,9 @@ private val radioLanguages = listOf("Any language", "Hindi", "English", "Punjabi
 private val radioSorts = listOf("Clicks", "Trend", "Votes", "Name")
 private val radioCountries by lazy { listOf("" to "All countries") + java.util.Locale.getISOCountries().map { it to java.util.Locale("", it).getDisplayCountry(java.util.Locale.ENGLISH) }.sortedBy { it.second } }
 /** What people type for a country besides its name: its codes, and what it is called in daily life. */
-internal val countryWords by lazy { val more = mapOf("GB" to listOf("UK", "England", "Britain", "Scotland", "Wales"), "US" to listOf("America"), "AE" to listOf("UAE", "Emirates", "Dubai"), "NL" to listOf("Holland"), "TR" to listOf("Turkey"), "MM" to listOf("Burma"), "CZ" to listOf("Czech Republic"), "CI" to listOf("Ivory Coast"), "IN" to listOf("Bharat", "Hindustan"))
-    radioCountries.map { (c, _) -> if (c.isEmpty()) emptyList() else listOfNotNull(c, runCatching { java.util.Locale("", c).isO3Country }.getOrNull()?.takeIf { it.isNotEmpty() }) + more[c].orEmpty() } }
+internal val countryWords by lazy { radioCountries.map { wordsFor(it.first) } }
+private val moreWords = mapOf("GB" to listOf("UK", "England", "Britain", "Scotland", "Wales"), "US" to listOf("America"), "AE" to listOf("UAE", "Emirates", "Dubai"), "NL" to listOf("Holland"), "TR" to listOf("Turkey"), "MM" to listOf("Burma"), "CZ" to listOf("Czech Republic"), "CI" to listOf("Ivory Coast"), "IN" to listOf("Bharat", "Hindustan"))
+internal fun wordsFor(c: String) = if (c.isEmpty()) emptyList() else listOfNotNull(c, runCatching { java.util.Locale("", c).isO3Country }.getOrNull()?.takeIf { it.isNotEmpty() }) + moreWords[c].orEmpty()
 private const val MINE = 0; private const val NEAR = 1; private const val LOSSLESS = 2; private const val WORLD = 3
 /** So many stations stand in the row at the top; the list below goes on after them. */
 private const val TOP = 12

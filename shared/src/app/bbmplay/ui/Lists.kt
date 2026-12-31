@@ -120,7 +120,8 @@ private fun listed(d: LibraryData): List<Listed> {
     val every = remember(d.playlists, d.saved, d.playlistSort) { listed(d) }
     // Where the lists come from; asked only when there is more than one answer.
     val kinds = remember(every) { listOf("Made here" to every.filter { it.own?.imported == false }, "Imported" to every.filter { it.own?.imported == true }, "Saved" to every.filter { it.card != null }).filter { it.second.isNotEmpty() } }
-    var kind by rememberSaveable { mutableStateOf("") }; val all = if (kinds.size < 2) every else kinds.firstOrNull { it.first == kind }?.second ?: every
+    var kind by rememberSaveable { mutableStateOf("") }; val part = if (kinds.size < 2) every else kinds.firstOrNull { it.first == kind }?.second ?: every
+    var find by rememberSaveable { mutableStateOf("") }; val asks = every.size > 12 && !tv; val all = if (!asks || find.isBlank()) part else part.filter { has(it.name, find) }
     // The rows need the number of columns before they are laid out; the head of the section knows the width.
     var room by remember { mutableStateOf(0.dp) }; val sd = side(); val shelf = shelving(room, sd)
     fun open(x: Listed) { if (picks.active) picks.toggle(x.id) else if (x.card != null) app.open(x.card) else app.nav.go(Page.OwnList(x.id)) }
@@ -140,7 +141,8 @@ private fun listed(d: LibraryData): List<Listed> {
             Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 22.dp, p.faint) } }
         if (d.combined.isNotEmpty()) item(key = "combined") { val n = d.combined.sumOf { it.originals.size - 1 }
             Notice(if (n == 1) "A duplicate playlist was combined" else "$n duplicate playlists were combined", "Every song was kept", "Undo", { app.library.separateCombined() }, "OK") { app.library.keepCombined() } }
-        if (all.isNotEmpty()) item(key = "playlists head") { Room { w -> SideEffect { if (room != w) room = w }
+        if (asks) item(key = "playlists find") { Field(find, "Find a playlist", Modifier.fillMaxWidth().widthIn(max = 760.dp).padding(horizontal = sd, vertical = 6.dp)) { find = it } }
+        if (part.isNotEmpty()) item(key = "playlists head") { Room { w -> SideEffect { if (room != w) room = w }
             Row(Modifier.fillMaxWidth().padding(start = sd + 2.dp, end = sd - 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(if (all.size == 1) "1 playlist" else "${all.size} playlists", Type.item, Modifier.weight(1f), p.soft)
                 Stands { RoundB(Icons.Rounded.Sort, "Sort playlists: ${listSorts[d.playlistSort.coerceIn(0, 2)]}", 44.dp, 21.dp) { menu(Menu.Pick("Sort playlists", listSorts, d.playlistSort) { app.library.arrangePlaylists(sort = it) }) }
@@ -148,6 +150,7 @@ private fun listed(d: LibraryData): List<Listed> {
                 RoundB(Icons.Rounded.Checklist, "Select playlists", 44.dp, 21.dp) { if (picks.active) picks.clear() else picks.active = true } }
             } }
             if (kinds.size > 1) Chips(listOf("All") + kinds.map { it.first }, kinds.indexOfFirst { it.first == kind } + 1, Modifier.padding(bottom = 8.dp)) { picks.clear(); kind = if (it == 0) "" else kinds[it - 1].first } }
+        if (all.isEmpty() && part.isNotEmpty()) item(key = "playlists none") { Sorry("No playlist with this name", Icons.Rounded.SearchOff, null) }
         if (d.playlistGrid) items((all.size + shelf.columns - 1) / shelf.columns, { "playlists " + all[it * shelf.columns].id }) { r -> FolderRow(shelf, r * shelf.columns, all.size) { i -> val x = all[i]; PlaylistTile(x, shelf.width, if (picks.active) x.id in picks.ids else null, { hold(x) }, { more(x) }) { open(x) } } }
         else items(all.size, { "playlist " + all[it].id }) { i -> val x = all[i]; val on = picks.active && x.id in picks.ids; val sh = RoundedCornerShape(18.dp)
             Row(Modifier.fillMaxWidth().padding(horizontal = sd - 10.dp).tap(sh, sink = .985f, hold = { hold(x) }) { open(x) }.semantics { if (picks.active) selected = on }.clip(sh).background(if (on) p.text.copy(.12f) else Color.Transparent).padding(start = 10.dp, end = 2.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {

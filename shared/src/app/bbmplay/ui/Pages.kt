@@ -646,7 +646,7 @@ fun ConcertsView() { var part by rememberSaveable { mutableIntStateOf(0) }; if (
 
 // ---- library
 @Composable
-fun MinePage() { val app = LocalApp.current; val d by app.library.data.collectAsState(); val menu = LocalMenu.current; val p = paint; val form = LocalForm.current; var f by rememberSaveable { mutableIntStateOf(0) }; val kinds = listOf("Playlists", "Albums", "Artists")
+fun MinePage() { val app = LocalApp.current; val d by app.library.data.collectAsState(); val menu = LocalMenu.current; val p = paint; val form = LocalForm.current; var f by rememberSaveable { mutableIntStateOf(0) }; var find by rememberSaveable(f) { mutableStateOf("") }; val kinds = listOf("Playlists", "Albums", "Artists")
     val playlists = rememberPlaylistShelf(d)
     Rows(Modifier.sweep { w -> val n = f + w; if (n in kinds.indices) { f = n; true } else if (n < 0) { app.nav.go(Page.Explore); true } else { app.nav.spot = true; true } }, contentPadding = pads()) {
         item { PageTop("Library", false) { if (form != Form.Tv) { RoundB(Icons.Rounded.FileDownload, "Bring playlists from elsewhere", 44.dp, 23.dp) { app.nav.go(Page.ImportPage()) }; RoundB(Icons.Rounded.Add, "New playlist", 44.dp, 26.dp) { menu(Menu.Name(null)) } }; if (form == Form.Phone && !LocalWide.current) GearB() }
@@ -655,11 +655,13 @@ fun MinePage() { val app = LocalApp.current; val d by app.library.data.collectAs
             BoxWithConstraints(Modifier.padding(horizontal = side(), vertical = 8.dp)) { val n = if (maxWidth > 760.dp) 4 else 2; Column(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) { l.chunked(n).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { r.forEach { b -> val sh = RoundedCornerShape(22.dp); Column(Modifier.weight(1f).height(112.dp).raisedCard(sh).tap(sh, grow = 1.03f) { app.nav.go(b.to) }.padding(15.dp)) { Lens(b.i, 35.dp); Spacer(Modifier.weight(1f)); T(b.t, Type.item); T(b.n, Type.small, color = p.soft) } } } } } }
             Spacer(Modifier.height(10.dp)); Segments(kinds, f, Modifier.padding(horizontal = side()).widthIn(max = 460.dp).fillMaxWidth()) { f = it }; Spacer(Modifier.height(10.dp)) }
         if (f == 0) playlists()
-        val s = d.saved.filter { when (f) { 0 -> false; 1 -> it.kind == Kind.Album || it.kind == Kind.Concert; else -> it.kind == Kind.Artist } }.let { x -> if (d.orders[kinds[f]] == Order.Title.name) x.sortedBy { it.title.lowercase() } else x }
+        val kept = d.saved.filter { when (f) { 0 -> false; 1 -> it.kind == Kind.Album || it.kind == Kind.Concert; else -> it.kind == Kind.Artist } }.let { x -> if (d.orders[kinds[f]] == Order.Title.name) x.sortedBy { it.title.lowercase() } else x }; val s = if (find.isBlank()) kept else kept.filter { has(it.title, find) || has(it.subtitle, find) }
+        if (kept.size > 12 && form != Form.Tv) item(key = "find") { Field(find, if (f == 1) "Find an album" else "Find an artist", Modifier.fillMaxWidth().widthIn(max = 760.dp).padding(horizontal = side(), vertical = 6.dp)) { find = it } }
+        if (kept.isNotEmpty() && s.isEmpty()) item { Sorry("Nothing here with this name", Icons.Rounded.SearchOff, null) }
         if (f != 0 && s.size > 1) item { SortKey(listOf("Newest", "Name"), if (d.orders[kinds[f]] == Order.Title.name) 1 else 0, Modifier.padding(horizontal = side() - 10.dp)) { app.library.order(kinds[f], if (it == 1) Order.Title.name else null) } }
         items(s.size) { CardRow(s[it]) }
         if (f == 1 && app.server() != null) item { val a = load("server:new", 10) { app.server()!!.albums("newest") }.state.value; if (a is Load.Done) Box(Modifier.padding(top = Air.part)) { ShelfView(Shelf("On your server", a.v, strap = "YOUR OWN MUSIC")) } }
-        if (s.isEmpty() && (f != 0 || d.playlists.isEmpty() && d.saved.none { it.kind == Kind.Playlist || it.kind == Kind.Podcast })) item { Sorry(when (f) { 0 -> "Make your first playlist, or bring yours from another service"; 1 -> "Albums you keep appear here"; else -> "Artists you follow appear here" }, icon(when (f) { 0 -> Kind.Playlist; 1 -> Kind.Album; else -> Kind.Artist }), if (f == 0) "Bring my playlists" else null) { app.nav.go(Page.ImportPage()) } }
+        if (kept.isEmpty() && (f != 0 || d.playlists.isEmpty() && d.saved.none { it.kind == Kind.Playlist || it.kind == Kind.Podcast })) item { Sorry(when (f) { 0 -> "Make your first playlist, or bring yours from another service"; 1 -> "Albums you keep appear here"; else -> "Artists you follow appear here" }, icon(when (f) { 0 -> Kind.Playlist; 1 -> Kind.Album; else -> Kind.Artist }), if (f == 0) "Bring my playlists" else null) { app.nav.go(Page.ImportPage()) } }
     } }
 @Composable
 fun MineList(what: String) { if (what == "own") { DeviceLibrary(); return }; if (what == "queued") { QueuedSongs(); return }; if (what == "liked") { LikedSongs(); return }; val export = LocalMenu.current; val app = LocalApp.current; val d by app.library.data.collectAsState(); val p = paint

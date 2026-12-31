@@ -22,6 +22,10 @@ internal object Room {
         val near = rooms.maxBy { r -> val x = w.intersection(r); if (x.isEmpty) -kotlin.math.hypot(w.centerX - r.centerX, w.centerY - r.centerY) else x.width.toDouble() * x.height }
         return open(w.width, w.height, near) }
 
+    /** Where it stood when it was closed, if that is still a place to stand; else the middle of [room]. */
+    fun again(w: Int, h: Int, x: Int, y: Int, room: Rectangle, rooms: List<Rectangle>): Rectangle { val mid = open(w, h, room); if (x == Int.MIN_VALUE) return mid; val was = Rectangle(x, y, w, h); val on = rooms.firstOrNull { it.contains(was.centerX, was.centerY) } ?: return mid
+        return if (w <= on.width && h <= on.height && back(was, rooms) == null) was else mid }
+
     /** No smaller than this by hand; a very small screen has less. */
     fun least(room: Rectangle?) = Dimension(minOf(420, room?.width ?: 420), minOf(560, (room?.height ?: 560) - 2 * Rim).coerceAtLeast(320))
 

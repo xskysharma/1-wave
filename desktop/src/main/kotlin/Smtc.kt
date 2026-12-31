@@ -44,9 +44,12 @@ internal class Smtc(private val app: Bbm, window: java.awt.Window) {
     private fun cover(f: java.io.File?) { if (f == null) face.call(11, Pointer.NULL) else { val r = PointerByReference(); ok(NativeLibrary.getInstance("shcore").getFunction("CreateRandomAccessStreamOnFile").invokeInt(arrayOf(WString(f.path), 0, id("905a0fe1-bc53-11df-8c49-001e4fc686da"), r)), "cover"); val s = factory("Windows.Storage.Streams.RandomAccessStreamReference", "857309dc-3fbf-4e7d-986f-ef3b1a07a964"); val ref = s.get(8, r.value); face.call(11, ref); ref.free(); s.free(); r.value.free() }; face.call(17) }
     @Synchronized fun place() { val r = PointerByReference(); text("Windows.Media.SystemMediaTransportControlsTimelineProperties") { n -> ok(com.getFunction("RoActivateInstance").invokeInt(arrayOf(n, r)), "time") }; val t = r.value.cast("5125316a-c3a2-475b-8507-93534dc88f15"); r.value.free(); val end = app.player.durationMs * 10_000; t.call(7, 0L); t.call(11, 0L); t.call(9, end); t.call(13, end); t.call(15, (app.player.positionMs * 10_000).coerceIn(0, maxOf(end, 0L))); more.call(12, t); t.free() }
 
+    private var following: Job? = null
+    /** The window it belonged to is gone. */
+    fun leave() { following?.cancel() }
     /** Follows the player on a thread that belongs to it alone. */
     fun follow() { val own = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "windows-media").apply { isDaemon = true } }.asCoroutineDispatcher()
-        app.scope.launch(own) { com.getFunction("RoInitialize").invokeInt(arrayOf(1)); runCatching { place() }
+        following = app.scope.launch(own) { com.getFunction("RoInitialize").invokeInt(arrayOf(1)); runCatching { place() }
             launch { combine(app.player.state, app.player.queue) { s, q -> Triple(if (q.current == null) 0 else if (s.playing) 3 else 4, q.shuffled, q.repeat) }.distinctUntilChanged().collect { (s, x, r) -> panel.call(7, s); more.call(9, (if (x) 1 else 0).toByte()); more.call(7, when (r) { Repeat.Off -> 0; Repeat.One -> 1; Repeat.All -> 2 }); runCatching { place() } } }
             launch { combine(app.player.queue.map { it.current }.distinctUntilChanged(), app.verse.line) { t, l -> t to l }.distinctUntilChanged().collect { (t, l) -> if (t != null) runCatching { if (l == null) names(t.title, t.artist, t.album?.name.orEmpty()) else names("${t.title} • ${t.artist}", l.ifEmpty { t.artist }, t.album?.name.orEmpty()) } } }
             launch { app.player.queue.map { it.current }.distinctUntilChangedBy { it?.id to it?.art }.collectLatest { t -> val f = t?.let { Pictures.file(app, it) }; runCatching { cover(f) } } }

@@ -34,7 +34,7 @@ data object TonguesSheet : OwnSheet { @Composable override fun ColumnScope.Body(
         T("Songs in other languages stay out of the suggestions on Home, stations and endless music. Your own lists, search and charts stay complete.", Type.body, Modifier.padding(horizontal = 24.dp), p.soft, 6)
         T("YouTube Music doesn't say what language a song is in. 1-wave reads it from titles, singers and lyrics, so a few can be wrong, and songs it can't tell still appear. You can set the language in the menu of any song.", Type.small, Modifier.padding(horizontal = 24.dp, vertical = 10.dp), p.soft, 8)
         Column(Modifier.padding(horizontal = 24.dp)) { Toggle("All languages", "", on.isEmpty()) { app.library.settings { it.copy(tongues = emptyList()) } }
-            Tongue.entries.forEach { x -> Toggle(x.label, "", x in on) { app.library.settings { it.copy(tongues = if (x.code in it.tongues) it.tongues - x.code else it.tongues + x.code) } } } } } } }
+            /* What is chosen stands first; it keeps its place while the sheet is open. */ remember { Tongue.entries.sortedBy { it !in on } }.forEach { x -> Toggle(x.label, "", x in on) { app.library.settings { it.copy(tongues = if (x.code in it.tongues) it.tongues - x.code else it.tongues + x.code) } } } } } } }
 
 /** Sets the language of a song, and if wanted of everything its singer sings. */
 internal fun tongueMenu(app: Bbm, t: Track, open: (Menu?) -> Unit): Menu { val now = app.tongue(t)?.tongue; val who = t.artists.firstOrNull()?.name?.takeIf { it.isNotBlank() }

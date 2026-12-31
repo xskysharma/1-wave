@@ -103,7 +103,7 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     override suspend fun store(song: File, t: Track, codec: String, place: String): String {
         val lyrics = withTimeoutOrNull(8000) { runCatching { LyricsFinder.find(t) }.getOrNull() }
         return withContext(Dispatchers.IO) {
-            val to = place(place).apply { mkdirs() }; if (!to.isDirectory || !to.canWrite()) throw java.io.IOException("The folder ${to.path} can't be written to"); var out = File(to, "${Tagger.name(t)}.${Tagger.extension(codec)}"); var n = 2; /* Taken at once: two songs of one name may arrive together. */ while (!out.createNewFile()) out = File(to, "${Tagger.name(t)} (${n++}).${Tagger.extension(codec)}")
+            val to = place(place).apply { mkdirs() }; if (!to.isDirectory || !to.canWrite()) throw java.io.IOException("The folder ${to.path} can't be written to"); var out = File(to, "${Tagger.name(t)}.${Tagger.extension(codec)}"); var n = 2; /* Taken at once: two songs of one name may arrive together. */ synchronized(waste) { while (!out.createNewFile()) out = File(to, "${Tagger.name(t)} (${n++}).${Tagger.extension(codec)}"); /* A name that is free again belongs to the new song. */ if (waste.exists()) wasted(wasted() - out.path) }
             val cover = t.art?.takeIf { it.startsWith("http") }?.let { runCatching { YtMusic.ways(it, 1200).firstNotNullOfOrNull { w -> Net.media.newCall(Net.request(w)).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null } } }.getOrNull() }?.takeIf { it.size > 3 && it[0] == 0xFF.toByte() && it[1] == 0xD8.toByte() }
             fun run(a: List<String>) = ProcessBuilder(listOf(ffmpeg, "-nostdin") + a).redirectErrorStream(true).start().let { p -> p.inputStream.readBytes(); p.waitFor() == 0 }
             // Other songs may be written at the same moment, so only its own folder is cleared away. What was stopped or failed leaves nothing behind.
@@ -112,7 +112,14 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
             catch (e: Exception) { out.delete(); throw e } finally { work.deleteRecursively() }
         }
     }
-    override fun remove(file: String) { val f = File(file); if (f.isAbsolute && f.isFile && f.extension.lowercase() in Formats.all) f.delete() }
+    /** Windows deletes no file that is being read, as that of the song that plays. Such a one is written down and goes as soon as it can, at the latest when the app is opened again. */
+    private val waste = File(dir, "waste.txt"); private var emptying: Job? = null; internal var erase: (File) -> Boolean = { it.delete() }
+    private fun wasted() = runCatching { waste.readLines().filter { it.isNotBlank() } }.getOrDefault(emptyList())
+    private fun wasted(l: List<String>) { runCatching { if (l.isEmpty()) waste.delete() else waste.writeText(l.joinToString("\n")) } }
+    override fun remove(file: String) { val f = File(file); if (!f.isAbsolute || !f.isFile || f.extension.lowercase() !in Formats.all) return
+        synchronized(waste) { if (erase(f) || !f.exists()) return; wasted(wasted() - f.path + f.path) }; empty(4000) }
+    /** Tries what is written down until all of it is gone. */
+    internal fun empty(pause: Long) { synchronized(waste) { if (emptying?.isActive == true || !waste.exists()) return; emptying = CoroutineScope(Dispatchers.IO).launch { while (true) { if (synchronized(waste) { wasted(wasted().filter { val f = File(it); f.exists() && !erase(f) }); if (waste.exists()) false else { emptying = null; true } }) break; delay(pause) } } } }
 
     // ---- the second reader
     private val once = Mutex()

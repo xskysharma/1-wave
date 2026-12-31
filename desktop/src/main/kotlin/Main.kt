@@ -122,7 +122,7 @@ fun main(args: Array<String>) {
     }
     val starting = if (Desk.windows) road(desk) else null
     words.take(); if (args.isNotEmpty()) words.give(args.joinToString(" "))
-    main = desk; val app = runBlocking(Dispatchers.Main) { Bbm(desk) }; desk.said = { app.say(it) }; if (Learn.on) runBlocking(Dispatchers.Main) { Learn.fill(app) }
+    desk.empty(20_000); main = desk; val app = runBlocking(Dispatchers.Main) { Bbm(desk) }; desk.said = { app.say(it) }; if (Learn.on) runBlocking(Dispatchers.Main) { Learn.fill(app) }
     Runtime.getRuntime().addShutdownHook(Thread { app.library.save() })
     if (Desk.windows) runCatching { com.sun.jna.NativeLibrary.getInstance("shell32").getFunction("SetCurrentProcessExplicitAppUserModelID").invokeInt(arrayOf(com.sun.jna.WString("xskysharma.1wave"))) }
     if (ram in 1..(10L shl 30) || System.getProperty("skiko.renderApi") == "SOFTWARE_FAST") app.light = true
@@ -134,14 +134,14 @@ fun main(args: Array<String>) {
     }
     // The guard below sees only what goes wrong inside a window. Anything beside it would end the pictures and leave the rest running unseen, so that a click on the icon does nothing: then the windows are opened anew.
     var ends = 0; while (true) try { application(exitProcessOnExit = false) {
-        val box = remember { java.util.prefs.Preferences.userRoot().node("1-wave") }; val st = remember { val w = box.getInt("mw", 1320).coerceIn(420, 4000); val h = box.getInt("mh", 860).coerceIn(320, 3000); val r = Room.first()?.let { Room.open(w, h, it) }
+        val box = remember { java.util.prefs.Preferences.userRoot().node("1-wave") }; val st = remember { val w = box.getInt("mw", 1320).coerceIn(420, 4000); val h = box.getInt("mh", 860).coerceIn(320, 3000); val r = Room.first()?.let { Room.again(w, h, box.getInt("mx", Int.MIN_VALUE), box.getInt("my", 0), it, Room.all()) }
             WindowState(size = DpSize((r?.width ?: w).dp, (r?.height ?: h).dp), position = r?.let { WindowPosition(it.x.dp, it.y.dp) } ?: WindowPosition(Alignment.Center)) }; var shown by remember { mutableStateOf(true) }; var small by desk::small; val q by app.player.queue.collectAsState(); val playing by remember(app) {
             app.player.state.map { it.playing }.distinctUntilChanged()
         }.collectAsState(app.player.state.value.playing)
         val tray = rememberTrayState()
         val title = q.current?.takeIf { playing }?.let { "${it.title} • ${it.artist}" } ?: "1-wave"; var life by remember { mutableIntStateOf(0) }; val falls = remember { ArrayDeque<Long>() }
         fun quit() { runCatching { app.player.pause() }; runCatching { app.library.save() }; exitApplication() }; fun front() { shown = true; small = false; st.isMinimized = false; desk.window?.toFront() }
-        LaunchedEffect(Unit) { desk.notes = { a, b -> tray.sendNotification(Notification(a, b)) }; snapshotFlow { st.size to st.placement }.collectLatest { (z, p) -> delay(600); if (p == WindowPlacement.Floating && z.isSpecified) { box.putInt("mw", z.width.value.toInt()); box.putInt("mh", z.height.value.toInt()) } } }
+        LaunchedEffect(Unit) { desk.notes = { a, b -> tray.sendNotification(Notification(a, b)) }; snapshotFlow { Triple(st.size, st.placement, st.position) }.collectLatest { (z, p, o) -> delay(600); if (st.isMinimized) return@collectLatest; if (p != WindowPlacement.Fullscreen) box.putBoolean("max", p == WindowPlacement.Maximized); if (p == WindowPlacement.Floating && z.isSpecified) { box.putInt("mw", z.width.value.toInt()); box.putInt("mh", z.height.value.toInt()); if (o.isSpecified) { box.putInt("mx", o.x.value.toInt()); box.putInt("my", o.y.value.toInt()) } } } }
         // The large window makes room for the small one, and waits in the taskbar.
         
         // Hidden for a while, the app hands back the memory of its pictures; they are read from the disk again when it returns.
@@ -161,7 +161,9 @@ fun main(args: Array<String>) {
                         withContext(Dispatchers.IO) { starting.delete() }
                     }
                 }
-                LaunchedEffect(Unit) { desk.window = window; var was = st.placement; desk.wider = { on -> if (on) { if (st.placement != WindowPlacement.Fullscreen) { was = st.placement; st.placement = WindowPlacement.Fullscreen } } else if (st.placement == WindowPlacement.Fullscreen) st.placement = was }; MediaKeys.raise = { front() }; MediaKeys.quit = { quit() }; if (life == 0 && ends == 0) MediaKeys.panel(app, window); window.minimumSize = Room.least(Room.first()); while (true) { val t = withContext(Dispatchers.IO) { words.take() }; if (t.isNotEmpty()) { front(); t.filter { it.isNotBlank() }.forEach { app.link(it) } }; delay(700) } }
+                LaunchedEffect(Unit) { desk.window = window; var was = st.placement; desk.wider = { on -> if (on) { if (st.placement != WindowPlacement.Fullscreen) { was = st.placement; st.placement = WindowPlacement.Fullscreen } } else if (st.placement == WindowPlacement.Fullscreen) st.placement = was }; MediaKeys.raise = { front() }; MediaKeys.quit = { quit() }; MediaKeys.panel(app, window); window.minimumSize = Room.least(Room.first()); while (true) { val t = withContext(Dispatchers.IO) { words.take() }; if (t.isNotEmpty()) { front(); t.filter { it.isNotBlank() }.forEach { app.link(it) } }; delay(700) } }
+                // It opens as it was left, also when it filled the screen.
+                val large = remember { life == 0 && ends == 0 && box.getBoolean("max", false) }; LaunchedEffect(Unit) { if (large) { withFrameNanos { }; st.placement = WindowPlacement.Maximized } }
                 // A second screen that is unplugged, or another scale, must not leave the keys where nobody sees them.
                 if (custom) DisposableEffect(Unit) { fun look() { if (Desk.windows) Room.large(window); if (st.placement == WindowPlacement.Floating && window.extendedState == java.awt.Frame.NORMAL && window.isShowing) Room.back(window.bounds, Room.all())?.let { window.bounds = it } }
                     /* The window itself is asked, and only once it has settled: on Windows the word that it is back comes before it is. */ fun soon() = java.awt.EventQueue.invokeLater { look() }
