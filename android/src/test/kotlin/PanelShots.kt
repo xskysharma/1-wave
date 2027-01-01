@@ -109,7 +109,7 @@ class PanelShots {
             h.value = (0..400).map { k -> val back = if (k < 60) k * 11L else if (k < 160) k * 6L else k * 21L; Play(now - back * 3_600_000L, 90 + k * 37 % 200, songs[k % 14].id, songs[k % 14].title, "Singer ${k % 9}") }; app.nav.go(Page.Rotation) }; pass(1200); snap("numbers")
         fun at(name: String) = rule.onNodeWithContentDescription(name).assertIsSelected()
         fun sweep(left: Boolean) { rule.onRoot().performTouchInput { val a = Offset(width * 0.75f, height * 0.5f); val b = Offset(width * 0.2f, height * 0.5f); if (left) swipe(a, b, 220) else swipe(b, a, 220) }; pass(1200) }
-        at("Month"); sweep(true); at("Year"); snap("numbers-year"); sweep(true); at("All time"); sweep(true); at("All time"); sweep(false); sweep(false); sweep(false); at("Week"); snap("numbers-week")
+        at("Month"); sweep(true); at("Year"); snap("numbers-year"); sweep(true); at("All time"); sweep(true); assertEquals("behind the last one lies the next section", Page.Explore, app.nav.current.page); sweep(false); at("All time"); sweep(false); sweep(false); sweep(false); at("Week"); snap("numbers-week")
         ui { app.library.settings { it.copy(look = Look.Light) } }; snap("numbers-light"); sweep(false); assertNotEquals(Page.Rotation, app.nav.current.page) }
 
     @Test fun everyFont() { ready()

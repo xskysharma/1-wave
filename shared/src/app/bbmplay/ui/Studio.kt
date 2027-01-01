@@ -98,7 +98,7 @@ fun StudioView(modifier: Modifier = Modifier, padding: PaddingValues = PaddingVa
         if (wide) Column(Modifier.padding(top = padding.calculateTopPadding())) { head(); Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1.12f).roll().padding(bottom = padding.calculateBottomPadding())) { Box(Modifier.padding(start = side, end = 4.dp, top = 4.dp)) { scope1(if (tall < 640.dp) 210.dp else 290.dp, true) }; eq(); foot() }
             Column(Modifier.weight(1f).roll().padding(bottom = padding.calculateBottomPadding())) { tabs(); body(); Spacer(Modifier.height(20.dp)) } } }
-        else Column(Modifier.sweep { w -> val n = tab + w; if (n in 0..3) { tab = n; true } else n < 0 && close == null && nav.back() }.roll().padding(padding)) { head(); Box(Modifier.padding(horizontal = side)) { val h by animateDpAsState(if (tab == 1) 250.dp else 168.dp, spring(0.9f, 400f), label = "scope"); scope1(h, tab == 1) }; tabs(); body(); foot() }
+        else Column(Modifier.sweep { w -> val n = tab + w; if (n in 0..3) { tab = n; true } else close == null && nav.step(w) }.roll().padding(padding)) { head(); Box(Modifier.padding(horizontal = side)) { val h by animateDpAsState(if (tab == 1) 250.dp else 168.dp, spring(0.9f, 400f), label = "scope"); scope1(h, tab == 1) }; tabs(); body(); foot() }
     }
 }
 @Composable private fun Label(text: String, modifier: Modifier = Modifier) = T(text, Type.item.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), modifier.padding(vertical = 9.dp))
@@ -232,14 +232,16 @@ private fun Scope(s: SoundSettings, height: Dp, edit: Boolean, band: (Int, Float
 /** The ready-made curves, each with its own drawing: what one does is seen before it is heard. */
 @Composable private fun Curves(s: SoundSettings, side: Dp, pick: (List<Float>) -> Unit) { val p = paint; val l = Presets.equaliser.entries.toList(); val at = l.indexOfFirst { it.value == s.sliders }; val st = rememberLazyListState(); val sh = RoundedCornerShape(22.dp)
     LaunchedEffect(at) { if (at >= 0 && st.layoutInfo.visibleItemsInfo.let { v -> v.isNotEmpty() && v.none { it.index == at && it.offset >= 0 && it.offset + it.size <= st.layoutInfo.viewportEndOffset } }) st.animateScrollToItem(at) }
-    LazyRow(Modifier.padding(vertical = 10.dp).focusGroup().grab(st, true), st, PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(9.dp)) { items(l.size) { i -> val on = i == at; val lit = animateFloatAsState(if (on) 1f else 0f, tween(220), label = "curve"); val v = l[i].value
-        Column(Modifier.width(104.dp).tap(sh, role = Role.RadioButton, label = l[i].key) { pick(v) }.semantics { selected = on }.pane(sh, lit.value).padding(horizontal = 12.dp, vertical = 10.dp)) {
+    val curve = @Composable { i: Int, w: Dp -> val on = i == at; val lit = animateFloatAsState(if (on) 1f else 0f, tween(220), label = "curve"); val v = l[i].value
+        Column(Modifier.width(w).tap(sh, role = Role.RadioButton, label = l[i].key) { pick(v) }.semantics { selected = on }.pane(sh, lit.value).padding(horizontal = 12.dp, vertical = 10.dp)) {
             Canvas(Modifier.fillMaxWidth().height(34.dp)) { val mid = size.height / 2; val k = mid / 7f
                 fun x(n: Int) = size.width * n / (v.size - 1)
                 fun y(n: Int) = mid - v[n].coerceIn(-6.5f, 6.5f) * k
                 val a = Path().apply { moveTo(0f, y(0)); for (n in 1 until v.size) { val h = (x(n) + x(n - 1)) / 2; cubicTo(h, y(n - 1), h, y(n), x(n), y(n)) } }
                 val f = Path().apply { addPath(a); lineTo(size.width, mid); lineTo(0f, mid); close() }; drawLine(p.text.copy(0.14f), Offset(0f, mid), Offset(size.width, mid)); drawPath(f, Brush.horizontalGradient(listOf(p.glow.copy(0.34f), p.second.copy(0.34f)))); drawPath(a, if (on) SolidColor(p.text) else SolidColor(p.text.copy(0.62f)), style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) }
-            Spacer(Modifier.height(7.dp)); T(l[i].key, Type.item.copy(fontSize = 13.5.sp)) } } } }
+            Spacer(Modifier.height(7.dp)); T(l[i].key, Type.item.copy(fontSize = 13.5.sp)) } }
+    if (LocalForm.current == Form.Phone) PhoneGrid(l.size, 98.dp, 3, Modifier.padding(vertical = 10.dp), 2, at, 9.dp, side, tile = curve)
+    else LazyRow(Modifier.padding(vertical = 10.dp).focusGroup().grab(st, true), st, PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(9.dp)) { items(l.size) { curve(it, 104.dp) } } }
 
 /** Ten faders of glass. A hand may sweep across all of them in one movement and draws the curve as it goes. */
 @Composable private fun Faders(s: SoundSettings, change: (Int, Float) -> Unit, done: () -> Unit, flat: () -> Unit) { val p = paint; val app = LocalApp.current; val n = SoundSettings.HZ.size; val set by rememberUpdatedState(change); val end by rememberUpdatedState(done); var hold by remember { mutableIntStateOf(-1) }; var over by remember { mutableIntStateOf(-1) }

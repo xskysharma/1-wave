@@ -101,4 +101,24 @@ class SwipeTest {
     @Test @Config(qualifiers = "w380dp-h420dp-xhdpi") fun homeFlip() = pictures("flip", listOf(Look.Cream))
     @Test @Config(qualifiers = "w740dp-h840dp-xhdpi") fun homeFold() = pictures("fold", listOf(Look.Cream, Look.Black))
     @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun homeSideways() = pictures("side", listOf(Look.Cream))
+
+    /** Everything there is to see on a page: a station register, an artist, a shelf and songs on the device. */
+    private fun pages(): List<Pair<String, Page>> { filled(); ui { app.player.pause() }; val country = app.platform.country
+        hold("radio:" + Radio.popularIn(country), Radio.Found((1..9).map { Station(Track("https://radio.example/$it", "Station $it", listOf(Ref("India • Hindi")), art = sleeve(it), source = Source.Radio), plays = 900L - it, place = "India", language = "Hindi") }))
+        val covers = (1..7).map { Tile(Card(Kind.Album, "al$it", "Album $it", "Album • Ammy Virk • 2026", sleeve(it))) }; hold("list:shelves:null", Feed(listOf(Shelf("First", covers), Shelf("Second", covers.reversed()), Shelf("Songs", songs(9).map { Song(it) }))))
+        songs(6).forEachIndexed { i, t -> app.library.downloaded(Downloaded(t, "/nowhere/${t.title}.opus", 4_000_000, "Opus", 160, 1000L + i)) }
+        return listOf("Radio" to Page.RadioPage, "Liked" to Page.Mine2("liked"), "Queued" to Page.Mine2("queued"), "Downloads" to Page.Mine2("downloads"), "Device" to Page.Mine2("own"), "Shelves" to Page.Listing("Shelves", More("shelves")), "Playlist" to Page.OwnList(app.library.data.value.playlists.first { it.name == "Evening drive" }.id), "FLAC" to Page.ConcertsPage, "Settings" to Page.SettingsPage) }
+    /** In every section and on every height of it: to the left leads on, to the right leads back. */
+    @Test fun aSwipeWorksInEverySection() { ready(); val wrong = mutableListOf<String>()
+        for ((n, page) in pages()) for (down in 0..1) for (y in listOf(.16f, .26f, .36f, .46f, .56f, .66f, .74f)) for (left in listOf(true, false)) { ui { app.nav.fresh(); app.nav.go(page) }; pass(500)
+            if (down == 1) { rule.onRoot().performTouchInput { swipe(Offset(width * 0.03f, height * 0.7f), Offset(width * 0.03f, height * 0.2f), 500) }; pass(700) }
+            across(high() * y, left); val now = app.nav.current.page; if (now != if (left) Page.Explore else Page.Home) wrong += "$n at $y, down $down, left $left: $now" }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty()) }
+    /** The Library turns its three parts first, and behind them lies the search. */
+    @Test fun theLibraryTurnsItsPartsToo() { ready(); pages(); for (y in listOf(.12f, .3f, .4f, .5f, .6f, .72f)) { ui { app.nav.fresh(); app.nav.go(Page.Mine) }; pass(500)
+            repeat(2) { across(high() * y, true); assertEquals("part ${it + 2} at $y", Page.Mine, app.nav.current.page); assertFalse("part ${it + 2} at $y", app.nav.spot) }; across(high() * y, true); assertTrue("search at $y", app.nav.spot); ui { app.nav.spot = false }; repeat(3) { across(high() * y, false) }; assertEquals("back at $y", Page.Explore, app.nav.current.page) } }
+    /** The page one left by a swipe waits as it was. */
+    @Test fun anOpenedPageWaitsWhereItWasLeft() { ready(); ui { app.nav.go(Page.Mine2("liked")) }; across(high() * .5f, true); assertEquals(Page.Explore, app.nav.current.page); across("Explore", false); assertEquals(Page.Mine2("liked"), app.nav.current.page); across(high() * .5f, false); assertEquals(Page.Home, app.nav.current.page) }
+    private fun everywhere(n: String, looks: List<Look>) { ready(); val l = pages(); for (k in looks) { ui { app.library.settings { it.copy(look = k) } }; for ((name, page) in l + listOf("Studio" to Page.Studio, "Library" to Page.Mine)) { ui { app.nav.fresh(); app.nav.go(page) }; repeat(3) { pass(700); Thread.sleep(60) }; if (page == Page.Studio) { rule.onAllNodesWithText("Equaliser", useUnmergedTree = true).onFirst().performClick(); pass(900) }; snap("sections-$n-$k-$name") } } }
+    @Test fun sectionsInCreamAndBlack() = everywhere("phone", listOf(Look.Cream, Look.Black))
 }

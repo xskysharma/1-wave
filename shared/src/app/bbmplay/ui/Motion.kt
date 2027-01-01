@@ -90,7 +90,7 @@ class Stretch(private val a: State<Float>, private val b: State<Float>) { val fr
 
 /** One of a few, side by side in a tray; a knob slides to the chosen one. */
 @Composable fun Segments(items: List<String>, chosen: Int, modifier: Modifier = Modifier, height: Dp = 40.dp, onPick: (Int) -> Unit) { val p = paint
-    Glider(items.size, chosen, modifier.height(height).clip(CircleShape).background(p.text.copy(if (p.dark) 0.08f else 0.07f)).padding(3.dp), radius = height * 0.5f - 3.dp, name = { items[it] }, onPick = onPick) { i, c -> T(items[i], Type.item.copy(fontSize = 13.5.sp), Modifier.padding(horizontal = 6.dp), c) } }
+    Glider(items.size, chosen, modifier.height(height).clip(CircleShape).background(p.text.copy(if (p.dark) 0.08f else 0.07f)).padding(3.dp), radius = height * 0.5f - 3.dp, name = { items[it] }, carry = LocalForm.current != Form.Phone, onPick = onPick) { i, c -> T(items[i], Type.item.copy(fontSize = 13.5.sp), Modifier.padding(horizontal = 6.dp), c) } }
 
 /** A sweep of the hand across a page: [go] gets 1 for the next one and -1 for the one before, and says whether there is one. What scrolls sideways by itself keeps its own movement, until it stands at its end: a sweep that begins there is the page's. The page gives way a little under the finger. */
 fun Modifier.sweep(steps: Boolean = true, go: (Int) -> Boolean): Modifier = composed {
