@@ -132,6 +132,7 @@ fun main(args: Array<String>) {
         runCatching { marker.writeText(System.getProperty("skiko.renderApi")) }
         Runtime.getRuntime().addShutdownHook(Thread { marker.delete() })
     }
+    watch(desk)
     // The guard below sees only what goes wrong inside a window. Anything beside it would end the pictures and leave the rest running unseen, so that a click on the icon does nothing: then the windows are opened anew.
     var ends = 0; while (true) try { application(exitProcessOnExit = false) {
         val box = remember { java.util.prefs.Preferences.userRoot().node("1-wave") }; val st = remember { val w = box.getInt("mw", 1320).coerceIn(420, 4000); val h = box.getInt("mh", 860).coerceIn(320, 3000); val r = Room.first()?.let { Room.again(w, h, box.getInt("mx", Int.MIN_VALUE), box.getInt("my", 0), it, Room.all()) }
@@ -188,6 +189,14 @@ fun main(args: Array<String>) {
 }
 /** Whatever goes wrong is written down beside the library. */
 @Synchronized private fun fault(desk: Desk, e: Throwable) { runCatching { File(desk.dir, "faults.txt").let { f -> if (f.length() > 200_000) f.delete(); f.appendText("${java.time.Instant.now()} ${desk.version} ${Thread.currentThread().name} ${System.getProperty("skiko.renderApi", "auto")}\n${e.stackTraceToString()}\n") } }; e.printStackTrace() }
+
+/** A window that no longer answers throws nothing that could be written down. So it is asked now and then, and when it stays silent, what every thread was doing goes beside the library. After a sleep of the computer the count begins anew. */
+private fun watch(desk: Desk) = Thread({ val heard = java.util.concurrent.atomic.AtomicLong(); var asked = 0L; var since = 0L; var told = false; var last = System.nanoTime()
+    while (true) { Thread.sleep(3000); val now = System.nanoTime(); val slept = now - last > 9_000_000_000L; last = now
+        if (heard.get() == asked || slept) { asked++; since = now; told = false; val n = asked; java.awt.EventQueue.invokeLater { heard.set(n) } }
+        else if (!told && now - since > 14_000_000_000L) { told = true; fault(desk, Silence(Thread.getAllStackTraces())) } } }, "watch").apply { isDaemon = true; start() }
+/** What all threads were doing while the window was silent. */
+internal class Silence(all: Map<Thread, Array<StackTraceElement>>) : Exception("The window did not answer for 14 seconds\n" + all.entries.sortedBy { !it.key.name.startsWith("AWT-Event") }.joinToString("\n") { (t, s) -> "${t.name} ${t.state}\n" + s.take(24).joinToString("\n") { "    $it" } }, null, false, false)
 
 /** Only while the app is tried out: writes down how evenly the pictures come and how long the memory's housekeeping held things up. */
 private suspend fun pace(to: File, w: androidx.compose.ui.awt.ComposeWindow, app: Bbm) { delay(9000); val gc = java.lang.management.ManagementFactory.getGarbageCollectorMXBeans(); val g0 = gc.sumOf { it.collectionTime }; val l = ArrayList<Float>(); var last = withFrameNanos { it }; val end = last + 8_000_000_000L; var unheld: Throwable? = null; val hand = runCatching { java.awt.Robot().also { r -> val c = w.locationOnScreen; r.mouseMove(c.x + w.width / 2, c.y + w.height / 2) } }.onFailure { unheld = it }.getOrNull(); while (last < end) { val n = withFrameNanos { it }; l += (n - last) / 1e6f; last = n; if (l.size % 8 == 0) runCatching { hand?.mouseWheel(if (l.size / 160 % 2 == 0) 1 else -1) } }; val s = l.sorted()

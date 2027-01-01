@@ -1,0 +1,71 @@
+name: Crash hunt (temporary)
+on:
+  push:
+    branches: ['claude/project-thread-rfva7s']
+    paths: ['.github/workflows/hunt.yml', '.github/hunt/**']
+permissions: { contents: read, actions: read }
+concurrency: { group: hunt, cancel-in-progress: true }
+jobs:
+  windows:
+    strategy: { fail-fast: false, matrix: { include: [ { system: windows-x64, runner: windows-latest, seed: 1 }, { system: windows-x64, runner: windows-latest, seed: 2 }, { system: windows-arm64, runner: windows-11-arm, seed: 3 }, { system: windows-arm64, runner: windows-11-arm, seed: 4 } ] } }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh run download 52942359487 -n sound-${{ matrix.system }} -D tools
+      - run: ./gradlew -Pdesktop :desktop:classpath && bash packaging/app.sh ${{ matrix.system }} "$(ls tools/ffmpeg*)" app
+      - run: ./.github/hunt/windows.ps1 app/1-wave 40 ${{ matrix.seed }}
+        shell: powershell
+  pages:
+    strategy: { fail-fast: false, matrix: { runner: [ubuntu-latest, windows-latest, windows-11-arm], forms: ['desk', 'phone,side', 'fold,tv'] } }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - run: ./gradlew -Pdesktop :desktop:test --tests '*MonkeyTest*' -i 2>&1 | grep -E "MONKEY|FAILED|^BUILD|^ +at |Exception|after \[" | head -300; exit ${PIPESTATUS[0]}
+        env: { MONKEY: '1500', SEED: '101,102,103', FORMS: '${{ matrix.forms }}' }
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+          bash gradlew -q -Pabi=x86,x86_64 :android:assembleTvRelease :android:assemblePhoneRelease > log 2>&1 || { grep -vE '^w:' log | tail -30; exit 1; }
+          keytool -genkeypair -keystore k.jks -storepass testtest -keypass testtest -alias t -keyalg RSA -validity 99 -dname CN=t 2>/dev/null
+          for d in tv phone; do $ANDROID_HOME/build-tools/37.0.0/apksigner sign --ks k.jks --ks-pass pass:testtest --out new-$d.apk android/build/outputs/apk/$d/release/*.apk; done
+      - uses: actions/upload-artifact@v5
+        with: { name: 'apk-new', path: 'new-*.apk' }
+  android:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    strategy: { fail-fast: false, matrix: { include: [ { on: phone, image: 'android-30;google_apis;x86', device: pixel_5, seed: 1 }, { on: phone, image: 'android-36;google_apis;x86_64', device: pixel_5, seed: 2 }, { on: phone, image: 'android-34;google_apis;x86_64', device: pixel_fold, seed: 3 }, { on: tv, image: 'android-30;google_apis;x86', device: tv_1080p, seed: 4 } ] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@v5
+        with: { name: apk-new }
+      - name: Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          echo "ANDROID_USER_HOME=$HOME/.android" >> $GITHUB_ENV; echo "ANDROID_AVD_HOME=$HOME/.android/avd" >> $GITHUB_ENV; mkdir -p ~/.android/avd
+          S=$ANDROID_HOME/cmdline-tools/latest/bin; yes | $S/sdkmanager "emulator" "platform-tools" "system-images;${{ matrix.image }}" > /dev/null
+          ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd $S/avdmanager create avd -n t -k "system-images;${{ matrix.image }}" -d ${{ matrix.device }} </dev/null
+          nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader -memory 3072 -cores 3 > emu.log 2>&1 &
+          A=$ANDROID_HOME/platform-tools/adb; $A start-server
+          for i in $(seq 120); do b=$(timeout 5 $A shell getprop sys.boot_completed 2>&1 | tr -d '\r'); [ "$b" = 1 ] && break; sleep 3; done
+          [ "$b" = 1 ] || { tail -40 emu.log; exit 1; }; sleep 15; $A root; sleep 3; timeout 60 $A wait-for-device
+      - name: Hunt
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick > /dev/null
+          mkdir -p /tmp/covers; for i in $(seq 0 39); do convert -size 544x544 -seed $i plasma:fractal -quality 85 /tmp/covers/$i.jpg; done
+          timeout 3600 bash .github/hunt/android.sh ${{ matrix.on }} ${{ matrix.seed }} 6000

@@ -71,8 +71,8 @@ private class Glide(val st: ScrollableState) { private var left = 0f; private va
     fun add(px: Float, fine: Boolean, scope: CoroutineScope, limit: Float) { if (left * px < 0f) { left = 0f; speed = 0f }; left = (left + px).coerceIn(-limit, limit); quick = fine
         if (job?.isActive != true) job = scope.launch { try { st.scroll(MutatePriority.UserInput) { var last = 0L; var on = true
             // A pull that never overshoots, worked out exactly for the time that has passed: a late picture is a longer step and not a slower one.
-            while (on) withFrameNanos { t -> val dt = if (last == 0L) 1 / 60f else ((t - last) / 1e9f).coerceIn(0f, 0.05f); last = t; val w = if (quick) 68f else 32f; val c = speed - w * left; val e = exp(-w * dt); val x = (c * dt - left) * e; val step = x + left; speed = (speed - w * c * dt) * e; left = -x
-                if (abs(left) < 0.5f && abs(speed) < 30f) { scrollBy(step + left); on = false } else {
+            while (on) withFrameNanos { t -> val dt = if (last == 0L) 1 / 60f else ((t - last) / 1e9f).coerceIn(0f, 0.05f); last = t; val w = if (quick) 68f else 20f; val c = speed - w * left; val e = exp(-w * dt); val x = (c * dt - left) * e; val step = x + left; speed = (speed - w * c * dt) * e; left = -x
+                /* The last dots at once: one by one they are a crawl with stops. */ if (abs(left) < 1.6f && abs(speed) < 90f) { scrollBy(step + left); on = false } else {
                     // Layout rounds to physical pixels. A fractional remainder
                     // does not mean the list has reached its boundary.
                     scrollBy(step)

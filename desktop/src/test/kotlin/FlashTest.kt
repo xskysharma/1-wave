@@ -16,7 +16,7 @@ class FlashTest {
     @Test fun nothingFlashes() = runBlocking(Dispatchers.Main) {
         val out = File(System.getenv("SHOTS") ?: "build/shots").apply { mkdirs() }; val d = File("build/flash-${ProcessHandle.current().pid()}").apply { deleteRecursively(); mkdirs() }; val bad = ArrayList<String>()
         for (look in listOf(Look.Light, Look.Dark).filter { System.getenv("LOOK") in listOf(null, it.name) }) {
-            val app = Bbm(Shots.Fake(Form.Desk, File(d, look.name))); val l = json.decodeFromString<List<Track>>(File(out.parentFile, "songs-coldplay.json").readText()); val l2 = json.decodeFromString<List<Track>>(File(out.parentFile, "songs-ap-dhillon.json").readText())
+            val app = Bbm(Shots.Fake(Form.Desk, File(d, look.name))); val l = Shots.songs("coldplay"); val l2 = Shots.songs("ap-dhillon")
             l.take(12).forEach { app.library.like(it) }; app.library.create("Road trip", l.take(9)); app.library.settings { it.copy(welcomed = true, look = look) }; app.player.play(l, 0, "Road trip")
             val sc = ImageComposeScene(1320, 860, Density(1f), coroutineContext = Dispatchers.Main) { BbmApp(app, Form.Desk) }
             var t = 0L; val small = Bitmap().apply { allocPixels(ImageInfo.makeN32Premul(66, 43)) }; val can = Canvas(small)

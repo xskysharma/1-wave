@@ -92,17 +92,15 @@ fun HomePage() {
     val data by app.library.data.collectAsState()
     val country = data.settings.region ?: app.platform.country
     val language = data.settings.language ?: app.platform.language
-    key(country, language) { HomeFeed("$country:$language") }
+    key(country, language) { val since = rememberSaveable { mutableLongStateOf(0L) }
+        CompositionLocalProvider(LocalSince provides since.longValue) { HomeFeed("$country:$language") { since.longValue = System.currentTimeMillis() } } }
 }
 
 @Composable
-private fun HomeFeed(regionKey: String) {
+private fun HomeFeed(market: String, reloadHome: () -> Unit) { val regionKey = market
     val menu = LocalMenu.current; val app = LocalApp.current; val d by app.library.data.collectAsState(); val hist by app.library.history.collectAsState(); val form = LocalForm.current; val st = rememberLazyListState(); val sc = rememberCoroutineScope()
-    var refresh by rememberSaveable(regionKey) { mutableLongStateOf(0L) }
-    val market = if (refresh == 0L) regionKey else regionKey + ":" + refresh
-    fun reloadHome() { refresh = System.nanoTime() }
     var seenRise by rememberSaveable { mutableIntStateOf(app.nav.rise) }
-    LaunchedEffect(app.nav.rise) { if (seenRise != app.nav.rise) { seenRise = app.nav.rise; st.scrollToItem(0); reloadHome() } }
+    LaunchedEffect(app.nav.rise) { if (seenRise != app.nav.rise) { seenRise = app.nav.rise; st.scrollToItem(0); /* From another page one only comes back to it. */ if (app.nav.anew || System.currentTimeMillis() - brought("home:$market:null") > 600_000) reloadHome() } }
 
     var mood by remember(app.nav.rise) { mutableStateOf<Mood?>(null) }
     val selected = mood; val podcasts = selected?.title?.startsWith("Podcast", ignoreCase = true) == true
@@ -142,7 +140,7 @@ private fun HomeFeed(regionKey: String) {
                 .distinctBy { it.title to it.subtitle }.take(12).map { Tile(it) }.toList()
         }
     }
-    val refreshing = refresh != 0L && home.state.value is Load.Busy
+    val refreshing = LocalSince.current > 0L && home.asks.value
     val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
         isRefreshing = refreshing, onRefresh = { if (!refreshing) reloadHome() },

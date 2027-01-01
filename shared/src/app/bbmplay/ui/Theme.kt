@@ -196,16 +196,20 @@ private val kept = object : LinkedHashMap<String, Pair<Long, Any>>(64, 0.75f, tr
 fun forgetPages(keep: Int = 0) = synchronized(kept) { val i = kept.entries.iterator(); var n = kept.size - keep; while (n-- > 0 && i.hasNext()) { i.next(); i.remove() } }
 /** Puts something in the place of what would be loaded. */
 fun hold(key: String, v: Any) = synchronized(kept) { kept[key] = System.currentTimeMillis() to v }
-class Loader<T>(val state: State<Load<T>>, val again: () -> Unit)
+/** What was brought before this moment is asked for again. What is there stays in sight until the new has come. */
+internal val LocalSince = compositionLocalOf { 0L }
+class Loader<T>(val state: State<Load<T>>, /** Asked for right now, also while something older is shown. */ val asks: State<Boolean>, val again: () -> Unit)
+/** When something was brought, or 0. */
+internal fun brought(key: String) = synchronized(kept) { kept[key]?.first ?: 0L }
 /** Reads a page once; coming back to it within the hour shows it at once. */
 @Suppress("UNCHECKED_CAST")
 @Composable
 fun <T : Any> load(key: String, minutes: Int = 60, read: suspend () -> T): Loader<T> {
     val had = synchronized(kept) { kept[key] }?.takeIf { System.currentTimeMillis() - it.first < minutes * 60_000L }?.second as T?
-    val s = remember(key) { mutableStateOf<Load<T>>(had?.let { Load.Done(it) } ?: Load.Busy) }; var n by remember(key) { mutableIntStateOf(0) }
-    LaunchedEffect(key, n) { if (s.value !is Load.Done || n > 0) { if (s.value is Load.Failed) s.value = Load.Busy
-        s.value = try { Load.Done(withContext(Dispatchers.Default) { read() }.also { if (it !is java.util.Optional<*> || it.isPresent) synchronized(kept) { kept[key] = System.currentTimeMillis() to it } }) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (s.value is Load.Done) s.value else Load.Failed(plain(e)) } } }
-    return Loader(s) { n++ }
+    val s = remember(key) { mutableStateOf<Load<T>>(had?.let { Load.Done(it) } ?: Load.Busy) }; var n by remember(key) { mutableIntStateOf(0) }; val asks = remember(key) { mutableStateOf(false) }; val since = LocalSince.current
+    LaunchedEffect(key, n, since) { if (s.value !is Load.Done || n > 0 || since > 0L && brought(key) < since) { asks.value = true; if (s.value is Load.Failed) s.value = Load.Busy
+        s.value = try { Load.Done(withContext(Dispatchers.Default) { read() }.also { if (it !is java.util.Optional<*> || it.isPresent) synchronized(kept) { kept[key] = System.currentTimeMillis() to it } }) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (s.value is Load.Done) s.value else Load.Failed(plain(e)) } finally { asks.value = false } } }
+    return Loader(s, asks) { n++ }
 }
 const val OFFLINE = "No connection"
 /** What went wrong, in words that say what to do. What the app itself has to say is left as it is; the words of the system and of the libraries are not for reading. */

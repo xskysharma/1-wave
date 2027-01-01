@@ -29,7 +29,7 @@ class WheelTest {
             suspend fun one() { t += 16_666_667; sc.render(t).close(); delay(16) }
             repeat(6) { one() }
             val way = ArrayList<Int>(); val turns = if (name == "one notch") 1 else if (gap == 1) 60 else 8; repeat(turns * gap + 30) { i -> if (i % gap == 0 && i / gap < turns) sc.sendPointerEvent(PointerEventType.Scroll, Offset(400f, 400f), Offset(0f, turn / (if (old) 1f else 3f) * (if (gap == 1) 0.6f + 0.8f * ((i * 7) % 5) / 4 else 1f))); one(); way += at() }
-            val step = way.zipWithNext { a, b -> b - a }; val busy = step.subList(if (turns > 1) gap else 0, ((turns - 1) * gap).coerceIn(12, step.size)); val rough = busy.zipWithNext { a, b -> abs(a - b) }.average() / busy.average().coerceAtLeast(0.01)
+            val step = way.zipWithNext { a, b -> b - a }; val busy = step.subList(if (turns > 1) gap else 0, ((turns - 1) * gap).coerceIn(12, step.size)).let { x -> /* Having arrived is not standing still. */ if (turns == 1) x.dropLastWhile { it == 0 } else x }; val rough = busy.zipWithNext { a, b -> abs(a - b) }.average() / busy.average().coerceAtLeast(0.01)
             println("WHEEL $name: ${way.last()} px, stood still in ${busy.count { it == 0 }} of ${busy.size} pictures, largest change of speed ${step.zipWithNext { a, b -> abs(a - b) }.max()} px, roughness %.2f, half the way after ${way.indexOfFirst { it >= way.last() / 2 } + 1} pictures\n   ${step.take(48).joinToString(" ")}".format(rough)); if (!old) check(busy.none { it == 0 } && rough < 0.3) { "$name: the page jerks" }; sc.close() }
         app.scope.cancel(); d.deleteRecursively(); lines = null }
 
@@ -41,9 +41,9 @@ class WheelTest {
         fun at() = if (st.firstVisibleItemIndex == 0) st.firstVisibleItemScrollOffset else 860 + (st.firstVisibleItemIndex - 1) * 60 + st.firstVisibleItemScrollOffset
         suspend fun go(n: Int) = repeat(n) { t += 16_666_667; sc.render(t).close(); delay(4) }
         fun turn(x: Float, y: Float) = sc.sendPointerEvent(PointerEventType.Scroll, Offset(400f, 200f), Offset(x, y))
-        go(6); turn(0f, 1f); go(60); check(at() == 129 && shelf.firstVisibleItemScrollOffset == 0) { "page ${at()}, shelf ${shelf.firstVisibleItemScrollOffset}" }
-        turn(1f, 0f); go(60); check(at() == 129 && (shelf.firstVisibleItemIndex > 0 || shelf.firstVisibleItemScrollOffset > 0)) { "the shelf does not move sideways" }
+        /* Three lines of 32 each, as in Scroll.kt. */ val notch = 96; go(6); turn(0f, 1f); go(60); check(at() == notch && shelf.firstVisibleItemScrollOffset == 0) { "page ${at()}, shelf ${shelf.firstVisibleItemScrollOffset}" }
+        turn(1f, 0f); go(60); check(at() == notch && (shelf.firstVisibleItemIndex > 0 || shelf.firstVisibleItemScrollOffset > 0)) { "the shelf does not move sideways" }
         turn(0f, 1f); go(3); val a = at(); turn(0f, -1f); go(2); check(at() < a) { "it does not turn: $a, ${at()}" }; go(60)
-        repeat(30) { turn(0f, 1f); go(2) }; go(60); check(!st.canScrollForward); val end = at(); turn(0f, -1f); go(60); check(end - at() == 129) { "from the end ${end - at()}" }
+        repeat(30) { turn(0f, 1f); go(2) }; go(60); check(!st.canScrollForward); val end = at(); turn(0f, -1f); go(60); check(end - at() == notch) { "from the end ${end - at()}" }
         sc.close(); app.scope.cancel(); d.deleteRecursively(); lines = null }
 }

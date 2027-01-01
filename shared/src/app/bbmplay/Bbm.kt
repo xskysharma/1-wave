@@ -472,6 +472,7 @@ class Nav {
     val current get() = stack.last()
     /** A touch on the page one is on leads back to its top. */
     var rise by mutableIntStateOf(0); private set
+    /** Home was touched while it was open: then it asks for new things. */ var anew = false; private set
     /** The Back gesture under way: how far the finger is, and what gives way to it. */
     var peel by mutableFloatStateOf(0f); var peels by mutableStateOf("")
     /** The way out of a film that fills the screen. */ var film by mutableStateOf<(() -> Unit)?>(null)
@@ -488,6 +489,7 @@ class Nav {
     /** The key the mouse rests on. */ var named by mutableStateOf<app.bbmplay.ui.Named?>(null)
     fun go(p: Page) { ahead.clear(); leaves = false
         if (p == Page.Home) {
+            anew = tab == Page.Home && stack.size == 1 && !open && !spot
             barred = false; open = false; spot = false; side = null; ask = ""
             before.clear(); forward = false; tab = Page.Home
             while (stack.size > 1) stack.removeAt(stack.lastIndex)

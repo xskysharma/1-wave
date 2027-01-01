@@ -15,7 +15,7 @@ class PaceTest {
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
     @Test fun onePicture() = runBlocking<Unit>(Dispatchers.Main) {
         val out = File(System.getenv("SHOTS") ?: "build/shots"); val d = File("build/pace-${ProcessHandle.current().pid()}").apply { deleteRecursively(); mkdirs() }
-        val app = Bbm(Shots.Fake(Form.Desk, d)); val l = json.decodeFromString<List<Track>>(File(out.parentFile, "songs-coldplay.json").readText())
+        val app = Bbm(Shots.Fake(Form.Desk, d)); val l = Shots.songs("coldplay")
         l.take(12).forEach { app.library.like(it) }; app.library.create("Road trip", l.take(9)); app.library.settings { it.copy(welcomed = true, look = Look.Dark, glass = System.getenv("GLASS") != "0", motion = System.getenv("MOTION") != "0", updates = false) }; app.player.play(l, 0, "Road trip")
         val sc = ImageComposeScene(1320, 860, Density(1f), coroutineContext = Dispatchers.Main) { BbmApp(app, Form.Desk) }; var t = 0L
         fun one(): Float { t += 16_666_667; val t0 = System.nanoTime(); sc.render(t).close(); return (System.nanoTime() - t0) / 1e6f }

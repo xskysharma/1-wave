@@ -17,7 +17,7 @@ class ScrollTest {
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
     @Test fun theWheelRunsCalmly() = runBlocking(Dispatchers.Main) {
         val out = File(System.getenv("SHOTS") ?: "build/shots").apply { mkdirs() }; val d = File("build/scroll-${ProcessHandle.current().pid()}").apply { deleteRecursively(); mkdirs() }; val bad = ArrayList<String>()
-        val app = Bbm(Shots.Fake(Form.Desk, d)); val l = json.decodeFromString<List<Track>>(File(out.parentFile, "songs-coldplay.json").readText()); val l2 = json.decodeFromString<List<Track>>(File(out.parentFile, "songs-ap-dhillon.json").readText())
+        val app = Bbm(Shots.Fake(Form.Desk, d)); val l = Shots.songs("coldplay"); val l2 = Shots.songs("ap-dhillon")
         l.take(12).forEach { app.library.like(it) }; app.library.create("Road trip", l.take(9)); app.library.settings { it.copy(welcomed = true, look = Look.Light, glass = System.getenv("GLASS") != "0", updates = false) }; app.player.play(l + l2, 0, "Road trip")
         val sc = ImageComposeScene(1320, 860, Density(1f), coroutineContext = Dispatchers.Main) { BbmApp(app, Form.Desk) }; var t = 0L; val small = Bitmap().apply { allocPixels(ImageInfo.makeN32Premul(66, 43)) }; val can = Canvas(small)
         fun picture(): Pair<Float, Float> { t += 16_666_667; val t0 = System.nanoTime(); val i = sc.render(t); val ms = (System.nanoTime() - t0) / 1e6f; can.drawImageRect(i, Rect.makeWH(1320f, 860f), Rect.makeWH(66f, 43f), SamplingMode.LINEAR, null, true); i.close(); var s = 0f; for (y in 0 until 43) for (x in 0 until 66) { val c = small.getColor(x, y); s += Color.getR(c) * 0.3f + Color.getG(c) * 0.59f + Color.getB(c) * 0.11f }; return s / (66 * 43) to ms }

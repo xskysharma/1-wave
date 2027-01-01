@@ -60,7 +60,7 @@ $song = Await ($mine.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.Globa
 if ($song.Title -ne 'Try' -or $null -eq $song.Thumbnail) { throw 'the media panel shows the wrong song' }
 Get-Content $out -ErrorAction Ignore | Select-Object -First 60
 $pace = Join-Path $home2 'pace.txt'; foreach ($i in 1..150) { if ((Test-Path $pace) -and (Get-Content $pace -Raw) -match 'done') { break }; Start-Sleep 1 }
-if (-not (Test-Path $pace)) { throw 'the pace was not measured' }; $said = Get-Content $pace -Raw; $said; if ($said -notmatch 'done') { throw 'the player could not be opened again and again' }
+if (-not (Test-Path $pace)) { throw 'the pace was not measured' }; $said = Get-Content $pace -Raw; $said; if ($said -notmatch 'done') { Get-Content (Join-Path $home2 'faults.txt') -TotalCount 300 -ErrorAction Ignore; throw 'the player could not be opened again and again' }
 if ($Picture) { Copy-Item (Join-Path $home2 'worst.png') ($Picture -replace 'jpg$', 'worst.png') -ErrorAction Ignore }
 if (-not $env:SKIKO_RENDER_API -and $said -notmatch 'torn: 0') { throw 'parts of the player were missing' }
 Get-ChildItem (Split-Path $exe) -Filter 'crash-*' -ErrorAction Ignore | ForEach-Object { Get-Content $_.FullName -TotalCount 30; throw 'the app crashed' }
