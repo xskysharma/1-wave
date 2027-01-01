@@ -69,14 +69,13 @@ internal fun partsOf(a: Artist?, mine: Boolean): List<Part> = buildList { add(Pa
         "Playlists" to { s -> s.entries.all { it is Tile && it.card.kind == Kind.Playlist } },
         "Singles" to { s -> Regex("single|\\bEPs?\\b", RegexOption.IGNORE_CASE).containsMatchIn(s.title) },
         "Albums" to { s -> Regex("album", RegexOption.IGNORE_CASE).containsMatchIn(s.title) },
-        "Live" to { s -> Regex("live|performance", RegexOption.IGNORE_CASE).containsMatchIn(s.title) && s.entries.any { it is Song } },
-        "Videos" to { s -> Regex("video", RegexOption.IGNORE_CASE).containsMatchIn(s.title) && s.entries.any { it is Song } })
+        "Live" to { s -> Regex("live|performance", RegexOption.IGNORE_CASE).containsMatchIn(s.title) && s.entries.any { it is Song } })
     val sorted = a.shelves.filter { it.entries.isNotEmpty() }.groupBy { s -> rules.firstOrNull { it.second(s) }?.first }
-    for (n in listOf("Albums", "Singles", "Videos", "Live", "Playlists", "Similar")) sorted[n]?.let { add(Part(n, it)) } }
+    for (n in listOf("Albums", "Singles", "Live", "Playlists", "Similar")) sorted[n]?.let { add(Part(n, it)) } }
     if (mine) add(Part("Yours")) }
 
 /** What a part holds, in words. */
-private fun count(n: Int, part: String) = "$n " + when (part) { "Songs" -> if (n == 1) "song" else "songs"; "Albums" -> if (n == 1) "album" else "albums"; "Singles" -> if (n == 1) "single or EP" else "singles and EPs"; "Videos" -> if (n == 1) "video" else "videos"; "Live" -> if (n == 1) "live recording" else "live recordings"; "Playlists" -> if (n == 1) "playlist" else "playlists"; "Similar" -> if (n == 1) "artist" else "artists"; else -> "" }
+private fun count(n: Int, part: String) = "$n " + when (part) { "Songs" -> if (n == 1) "song" else "songs"; "Albums" -> if (n == 1) "album" else "albums"; "Singles" -> if (n == 1) "single or EP" else "singles and EPs"; "Live" -> if (n == 1) "live recording" else "live recordings"; "Playlists" -> if (n == 1) "playlist" else "playlists"; "Similar" -> if (n == 1) "artist" else "artists"; else -> "" }
 
 /** Fades a picture out into whatever lies behind the page: below, and where there is room for it also to the left. */
 private fun Modifier.melt(left: Boolean) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent()
@@ -104,7 +103,7 @@ internal fun allOf(app: Bbm, id: String, name: String, menu: (Menu?) -> Unit, kn
     val new = l.distinctBy { it.id }.filter { !it.live && !app.downloads.has(it.id) }
     if (new.isEmpty()) app.say(if (l.isEmpty()) "No songs found" else "Already on this device") else menu(Menu.Ask("Download ${songCount(new.size)} by $name?", if (new.size == l.distinctBy { it.id }.size) "They come one after the other, and you can go on listening." else "The others are already on this device.", "Download") { app.downloads.add(new); app.say("Downloading ${songCount(new.size)}") }) } }
 
-/** Everything by one artist, in order: songs, albums, singles, videos, playlists, who is like them, and what the listener already has. */
+/** Everything by one artist, in order: songs, albums, singles, live recordings, playlists, who is like them, and what the listener already has. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun ArtistView(page: Page.ArtistPage) { val app = LocalApp.current; val d by app.library.data.collectAsState(); val p = paint; val tv = LocalForm.current == Form.Tv; val st = rememberLazyListState()
     // A name without an address (a file of one's own, a concert) is looked up first.
@@ -175,7 +174,7 @@ internal fun allOf(app: Bbm, id: String, name: String, menu: (Menu?) -> Unit, kn
                 "Albums", "Singles" -> { val c = entries.filterIsInstance<Tile>().map { it.card }.let { x -> when (sort) { 1 -> x.sortedBy { year(it).let { y -> if (y == 0) 9999 else y } }; 2 -> x.sortedBy { it.title.lowercase() }; else -> x.sortedByDescending(::year) } }
                     item { Count(count(c.size, part.name), listOf("Newest", "Oldest", "A to Z"), sort) { sort = it } }
                     items((c.size + n - 1) / n) { r -> Row(Modifier.padding(horizontal = sd).padding(bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(gap)) { for (i in r * n until minOf((r + 1) * n, c.size)) TileView(c[i], w) } } }
-                "Videos", "Live" -> { val v = entries.filterIsInstance<Song>().map { it.track }; item { Count(count(v.size, part.name)) }
+                "Live" -> { val v = entries.filterIsInstance<Song>().map { it.track }; item { Count(count(v.size, part.name)) }
                     items((v.size + vn - 1) / vn) { r -> Row(Modifier.padding(horizontal = sd).padding(bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(gap)) { for (i in r * vn until minOf((r + 1) * vn, v.size)) VideoTile(v[i].copy(video = true), vw) { app.player.play(v, i, name) } } } }
                 "Playlists", "Similar" -> { val c = entries.filterIsInstance<Tile>().map { it.card }; val round = part.name == "Similar"; val k = if (round) fn else n
                     item { Count(count(c.size, part.name)) }

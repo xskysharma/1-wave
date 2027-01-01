@@ -116,7 +116,11 @@ data class Song(val track: Track, val rank: Int? = null) : Entry { override val 
 data class Tile(val card: Card) : Entry { override val key get() = "c:${card.id}" }
 
 data class More(val browse: String, val params: String? = null)
-data class Shelf(val title: String, val entries: List<Entry>, val more: More? = null, val strap: String? = null)
+data class Shelf(val title: String, val entries: List<Entry>, val more: More? = null, val strap: String? = null) {
+    /** The same for an app of songs: null for a section of music videos, and without lists of them such as "Top weekly videos", in the languages the catalogue speaks. "Video game music" is music. */
+    fun songs(): Shelf? = if (videos.containsMatchIn(title)) null else entries.filterNot { it is Tile && it.card.kind == Kind.Playlist && videos.containsMatchIn(it.card.title) }.let { l -> if (l.isEmpty()) null else if (l.size == entries.size) this else copy(entries = l) }
+    private companion object { val videos = Regex("""(?i)v[ií]d[eé]o(?![\s-]*(?:game|jeu|juego|jogo|spiel))|wideo|teledysk|видео|відео|βίντεο|वीडियो|विडियो|व्हिडिओ|ভিডিও|ਵੀਡੀਓ|વિડિઓ|வீடியோ|వీడియో|ವೀಡಿಯೊ|വീഡിയോ|ویڈیو|فيديو|ویدیو|וידאו|วิดีโอ|ビデオ|動画|비디오|视频|影片|影音""") }
+}
 data class Mood(val title: String, val color: Long, val browse: String, val params: String?)
 
 data class Feed(val shelves: List<Shelf>, val next: String? = null, val chips: List<Mood> = emptyList(), val moods: List<Pair<String, List<Mood>>> = emptyList())
@@ -134,7 +138,7 @@ data class Artist(
 
 enum class SearchKind(val label: String, val params: String?) {
     All("All", null), Songs("Songs", "EgWKAQIIAWoKEAkQBRAKEAMQBA=="), Albums("Albums", "EgWKAQIYAWoKEAkQChAFEAMQBA=="),
-    Artists("Artists", "EgWKAQIgAWoKEAkQChAFEAMQBA=="), Playlists("Playlists", "Eg-KAQwIABAAGAAgACgBMABqChAEEAMQCRAFEAo="), Videos("Videos", "EgWKAQIQAWoKEAkQChAFEAMQBA=="),
+    Artists("Artists", "EgWKAQIgAWoKEAkQChAFEAMQBA=="), Playlists("Playlists", "Eg-KAQwIABAAGAAgACgBMABqChAEEAMQCRAFEAo="),
 }
 data class Suggestions(val words: List<String>, val hits: List<Entry>)
 data class Results(val top: Entry?, val entries: List<Entry>, val next: String? = null)

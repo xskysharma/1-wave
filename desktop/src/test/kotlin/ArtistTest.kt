@@ -25,7 +25,7 @@ class ArtistTest {
     private val artist = Artist(Card(Kind.Artist, "UCmira", "Mira Solen", art = pic("wide")), "4.2M monthly listeners", "Mira Solen is a singer and songwriter. ".repeat(12), (0..7).map { song(it) }, null, listOf(
         Shelf("Fans might also like", names.mapIndexed { i, n -> Tile(Card(Kind.Artist, "UCs$i", n, "1.${i}M subscribers", if (i == 5) null else pic("s$i"))) }),
         Shelf("Featured on", (0..4).map { Tile(Card(Kind.Playlist, "VL$it", "Evening mix ${it + 1}", "Playlist • 50 songs", pic("a${it + 5}"))) }),
-        Shelf("Live performances", (0..3).map { Song(song(it + 20, true)) }), Shelf("Videos", (0..5).map { Song(song(it + 10, true)) }),
+        Shelf("Live performances", (0..3).map { Song(song(it + 20, true)) }),
         Shelf("Singles & EPs", (0..4).map { disc(it, "Single") }), Shelf("Albums", (0..4).map { disc(it, "Album") })), "RDmira", "RDmiraS")
 
     private class Stage(val app: Bbm, val scene: ImageComposeScene, val den: Float) { private var t = 0L
@@ -44,7 +44,7 @@ class ArtistTest {
         try { Stage(app, sc, den).apply { run(70); f() } } finally { sc.close(); app.scope.cancel(); dir.deleteRecursively() }; Unit }
 
     @Test fun shelvesAreSortedIntoParts() {
-        assertEquals(listOf("Overview", "Songs", "Albums", "Singles", "Videos", "Live", "Playlists", "Similar", "Yours"), partsOf(artist, true).map { it.name })
+        assertEquals(listOf("Overview", "Songs", "Albums", "Singles", "Live", "Playlists", "Similar", "Yours"), partsOf(artist, true).map { it.name })
         assertEquals(listOf("Overview", "Yours"), partsOf(null, true).map { it.name })
         // Two shelves of lists are one part, a shelf nobody knows is none, and "Live albums" are albums.
         val odd = artist.copy(top = emptyList(), shelves = artist.shelves.filter { it.title == "Featured on" } + Shelf("Playlists by Mira", listOf(Tile(Card(Kind.Playlist, "VLx", "Mine")))) + Shelf("Live albums", listOf(disc(7, "Album"))) + Shelf("Latest episodes", listOf(Tile(Card(Kind.Podcast, "p", "Talk")))))
@@ -65,7 +65,7 @@ class ArtistTest {
         assertEquals(url, Faces(f, ask).of("UC1", "Koda")); assertEquals(url, Faces(f, ask).of(null, "koda")); assertNull("another singer of that name", Faces(f, ask).of("UC9", "Koda")) }
 
     @Test fun phone() { for ((n, look) in listOf("dark" to Look.Dark, "light" to Look.Light)) stage(Form.Phone, 412, 915, look, set = { a -> a.library.like(song(3)) }) { shot("artist-phone-$n"); for (x in listOf("Play Mira Solen", "Shuffle", "Follow", "Back", "More for Mira Solen")) assertTrue(x, sees(x))
-        if (n == "dark") { roll(200f, 700f, 5); shot("artist-phone-down"); roll(200f, 700f, 30); shot("artist-phone-end"); for (p in listOf("Songs", "Albums", "Singles", "Videos", "Playlists", "Similar", "Yours")) { press(p); shot("artist-phone-$p") } } } }
+        if (n == "dark") { roll(200f, 700f, 5); shot("artist-phone-down"); roll(200f, 700f, 30); shot("artist-phone-end"); for (p in listOf("Songs", "Albums", "Singles", "Live", "Playlists", "Similar", "Yours")) { press(p); shot("artist-phone-$p") } } } }
     @Test fun works() { stage(Form.Phone, 412, 915) { press("Follow"); assertTrue(app.library.data.value.saved.any { it.id == "UCmira" && it.kind == Kind.Artist && it.title == "Mira Solen" }); assertTrue(sees("Following")); press("More for Mira Solen"); assertTrue(sees("Start a station")); app.nav.back(); run(40); press("Play Mira Solen"); assertEquals("m0", app.player.queue.value.current?.id)
         press("Albums"); assertTrue(sees("5 albums")); press("Newest"); assertTrue(sees("A to Z")); press("Oldest"); assertTrue(sees("Oldest")); assertFalse(sees("Newest"))
         app.nav.back(); run(40); assertTrue(sees("Top songs")); assertFalse(sees("5 albums")) } }

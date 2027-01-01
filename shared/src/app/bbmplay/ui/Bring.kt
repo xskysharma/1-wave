@@ -144,11 +144,11 @@ fun ImportView(link: String) {
 }
 
 @Composable private fun Line(r: Brought, on: Boolean) {
-    val app = LocalApp.current; val p = paint; val asked = listOf(r.want.title.ifBlank { "YouTube video ${r.want.video}" }, r.want.artist).filter { it.isNotBlank() }.joinToString(" • "); val t = r.pick
+    val app = LocalApp.current; val p = paint; val asked = listOf(r.want.title.ifBlank { "YouTube song ${r.want.video}" }, r.want.artist).filter { it.isNotBlank() }.joinToString(" • "); val t = r.pick
     fun open() { if (on) app.nav.go(Page.ImportSong(r.want)) else app.say("Pause first to change a song") }
     Row(Modifier.padding(horizontal = side() - 8.dp).widthIn(max = 776.dp).fillMaxWidth().tap(RoundedCornerShape(18.dp), sink = 0.985f, label = "Change", onClick = ::open).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Art(t?.art, Modifier.size(50.dp), RoundedCornerShape(12.dp), 200, if (t == null) Icons.Rounded.SearchOff else Icons.Rounded.MusicNote); Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f)) { T(t?.title ?: r.want.title.ifBlank { "YouTube video ${r.want.video}" }, Type.item); T((t?.artist ?: r.want.artist).ifBlank { "Unknown artist" }, Type.small, color = p.soft); if (r.fit == Fit.Check) T("Asked for: $asked", Type.small, color = p.faint, lines = 2) }
+        Column(Modifier.weight(1f)) { T(t?.title ?: r.want.title.ifBlank { "YouTube song ${r.want.video}" }, Type.item); T((t?.artist ?: r.want.artist).ifBlank { "Unknown artist" }, Type.small, color = p.soft); if (r.fit == Fit.Check) T("Asked for: $asked", Type.small, color = p.faint, lines = 2) }
         if (r.fit == Fit.Check && on) RoundB(Icons.Rounded.Check, "This is right: ${t?.title}", 44.dp, 24.dp, p.accent) { app.importer.settle(r.want, t) }
         else Ic(if (t == null) Icons.Rounded.Search else Icons.AutoMirrored.Rounded.KeyboardArrowRight, 22.dp, p.faint, Modifier.padding(horizontal = 10.dp))
     }

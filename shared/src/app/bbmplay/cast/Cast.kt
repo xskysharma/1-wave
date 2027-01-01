@@ -83,8 +83,6 @@ class Cast(private val home: Engine, private val platform: Platform, private val
     override fun sound(s: SoundSettings) { speed = s.speed; home.sound(s); far?.pace() }
     override fun level(track: Track, lufs: Double?) = home.level(track, lufs)
     override fun whole(p: Playable): Decoded? = if (far != null) null else home.whole(p)
-    /** The same for whoever only wants to read a song: this device can do that wherever the music sounds. */
-    fun read(p: Playable): Decoded? = home.whole(p)
     override fun release() { join?.cancel(); far?.bye(true); far = null; home.release() }
     private var speed = 1f
 
