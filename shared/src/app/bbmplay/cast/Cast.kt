@@ -15,11 +15,11 @@ import java.io.IOException
 import kotlin.math.abs
 
 /**
- * Where the music sounds: on this device, or on a Chromecast, a television or a speaker at home. The player doesn't notice the
+ * Where the music sounds: on this device, or on a Chromecast, an AirPlay speaker or a television at home. The player doesn't notice the
  * difference, for this is an engine like any other, with the device's own engine ([home]) inside.
  *
- * It speaks the Cast protocol itself, to Google's standard receiver. So it needs no Google services on the phone and works on
- * Windows and Linux too. The songs come from this device, over the network at home: it has to stay on.
+ * It speaks the Cast protocol itself, to Google's standard receiver ([Far]), and AirPlay 2 to speakers like the HomePod ([AirVisit]).
+ * So it needs no Google services on the phone and works on Windows and Linux too. The songs come from this device, over the network at home: it has to stay on.
  *
  * Everything here happens on the screen's thread, except what says otherwise.
  */
@@ -27,6 +27,8 @@ class Cast(private val home: Engine, private val platform: Platform, private val
     /** What the player is asked to do when the sound moves: null keeps it playing or paused as it is. */
     var mover: ((Boolean?, () -> Unit) -> Unit) = { _, go -> go() }
     var say: (String) -> Unit = {}
+    /** Somebody touched the speaker itself. */
+    var touched: (Touch) -> Unit = {}
     /** The devices seen so far, the ones with a screen and the speakers. */
     val devices = mutableStateListOf<CastDevice>()
     /** The device that is being connected to. */
@@ -37,7 +39,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
     val fixed get() = far?.stuck == true
     /** The line has dropped and is being taken up again. */
     var lost by mutableStateOf(false); private set
-    private var far by mutableStateOf<Far?>(null); private var join: Job? = null
+    private var far by mutableStateOf<Visit?>(null); private var join: Job? = null
 
     // ---- looking for devices
     private var finder: java.io.Closeable? = null; private var other: AutoCloseable? = null; private var lookers = 0; private val seen = HashMap<String, Long>()
@@ -53,14 +55,18 @@ class Cast(private val home: Engine, private val platform: Platform, private val
 
     // ---- going there and coming back
     fun connect(d: CastDevice) { if (on?.id == d.id && far != null || joining?.id == d.id) return; join?.cancel(); joining = d
-        join = scope.launch { var f: Far? = null
-            try { f = Far(d); f.begin(); val new = f; val old = far; mover(null) { far = new; on = d; lost = false; faded = null; home.load(null, 0, false) }; old?.bye(true); platform.carry(true); f = null }
+        join = scope.launch { var f: Visit? = null
+            try { f = if (d.air) AirVisit(d, house) else Far(d); f.begin(); val new = f; val old = far; mover(null) { far = new; on = d; lost = false; faded = null; home.load(null, 0, false) }; old?.bye(true); platform.carry(true); f = null }
             catch (e: CancellationException) { throw e } catch (e: Exception) { say(if (e is Refused) e.message!! else "Couldn't connect to ${d.name}. Check that it is on and on the same Wi-Fi") }
             finally { f?.bye(false); if (joining?.id == d.id && join === coroutineContext[Job]) joining = null } } }
     /** Brings the music back to this device, where it plays on. */
     fun back() { join?.cancel(); joining = null; leave(null, true) }
     private fun leave(play: Boolean?, end: Boolean) { val f = far ?: return; mover(play) { far = null; on = null; lost = false; faded = null }; f.bye(end); platform.carry(false) }
-    private class Refused(m: String) : IOException(m)
+    /** What a visit to an AirPlay speaker needs from here. */
+    private val house = object : AirVisit.House { override val scope get() = this@Cast.scope; override val platform get() = this@Cast.platform; override val cache get() = this@Cast.cache; override val key get() = this@Cast.key; override val art get() = this@Cast.art; override val listener get() = this@Cast.listener; override val speed get() = this@Cast.speed
+        override fun lost(v: Visit, yes: Boolean) { if (far === v) lost = yes }
+        override fun touched(v: Visit, what: Touch) { if (far === v) touched(what) }
+        override fun left(v: Visit, why: String?) { if (far === v) { why?.let(say); leave(false, false) } } }
 
     // ---- as an engine
     override var listener: Engine.Listener? = null
@@ -92,7 +98,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
     override val level get() = far?.loud
     private var faded: Float? = null; private var turned = 0L; private var turning: Job? = null
     override fun volume(v: Float) { val f = far; if (f == null) home.volume(v) else { faded = null; turn(f, v) } }
-    private fun turn(f: Far, v: Float) { if (f.stuck) return; f.loud = v.coerceIn(0f, 1f); turned = System.nanoTime()
+    private fun turn(f: Visit, v: Float) { if (f.stuck) return; f.loud = v.coerceIn(0f, 1f); turned = System.nanoTime()
         // A finger on the slider says more than a line can take: only every so often, and always the last word.
         if (turning?.isActive != true) turning = scope.launch { var told = -1f; while (far === f && told != f.loud) { val x = f.loud ?: break; told = x; f.turnTo(x); delay(120) } } }
     /** For the sleep timer: [x] of the volume that was set. */
@@ -101,15 +107,15 @@ class Cast(private val home: Engine, private val platform: Platform, private val
     /** What a Cast device needs to know of a song. */
     private class Item(val p: Playable, val url: String, val type: String, val pieces: String? = null)
 
-    /** One visit to one device. */
-    private inner class Far(val device: CastDevice) {
+    /** One visit to one Cast device. */
+    private inner class Far(override val device: CastDevice) : Visit {
         private var wire: Wire? = null; private lateinit var feed: Larder
         private var app: String? = null; private var room: String? = null
         /** What the device last said about itself. */
         private val host = MutableStateFlow<JsonElement?>(null); private val refusal = CompletableDeferred<String>()
         private var over = false
         /** Its volume, and whether it can't be changed from here. It says so while it is still being connected to, when the sound is still elsewhere. */
-        var loud by mutableStateOf<Float?>(null); var stuck by mutableStateOf(false); private set
+        override var loud by mutableStateOf<Float?>(null); override var stuck by mutableStateOf(false); private set
         private var now: Playable? = null; private var item: Item? = null; private var after: Playable? = null; private var afterItem: Item? = null
         private var media: Long? = null; private var place: Long? = null
         private var want = false; private var shape = "IDLE"; private var at = 0L; private var since = 0L; private var length = 0L
@@ -120,10 +126,10 @@ class Cast(private val home: Engine, private val platform: Platform, private val
         private var ordered = 0L
         private fun fresh(ms: Long) = System.nanoTime() - ordered < ms * 1_000_000
 
-        val playing get() = want && now != null
-        val waiting get() = want && (loading?.isActive == true || lost || shape == "BUFFERING" || shape == "LOADING")
-        val durationMs get() = if (now?.track?.live == true) 0L else length.takeIf { it > 0 } ?: ((now?.track?.seconds ?: 0) * 1000L)
-        val positionMs: Long get() { val x = at + if (shape == "PLAYING" && !lost && loading?.isActive != true) ((System.nanoTime() - since) / 1_000_000 * pace).toLong() else 0L; val end = durationMs; return if (end > 0) x.coerceIn(0, end) else x.coerceAtLeast(0) }
+        override val playing get() = want && now != null
+        override val waiting get() = want && (loading?.isActive == true || lost || shape == "BUFFERING" || shape == "LOADING")
+        override val durationMs get() = if (now?.track?.live == true) 0L else length.takeIf { it > 0 } ?: ((now?.track?.seconds ?: 0) * 1000L)
+        override val positionMs: Long get() { val x = at + if (shape == "PLAYING" && !lost && loading?.isActive != true) ((System.nanoTime() - since) / 1_000_000 * pace).toLong() else 0L; val end = durationMs; return if (end > 0) x.coerceIn(0, end) else x.coerceAtLeast(0) }
         private val pace get() = if (now?.track?.live == true) 1.0 else speed.toDouble()
         private fun mark(ms: Long) { at = ms; since = System.nanoTime() }
         private fun tell() { listener?.changed() }
@@ -131,7 +137,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
         // ---- the line
         private suspend fun open(): Wire = withContext(Dispatchers.IO) { var mine: Wire? = null
             Wire(device.host, device.port, { s, x -> scope.launch { if (!over && (wire == null || wire === mine)) hear(s, x) } }, { scope.launch { if (!over && wire === mine && mine != null) dropped() } }).also { mine = it } }
-        suspend fun begin() {
+        override suspend fun begin() {
             val w = open(); if (over) { w.close(); throw IOException("Too late") }; wire = w; feed = withContext(Dispatchers.IO) { Larder(w.here) }
             w.order(Wire.HOST, Wire.ROOT) { put("type", "LAUNCH"); put("appId", APP) }
             // A television that sleeps takes a while.
@@ -153,7 +159,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
                     delay(2000) }
                 if (far === this@Far) { say("The connection to ${device.name} was lost"); leave(false, false) } } }
         private val address get() = feed.here.hostAddress
-        fun bye(end: Boolean) { if (over) return; over = true; listOf(loading, staging, ending, beats, again).forEach { it?.cancel() }; val w = wire; val a = app; if (end && w != null && a != null) w.order(Wire.HOST, Wire.ROOT) { put("type", "STOP"); put("sessionId", a) }; w?.close(); if (::feed.isInitialized) { val f = feed; scope.launch(Dispatchers.IO) { f.close() } } }
+        override fun bye(end: Boolean) { if (over) return; over = true; listOf(loading, staging, ending, beats, again).forEach { it?.cancel() }; val w = wire; val a = app; if (end && w != null && a != null) w.order(Wire.HOST, Wire.ROOT) { put("type", "STOP"); put("sessionId", a) }; w?.close(); if (::feed.isInitialized) { val f = feed; scope.launch(Dispatchers.IO) { f.close() } } }
 
         // ---- what it says
         private fun hear(s: Said, x: JsonElement) { when (x["type"].str) {
@@ -220,7 +226,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
         private fun picture(t: Track): String? { val a = art(t) ?: return null; return when { a.startsWith("https://") && t.source != Source.Server -> a; a.startsWith("http") -> feed.pass(a); a.startsWith("file:") -> runCatching { java.io.File(java.net.URI(a)) }.getOrNull()?.takeIf { it.isFile }?.let { f -> feed.put { Larder.of({ java.io.RandomAccessFile(f, "r").channel }, if (f.name.endsWith("png", true)) "image/png" else "image/jpeg") } }
             a.startsWith("content:") -> feed.put { Larder.of({ platform.channel(a) ?: throw IOException("The picture has gone") }, "image/jpeg") }; else -> null } }
 
-        fun load(p: Playable?, ms: Long, play: Boolean) { loading?.cancel(); staging?.cancel(); ending?.cancel(); after = null; afterItem = null
+        override fun load(p: Playable?, ms: Long, play: Boolean) { loading?.cancel(); staging?.cancel(); ending?.cancel(); after = null; afterItem = null
             if (p == null) { val m = media; val r = room; if (m != null && r != null) wire?.order(Wire.MEDIA, r) { put("type", "STOP"); put("mediaSessionId", m) }; now = null; item = null; media = null; want = false; shape = "IDLE"; mark(0); tell(); return }
             now = p; item = null; media = null; place = null; want = play; shape = "LOADING"; length = 0; mark(if (p.track.live) 0 else ms)
             loading = scope.launch { var ok = false; var why: Exception? = null
@@ -237,7 +243,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
                 if (ok) { tell(); poll() } else if (why != null && item == null) { shape = "IDLE"; if (!p.stream.local && Streams.offline(why)) listener?.broke(p.track, "The connection broke off") else listener?.failed(p.track, why.message ?: "This song can't be cast") } else if (wire != null) trouble() }
             tell() }
         private fun command(type: String, more: JsonObjectBuilder.() -> Unit = {}) { val m = media ?: return; val r = room ?: return; ordered = System.nanoTime(); wire?.order(Wire.MEDIA, r) { put("type", type); put("mediaSessionId", m); more() } }
-        fun next(p: Playable?) { val had = afterItem != null || staging?.isActive == true; staging?.cancel(); after = p; afterItem = null; if (!had && p == null) return
+        override fun next(p: Playable?) { val had = afterItem != null || staging?.isActive == true; staging?.cancel(); after = p; afterItem = null; if (!had && p == null) return
             staging = scope.launch { try { loading?.join(); val m = media ?: return@launch; val r = room ?: return@launch; val w = wire ?: return@launch
                 // Whatever was waiting there before no longer counts.
                 if (had) { val l = w.ask(Wire.MEDIA, r) { put("type", "QUEUE_GET_ITEM_IDS"); put("mediaSessionId", m) }["itemIds"].list.mapNotNull { it.long }; val here = l.indexOf(place); val rest = if (here < 0) emptyList() else l.drop(here + 1); if (rest.isNotEmpty()) w.ask(Wire.MEDIA, r) { put("type", "QUEUE_REMOVE"); put("mediaSessionId", m); putJsonArray("itemIds") { rest.forEach { add(it) } } } }
@@ -247,11 +253,11 @@ class Cast(private val home: Engine, private val platform: Platform, private val
                 // It keeps no queue: then the next song is sent when this one has ended.
                 if (afterItem === i && a["type"].str.let { it == "INVALID_REQUEST" || it == "ERROR" || it == "INVALID_PLAYER_STATE" }) { afterItem = null; after = null }
             } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Asked for again when its turn has come. */ after = null; afterItem = null } } }
-        fun play() { if (now == null) return; if (want && media != null) return; mark(positionMs); want = true; if (media == null && loading?.isActive != true && !lost) now?.let { load(it, at, true); return }; command("PLAY"); tell(); poll() }
-        fun pause() { mark(positionMs); val was = want; want = false; if (was) { if (shape == "PLAYING") shape = "PAUSED"; command("PAUSE"); poll() }; tell() }
-        fun seek(ms: Long) { mark(ms); if (loading?.isActive == true) return; if (shape == "PLAYING") shape = "BUFFERING"; command("SEEK") { put("currentTime", ms / 1000.0) }; tell(); poll() }
-        fun pace() { mark(positionMs); if (now?.track?.live != true) command("SET_PLAYBACK_RATE") { put("playbackRate", speed) } }
-        fun turnTo(x: Float) { wire?.order(Wire.HOST, Wire.ROOT) { put("type", "SET_VOLUME"); putJsonObject("volume") { put("level", x); if (x > 0) put("muted", false) } } }
+        override fun play() { if (now == null) return; if (want && media != null) return; mark(positionMs); want = true; if (media == null && loading?.isActive != true && !lost) now?.let { load(it, at, true); return }; command("PLAY"); tell(); poll() }
+        override fun pause() { mark(positionMs); val was = want; want = false; if (was) { if (shape == "PLAYING") shape = "PAUSED"; command("PAUSE"); poll() }; tell() }
+        override fun seek(ms: Long) { mark(ms); if (loading?.isActive == true) return; if (shape == "PLAYING") shape = "BUFFERING"; command("SEEK") { put("currentTime", ms / 1000.0) }; tell(); poll() }
+        override fun pace() { mark(positionMs); if (now?.track?.live != true) command("SET_PLAYBACK_RATE") { put("playbackRate", speed) } }
+        override fun turnTo(x: Float) { wire?.order(Wire.HOST, Wire.ROOT) { put("type", "SET_VOLUME"); putJsonObject("volume") { put("level", x); if (x > 0) put("muted", false) } } }
     }
     companion object { /** Google's standard receiver. It is on every device, and nobody has to register for it. */ const val APP = "CC1AD845" }
 }

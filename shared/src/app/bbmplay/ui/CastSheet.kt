@@ -34,9 +34,9 @@ data object CastSheet : OwnSheet { @Composable override fun ColumnScope.Body(clo
         T("Play on", Type.head, Modifier.padding(horizontal = 8.dp, vertical = 4.dp).semantics { heading() })
         Spot(if (app.platform.form == Form.Desk) Icons.Rounded.Laptop else Icons.Rounded.Phone, app.thisDevice, if (on == null) "Playing here" else "Bring the music back", on == null && c.joining == null, false) { if (on != null || c.joining != null) c.back(); close() }
         c.devices.forEach { d -> key(d.id) { val mine = on?.id == d.id; val busy = c.joining?.id == d.id || mine && c.lost
-            Spot(d.sign, d.name, if (mine && c.lost) "Reconnecting…" else if (busy) "Connecting…" else if (mine) "Playing there" else if (d.group) "Speaker group" else d.model.ifBlank { "Google Cast" }, mine, busy) { if (!mine) c.connect(d) } } }
+            Spot(d.sign, d.name, if (mine && c.lost) "Reconnecting…" else if (busy) "Connecting…" else if (mine) "Playing there" else if (d.group) "Speaker group" else d.model.ifBlank { if (d.air) "AirPlay" else "Google Cast" }, mine, busy) { if (!mine) c.connect(d) } } }
         if (c.devices.isEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { if (!late) { Turning(22.dp); Spacer(Modifier.width(16.dp)) }
-            T(if (late) "No device found yet. Chromecast, Google TV and Nest devices show up here when they are on and on the same Wi-Fi as ${app.thisDevice.lowercase()}." else "Looking for devices on your Wi-Fi…", Type.small, color = p.soft, lines = 4) }
+            T(if (late) "No device found yet. Chromecast, Google TV, Nest and HomePod devices show up here when they are on and on the same Wi-Fi as ${app.thisDevice.lowercase()}." else "Looking for devices on your Wi-Fi…", Type.small, color = p.soft, lines = 4) }
         if (on != null) { val v = c.level
             if (c.fixed) T("Set the volume on ${on.name} itself.", Type.small, Modifier.padding(horizontal = 8.dp), p.soft, 2)
             else if (v != null) { val n = (v * 100).roundToInt(); FatSlide(v, "Volume of ${on.name}", if (n == 0) "Muted" else "$n%", if (n == 0) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, Modifier.fillMaxWidth()) { app.player.volume(it) } }
