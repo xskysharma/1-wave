@@ -30,7 +30,7 @@ private suspend fun playCard(app: Bbm, c: Card) {
 }
 
 /** Play, in the accent. The field that answers is never smaller than a finger. */
-@Composable private fun PlayDisc(c: Card, size: Dp, modifier: Modifier = Modifier, /** It lies on the dark foot of a picture. */ dark: Boolean = false) {
+@Composable internal fun PlayDisc(c: Card, size: Dp, modifier: Modifier = Modifier, /** It lies on the dark foot of a picture. */ dark: Boolean = false) {
     val app = LocalApp.current; val p = paint.let { if (dark && contrast(it.fill, Color(0xFF26262A)) < 2f) it.copy(fill = Color.White, onFill = Color.Black) else it }; val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }
     Box(modifier.size(size.coerceAtLeast(48.dp)).tap(CircleShape, sink = 0.88f, label = "Play ${c.title}") { if (!busy) { busy = true; scope.launch { try { playCard(app, c) } finally { busy = false } } } }, contentAlignment = Alignment.Center) {
         val soft = softKeys(); val g = rememberGlow(); val ink = if (soft) g.ink else p.onFill
@@ -88,14 +88,14 @@ private val CoverLeast = 104.dp
 
 /** A large picture with its name on its foot. */
 @Composable private fun BigCard(c: Card, w: Dp) { val app = LocalApp.current; val menu = LocalMenu.current; val shape = RoundedCornerShape(24.dp)
-    Box(Modifier.size(w).raisedCard(shape).tap(shape, sink = 0.98f, hold = { menu(Menu.ForCard(c)) }, label = "Open ${c.title}") { app.open(c) }) {
+    Box(Modifier.size(w)) { if (!app.light) Halo(c.art); Box(Modifier.size(w).raisedCard(shape).tap(shape, sink = 0.98f, hold = { menu(Menu.ForCard(c)) }, label = "Open ${c.title}") { app.open(c) }) {
         // As square as the pictures are: nothing in them is cut, neither a headline nor the round badge of a ready-made list.
         Art(c.art, Modifier.fillMaxSize(), shape, 720, icon(c.kind)); CoverVeil(c.art, shape, 0.50f)
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 13.dp, end = 7.dp, bottom = 9.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f).padding(end = 4.dp, bottom = 3.dp)) { T(c.title, Type.item.copy(fontSize = 15.5.sp, lineHeight = 19.sp), color = Color.White, lines = 2); T(c.subtitle.ifBlank { c.kind.name }, Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 2.dp), Color.White.copy(.90f)) }
             PlayDisc(c, 38.dp, dark = true)
         }
-    }
+    } }
 }
 
 /** A sign in a soft field of the accent. */

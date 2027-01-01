@@ -90,11 +90,12 @@ class Stretch(private val a: State<Float>, private val b: State<Float>) { val fr
 
 /** One of a few, side by side in a tray; a knob slides to the chosen one. */
 /** The parts of a page as plain words: the one that is open is bright, with a short line of light under it. A television keeps its panes. */
-@Composable fun PageTabs(items: List<String>, chosen: Int, modifier: Modifier = Modifier, height: Dp = 44.dp, onPick: (Int) -> Unit) { if (LocalForm.current == Form.Tv) return Segments(items, chosen, modifier, height, onPick); val p = paint; val app = LocalApp.current; val g = rememberGlow()
+@Composable fun PageTabs(items: List<String>, chosen: Int, modifier: Modifier = Modifier, height: Dp = 44.dp, onPick: (Int) -> Unit) { if (LocalForm.current == Form.Tv) return Segments(items, chosen, modifier, height, onPick); val app = LocalApp.current
     // Long words in other languages take a second line; nothing here scrolls sideways, which would hold back a sweep to the next section.
-    FlowRow(modifier.focusGroup(), Arrangement.spacedBy(26.dp)) { items.forEachIndexed { i, name -> val on = i == chosen
-        Box(Modifier.height(height).tap(RoundedCornerShape(12.dp), role = Role.Tab) { app.platform.tick(); onPick(i) }.semantics { selected = on; contentDescription = name }.drawBehind { if (on) { val w = 22.dp.toPx().coerceAtMost(size.width); val h = 3.dp.toPx(); val x = if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f; drawRoundRect(Brush.horizontalGradient(listOf(g.from, g.to), x, x + w), Offset(x, size.height - h - 3.dp.toPx()), Size(w, h), CornerRadius(h)) } }, contentAlignment = Alignment.CenterStart) {
-            T(name, Type.item.copy(fontSize = 17.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium), color = if (on) p.text else p.soft) } } } }
+    FlowRow(modifier.focusGroup(), Arrangement.spacedBy(26.dp)) { items.forEachIndexed { i, name -> PageTab(name, i == chosen, height) { app.platform.tick(); onPick(i) } } } }
+@Composable internal fun PageTab(name: String, on: Boolean, height: Dp = 44.dp, pick: () -> Unit) { val p = paint; val g = rememberGlow()
+    Box(Modifier.height(height).tap(RoundedCornerShape(12.dp), role = Role.Tab, onClick = pick).semantics { selected = on; contentDescription = name }.drawBehind { if (on) { val w = 22.dp.toPx().coerceAtMost(size.width); val h = 3.dp.toPx(); val x = if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f; drawRoundRect(Brush.horizontalGradient(listOf(g.from, g.to), x, x + w), Offset(x, size.height - h - 3.dp.toPx()), Size(w, h), CornerRadius(h)) } }, contentAlignment = Alignment.CenterStart) {
+        T(name, Type.item.copy(fontSize = 17.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium), color = if (on) p.text else p.soft) } }
 
 @Composable fun Segments(items: List<String>, chosen: Int, modifier: Modifier = Modifier, height: Dp = 40.dp, onPick: (Int) -> Unit) { val p = paint
     Glider(items.size, chosen, modifier.height(height).clip(CircleShape).background(p.text.copy(if (p.dark) 0.08f else 0.07f)).padding(3.dp), radius = height * 0.5f - 3.dp, name = { items[it] }, onPick = onPick) { i, c -> T(items[i], Type.item.copy(fontSize = 13.5.sp), Modifier.padding(horizontal = 6.dp), c) } }

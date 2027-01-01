@@ -189,9 +189,10 @@ private fun plate(t: Track) = plates[(t.title.hashCode() and 0x7fffffff) % plate
 // ---- the top of the page
 /** What is on, or an invitation to be surprised: one line on the page itself, with the key at its end. */
 @Composable private fun RadioLine(on: Track?, where: String?, kept: Boolean, ready: Boolean, surprise: () -> Unit) { val app = LocalApp.current; val menu = LocalMenu.current; val p = paint; val g = rememberGlow()
-    Row(Modifier.padding(horizontal = side(), vertical = 14.dp).widthIn(max = 760.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(horizontal = side()).padding(top = 12.dp, bottom = 24.dp).widthIn(max = 760.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (on != null) { Art(on.art, Modifier.size(64.dp), RoundedCornerShape(16.dp), 240, Icons.Rounded.Radio); Spacer(Modifier.width(Air.text)) }
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            if (on != null) Row(Modifier.padding(bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) { Dancing(12.dp, p.accent); Spacer(Modifier.width(7.dp)); T("ON AIR", Type.tag, color = p.accent) }
             T(on?.title ?: "Tune in to the world", Type.head.copy(fontSize = 22.sp, lineHeight = 27.sp), lines = 2)
             T(on?.let { listOfNotNull(it.artist.ifEmpty { null }, it.quality).joinToString(" • ") } ?: if (where != null) "Start with what $where listens to" else "News, music and talk, live", Type.small, Modifier.padding(top = 3.dp), p.soft, 2)
         }

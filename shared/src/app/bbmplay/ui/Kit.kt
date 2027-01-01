@@ -190,7 +190,7 @@ fun Chips(items: List<String>, chosen: Int, modifier: Modifier = Modifier, pad: 
 @Composable internal fun Chip(text: String, on: Boolean, onClick: () -> Unit) { val p = paint; val soft = softKeys(); val g = if (soft && on) rememberGlow(true) else null; val c by animateColorAsState(if (on) p.fill else p.card, label = "chip")
     Box(Modifier.height(40.dp).tap(CircleShape, role = Role.Tab, onClick = onClick).semantics { selected = on }.then(if (g != null) Modifier.glowing(g, true) else if (soft) Modifier.raised() else Modifier.clip(CircleShape).background(c).border(1.dp, if (on) Color.Transparent else p.edge, CircleShape)).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) { T(text, Type.item.copy(fontSize = 13.5.sp), color = g?.ink ?: if (on) p.onFill else p.text) } }
 /** The distances of the app: one set for every page. [part] between two sections, [head] from a heading to what it names, [seam] between cards and rows, [inner] from the rim of a card to its picture, [text] from the picture to the words. */
-internal object Air { val part = 24.dp; val head = 8.dp; val seam = 10.dp; val inner = 10.dp; val text = 14.dp
+internal object Air { val part = 30.dp; val head = 8.dp; val seam = 10.dp; val inner = 10.dp; val text = 14.dp
     /** The air above and below a song, which has no card of its own. */ val line = 9.dp
     /** The picture of a song, and the corners of a row and of that picture, which run side by side. */ val cover = 52.dp; val row = RoundedCornerShape(22.dp); val pic = RoundedCornerShape(12.dp) }
 /** The number in front of a song. */
@@ -271,8 +271,12 @@ fun time(ms: Long): String { val s = ms / 1000; return if (s >= 3600) "%d:%02d:%
 
 @Composable
 fun TileView(c: Card, w: Dp, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) { if (c.kind == Kind.Artist) return FaceTile(c, w, modifier, onClick); /* The cover stands by itself, without a card around it. */ val app = LocalApp.current; val menu = LocalMenu.current; val round = c.kind == Kind.Artist; val sh: Shape = if (round) CircleShape else RoundedCornerShape(20.dp)
+    // In a window the key to play comes up under the mouse; a cover at rest carries nothing.
+    val rail = LocalLibraryRail.current; val hand = remember { MutableInteractionSource() }; val over by hand.collectIsHoveredAsState()
     Column(modifier.width(w).padding(vertical = 7.dp), horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start) {
+        Box(if (rail) Modifier.hoverable(hand) else Modifier) {
         Box(Modifier.then(if (round) Modifier.raisedCard(CircleShape).padding(5.dp) else Modifier).tap(sh, grow = 1.05f, hold = { menu(Menu.ForCard(c)) }) { onClick?.invoke() ?: app.open(c) }.semantics { contentDescription = c.title }) { if (LocalLibraryRail.current && !app.light) Halo(c.art); Art(c.art, Modifier.fillMaxWidth().aspectRatio(1f), sh, 544, icon(c.kind)); if (c.kind == Kind.Concert) Box(Modifier.padding(10.dp)) { Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(0.6f)).padding(horizontal = 6.dp, vertical = 3.dp)) { T("FLAC", Type.tag, color = Color.White) } } }
+        if (rail && over && onClick == null && c.kind != Kind.Podcast) PlayDisc(c, 46.dp, Modifier.align(Alignment.BottomEnd).padding(10.dp), dark = true) }
         Spacer(Modifier.height(9.dp)); val ph = LocalForm.current == Form.Phone; T(c.title, Type.item.copy(fontSize = if (ph) 16.5.sp else 14.sp), lines = if (round) 1 else 2); if (c.subtitle.isNotEmpty()) T(c.subtitle.removePrefix("Album • ").removePrefix("Playlist • "), Type.small.copy(fontSize = if (ph) 14.sp else 12.5.sp), color = paint.soft)
     } }
 fun icon(k: Kind) = when (k) { Kind.Album -> Icons.Rounded.Album; Kind.Artist -> Icons.Rounded.Person; Kind.Playlist -> Icons.AutoMirrored.Rounded.QueueMusic; Kind.Concert -> Icons.Rounded.Stadium; Kind.Podcast -> Icons.Rounded.Podcasts }

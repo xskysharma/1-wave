@@ -86,7 +86,8 @@ private fun Modifier.melt(left: Boolean) = graphicsLayer { compositingStrategy =
 /** The parts side by side. The chosen one is lit and always in sight. */
 @Composable private fun Tabs(parts: List<Part>, at: Int, pick: (Int) -> Unit) { val p = paint; val st = rememberLazyListState(); val tv = LocalForm.current == Form.Tv
     LaunchedEffect(at, parts.size) { val l = st.layoutInfo; val x = l.visibleItemsInfo.firstOrNull { it.index == at }; if (x == null) st.animateScrollToItem(at) else st.animateScrollBy(x.offset + x.size / 2f - (l.viewportEndOffset + l.viewportStartOffset) / 2f) }
-    LazyRow((if (tv) Modifier.focusRestorer() else Modifier.focusGroup()).fillMaxWidth().grab(st, true).semantics { selectableGroup() }, st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(4.dp)) { items(parts.size, key = { parts[it].name }) { i -> val on = i == at; val g = if (on && softKeys()) rememberGlow(true) else null; val c by animateColorAsState(if (on) p.fill else Color.Transparent, label = "tab")
+    LazyRow((if (tv) Modifier.focusRestorer() else Modifier.focusGroup()).fillMaxWidth().grab(st, true).semantics { selectableGroup() }, st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(if (tv) 4.dp else 24.dp)) { items(parts.size, key = { parts[it].name }) { i -> val on = i == at; val g = if (on && softKeys()) rememberGlow(true) else null; val c by animateColorAsState(if (on) p.fill else Color.Transparent, label = "tab")
+        if (LocalForm.current != Form.Tv) { PageTab(parts[i].name, on) { pick(i) }; return@items }
         Box(Modifier.height(44.dp).tap(CircleShape, role = Role.Tab) { pick(i) }.semantics { selected = on }.padding(vertical = 3.dp).then(if (g != null) Modifier.glowing(g, true) else Modifier.clip(CircleShape).background(c)).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T(parts[i].name, Type.item.copy(fontSize = 15.sp), color = if (on) g?.ink ?: p.onFill else p.soft) } } } }
 
 /** How much there is and in which order, on one line. */
@@ -121,6 +122,7 @@ internal fun allOf(app: Bbm, id: String, name: String, menu: (Menu?) -> Unit, kn
     val shelf = part.shelves.singleOrNull(); val listed = shelf?.more?.let { m -> load("part:$id:${part.name}") { if (m.browse.startsWith("VL")) YtMusic.collection(Card(Kind.Playlist, m.browse, shelf.title, params = m.params)).tracks.map { Song(it) } else YtMusic.page(m).shelves.flatMap { it.entries } } }
     val entries = ((listed?.state?.value as? Load.Done)?.v?.takeIf { it.size >= (shelf?.entries?.size ?: 0) } ?: part.shelves.flatMap { it.entries }).distinctBy { it.key }
     OnBack(part.name != "Overview" && page.part == "Overview") { tab = "Overview" }
+    DisposableEffect(art) { app.nav.cover = art; onDispose { if (app.nav.cover == art) app.nav.cover = null } }
     fun pick(n: String) { tab = n; sc.launch { if (st.firstVisibleItemIndex > 0) st.scrollToItem(1) } }
     val self = Card(Kind.Artist, id, name, "Artist", art)
     fun play() { val t = a?.top?.ifEmpty { null } ?: mine; if (t.isNotEmpty()) app.player.play(t, 0, name, station = a?.radio, after = After.Similar) else app.say("Nothing to play here") }
