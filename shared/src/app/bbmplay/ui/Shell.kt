@@ -172,9 +172,10 @@ private fun PhoneShell(app: Bbm) {
     val haze = LocalHaze.current!!; val q by app.player.queue.collectAsState(); val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(); val head = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(); val p = paint; val low = LocalLow.current
     val typing = WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 100.dp; val song = q.current != null; val fold = rememberFold(app)
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().hazeSource(haze)) { Aurora(); CompositionLocalProvider(LocalHead provides head, LocalFoot provides foot + Bar.Below + Bar.Tall + 8.dp + if (song && !low) Bar.Tall + Bar.Gap else 0.dp) { Pages(app, Modifier.nestedScroll(fold).sweep { app.nav.step(it) }) }
+        var wash by remember { mutableStateOf<Wash?>(null) }
+        Box(Modifier.fillMaxSize().hazeSource(haze)) { WashGround { if (wash != it) wash = it }; CompositionLocalProvider(LocalHead provides head, LocalFoot provides foot + Bar.Below + Bar.Tall + 8.dp + if (song && !low) Bar.Tall + Bar.Gap else 0.dp) { Pages(app, Modifier.nestedScroll(fold).sweep { app.nav.step(it) }) }
             // Whatever runs under the clock melts away before it gets there.
-            val bare by animateFloatAsState(if (app.nav.bare || !app.nav.under) 0f else 1f, tween(180), label = "bare"); Box(Modifier.fillMaxWidth().height(head + 16.dp).graphicsLayer { alpha = bare }.background(Brush.verticalGradient(0f to p.ground, 0.66f to p.ground.copy(0.985f), 1f to p.ground.copy(0f)))) }
+            val bare by animateFloatAsState(if (app.nav.bare || !app.nav.under) 0f else 1f, tween(180), label = "bare"); Box(Modifier.fillMaxWidth().height(head + 16.dp).graphicsLayer { alpha = bare; compositingStrategy = CompositingStrategy.Offscreen }.drawBehind { val w = wash; if (w == null || p.pure) drawRect(p.ground) else with(w) { paint() }; drawRect(Brush.verticalGradient(0f to Color.Black, 0.66f to Color.Black.copy(0.985f), 1f to Color.Transparent), blendMode = BlendMode.DstIn) }) }
         AnimatedVisibility(!typing, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it }) {
             Box(Modifier.fillMaxWidth().padding(bottom = foot + Bar.Below), contentAlignment = Alignment.BottomCenter) { FootBar(app, fold, tabs, Modifier.widthIn(max = 620.dp).fillMaxWidth(0.9f), held = low) { k, _ -> MiniPlayer(app, k) } }
         }

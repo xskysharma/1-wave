@@ -50,7 +50,7 @@ internal fun QuietRow(t: Track, modifier: Modifier = Modifier, number: Int? = nu
         if (number != null) Rank(number, now)
         Box { Art(t.art, Modifier.size(if (phone) Air.cover else 50.dp), Air.pic, 200); if (now) Box(Modifier.matchParentSize().clip(Air.pic).background(Color.Black.copy(.5f)), contentAlignment = Alignment.Center) { Dancing() } }
         if (wideRow()) { Row(Modifier.weight(1.25f).padding(start = Air.text, end = 20.dp), verticalAlignment = Alignment.CenterVertically) { T(t.title, rowName(), Modifier.weight(1f, false), if (now) p.accent else p.text); if (here) { Spacer(Modifier.width(8.dp)); Ic(Icons.Rounded.DownloadForOffline, 14.dp, p.accent) } }
-            Box(Modifier.weight(1f).padding(end = 20.dp)) { Names(t, Type.small) }; AlbumCell(t, Modifier.weight(1f).padding(end = 12.dp)); if (t.seconds > 0) T(time(t.seconds * 1000L), Type.small, Modifier.padding(horizontal = 10.dp), p.faint) }
+            Box(Modifier.weight(1f).padding(end = 20.dp)) { Names(t, Type.small, color = p.soft) }; AlbumCell(t, Modifier.weight(1f).padding(end = 12.dp)); if (t.seconds > 0) T(time(t.seconds * 1000L), Type.small, Modifier.padding(horizontal = 10.dp), p.faint) }
         else Column(Modifier.weight(1f).padding(start = Air.text, end = 8.dp)) {
             T(t.title, rowName(), color = if (now) p.accent else p.text)
             Row(verticalAlignment = Alignment.CenterVertically) { if (here) { Ic(Icons.Rounded.DownloadForOffline, 14.dp, p.accent); Spacer(Modifier.width(5.dp)) }
@@ -154,7 +154,8 @@ private fun listed(d: LibraryData): List<Listed> {
                 RoundB(if (d.playlistGrid) Icons.Rounded.ViewList else Icons.Rounded.GridView, if (d.playlistGrid) "Show as list" else "Show as grid", 44.dp, 21.dp) { app.library.arrangePlaylists(grid = !d.playlistGrid) }
                 RoundB(Icons.Rounded.Checklist, "Select playlists", 44.dp, 21.dp) { if (picks.active) picks.clear() else picks.active = true } }
             } }
-            if (kinds.size > 1) Chips(listOf("All") + kinds.map { it.first }, kinds.indexOfFirst { it.first == kind } + 1, Modifier.padding(bottom = 8.dp)) { picks.clear(); kind = if (it == 0) "" else kinds[it - 1].first } }
+            // A handful of lists is seen at a glance and needs no filter.
+            if (kinds.size > 1 && (every.size > 8 || tv || kind.isNotEmpty())) Chips(listOf("All") + kinds.map { it.first }, kinds.indexOfFirst { it.first == kind } + 1, Modifier.padding(bottom = 8.dp)) { picks.clear(); kind = if (it == 0) "" else kinds[it - 1].first } }
         if (all.isEmpty() && part.isNotEmpty()) item(key = "playlists none") { Sorry("No playlist with this name", Icons.Rounded.SearchOff, null) }
         if (d.playlistGrid) items((all.size + shelf.columns - 1) / shelf.columns, { "playlists " + all[it * shelf.columns].id }) { r -> FolderRow(shelf, r * shelf.columns, all.size) { i -> val x = all[i]; PlaylistTile(x, shelf.width, if (picks.active) x.id in picks.ids else null, { hold(x) }, { more(x) }) { open(x) } } }
         else items(all.size, { "playlist " + all[it].id }) { i -> val x = all[i]; val on = picks.active && x.id in picks.ids; val sh = RoundedCornerShape(18.dp)

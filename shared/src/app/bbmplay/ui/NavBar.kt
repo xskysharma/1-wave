@@ -71,17 +71,17 @@ private const val EDGE = 0.15f
  */
 @Composable
 internal fun FootBar(app: Bbm, fold: Fold, l: List<Tab>, modifier: Modifier, tall: Dp = Bar.Tall, song: Dp = Bar.Tall, each: Dp = 1000.dp, flat: Boolean = false, held: Boolean = false, player: @Composable (State<Float>, Dp) -> Unit) = OnSmoke({ fold.stirs }) {
-    val q by app.player.queue.collectAsState(); val plays = q.current != null; val still = LocalStill.current; val n = l.size + 1
-    val up = animateFloatAsState(if (plays) 1f else 0f, if (still) snap() else Springs.soft, label = "song")
+    val q by app.player.queue.collectAsState(); val plays = q.current != null && !(app.nav.told && app.nav.current.page == Page.Home); val still = LocalStill.current; val n = l.size + 1
+    val up = animateFloatAsState(if (plays) 1f else 0f, if (still) snap() else Springs.soft, label = "song"); val there by remember { derivedStateOf { up.value > 0.01f } }
     val drawn = animateFloatAsState(if (held) 1f else if (flat) 0f else fold.drawn, if (still) snap() else spring(0.88f, 420f), label = "bars")
     // Without a song there is nothing to make room for.
     val k = remember { derivedStateOf { (drawn.value * up.value).coerceIn(0f, 1f) } }
     val one by remember { derivedStateOf { k.value > 0.5f } }
     BoxWithConstraints(modifier) { val room = maxWidth; val close = Bar.Close * n; val full = minOf(room, each * n)
-        Layout({ TabBar(app, l); Box(Modifier.graphicsLayer { alpha = up.value.coerceIn(0f, 1f) }) { if (plays) player(k, if (flat) room - full - Bar.Gap else if (one) room - close - Bar.Gap else room) } }) { parts, c ->
+        Layout({ TabBar(app, l); Box(Modifier.graphicsLayer { alpha = up.value.coerceIn(0f, 1f) }) { if (q.current != null && (plays || there)) player(k, if (flat) room - full - Bar.Gap else if (one) room - close - Bar.Gap else room) } }) { parts, c ->
             val w = c.maxWidth; val g = Bar.Gap.roundToPx(); val u = up.value.coerceIn(0f, 1f); val b = tall.roundToPx(); val s = song.roundToPx()
             fun mix(a: Int, z: Int, x: Float) = (a + (z - a) * x).roundToInt()
-            if (flat) { val wide = full.roundToPx(); val bar = parts[0].measure(Constraints.fixed(wide, b)); val sound = parts[1].measure(Constraints.fixed((w - wide - g).coerceAtLeast(b), s)); val h = if (plays) maxOf(b, s) else b
+            if (flat) { val wide = full.roundToPx(); val bar = parts[0].measure(Constraints.fixed(wide, b)); val sound = parts[1].measure(Constraints.fixed((w - wide - g).coerceAtLeast(b), s)); val h = if (plays || there) maxOf(b, s) else b
                 layout(w, h) { bar.place(mix((w - wide) / 2, 0, u), (h - b) / 2); sound.place(wide + g, (h - s) / 2) } }
             else { // First they make room for each other sideways, then the song comes down: the panes never cross.
                 val aside = (k.value / 0.6f).coerceIn(0f, 1f); val down = ((k.value - 0.45f) / 0.55f).coerceIn(0f, 1f); val z = close.roundToPx(); val a = full.roundToPx()

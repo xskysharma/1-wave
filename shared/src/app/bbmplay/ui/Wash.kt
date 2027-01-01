@@ -20,10 +20,10 @@ import kotlinx.coroutines.flow.*
 import kotlin.math.hypot
 
 /** Two lights that melt into the page from its upper rim. All of it is measured in widths of the page, so that the title bar above can go on with the same colours. */
-@Immutable data class Wash(val ground: Color, val first: Color, val second: Color) {
+@Immutable data class Wash(val ground: Color, val first: Color, val second: Color, /** On a narrow screen the lights reach further than the page is wide. */ val far: Float = 1f) {
     /** The colour at a point of the page. */
     fun at(x: Float, y: Float): Color = lerp(lerp(ground, first, fall(hypot(x - A.x, y - A.y) / RA)), second, fall(hypot(x - B.x, y - B.y) / RB))
-    fun DrawScope.paint() { val w = size.width; drawRect(ground); light(first, A * w, RA * w); light(second, B * w, RB * w) }
+    fun DrawScope.paint() { val w = size.width; drawRect(ground); light(first, A * w, RA * w * far); light(second, B * w, RB * w * far) }
     private fun DrawScope.light(c: Color, at: Offset, r: Float) = drawRect(Brush.radialGradient(*Steps.map { (d, a) -> d to c.copy(a) }.toTypedArray(), center = at, radius = r))
     /** The rim of the page, for what stands above it. */
     fun rim() = Brush.horizontalGradient((0..12).map { at(it / 12f, 0f) })
@@ -39,16 +39,17 @@ fun washOf(p: Paint, a: Color, b: Color): Wash = if (p.pure) Wash(p.ground, p.gr
 private fun beside(c: Color): Color { val (h, s, l) = hsl(c); return Color.hsl((h + 32f) % 360f, s.coerceIn(0f, 1f), (l * 0.9f).coerceIn(0f, 1f)) }
 
 /** The ground of the large screens: the accent one has chosen, or else the colours of the song. It stands still and is painted in small, once for each song. */
-@Composable internal fun WashGround(modifier: Modifier = Modifier) { val app = LocalApp.current; val p = paint; val q by app.player.queue.collectAsState()
+@Composable internal fun WashGround(modifier: Modifier = Modifier, /** Told the colours, for what lies over them. */ tell: ((Wash) -> Unit)? = null) { val app = LocalApp.current; val p = paint; val q by app.player.queue.collectAsState()
     val (accent, last) = remember { app.library.data.map { it.settings.accent to it.recent.firstOrNull()?.art }.distinctUntilChanged() }.collectAsState(app.library.data.value.let { it.settings.accent to it.recent.firstOrNull()?.art }).value
-    val tones = rememberTones(if (accent == null) q.current?.art ?: last else null)
+    // An open album or list lends the page the colours of its own cover.
+    val tones = rememberTones(if (accent == null) app.nav.cover.takeIf { LocalForm.current != Form.Tv } ?: q.current?.art ?: last else null)
     // Until the next picture has been looked at, the colours of the one before stay.
     val kept = remember { mutableStateOf<Tones?>(null) }; if (tones != null) SideEffect { kept.value = tones }; val t = tones ?: kept.value
     val to = remember(p, accent, t) { if (accent != null) Color(accent).let { washOf(p, it, beside(it)) } else if (t != null) washOf(p, t.glow, t.second) else washOf(p, p.glow, p.second) }
-    val way: AnimationSpec<Color> = if (app.light || LocalStill.current) snap() else tween(700); val first by animateColorAsState(to.first, way, label = "wash"); val second by animateColorAsState(to.second, way, label = "wash2"); val w = Wash(p.ground, first, second)
+    val way: AnimationSpec<Color> = if (app.light || LocalStill.current) snap() else tween(700); val first by animateColorAsState(to.first, way, label = "wash"); val second by animateColorAsState(to.second, way, label = "wash2"); val w = Wash(p.ground, first, second, if (LocalForm.current == Form.Phone && !LocalWide.current) 1.5f else 1f); if (tell != null) SideEffect { tell(w) }
     if (LocalForm.current == Form.Desk) SideEffect { Chrome.wash = w }
     val light: DrawScope.() -> Unit = { with(w) { paint() } }
-    if (p.pure) Box(modifier.fillMaxSize().background(Color.Black)) else if (LocalForm.current == Form.Desk) Box(modifier.fillMaxSize().once(3, light)) else Canvas(modifier.fillMaxSize().thrift()) { light() } }
+    if (p.pure) Box(modifier.fillMaxSize().background(Color.Black)) else if (LocalForm.current != Form.Tv) Box(modifier.fillMaxSize().once(3, light)) else Canvas(modifier.fillMaxSize().thrift()) { light() } }
 
 /** The place one is at, filled with the accent and lit from above. */
 @Composable internal fun Modifier.litPill(shape: Shape): Modifier { val p = paint; return background(p.accent, shape).background(Brush.verticalGradient(listOf(Color.White.copy(.16f), Color.Transparent)), shape) }

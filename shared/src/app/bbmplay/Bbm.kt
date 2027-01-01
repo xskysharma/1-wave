@@ -471,6 +471,10 @@ class Nav {
     val stack get() = stacks.getValue(tab)
     val current get() = stack.last()
     /** A touch on the page one is on leads back to its top. */
+    /** Home shows the song that is on in its own player card. */
+    var told by mutableStateOf(false)
+    /** The cover of the album or list that is open: the page takes its colours. */
+    var cover by mutableStateOf<String?>(null)
     var rise by mutableIntStateOf(0); private set
     /** The Back gesture under way: how far the finger is, and what gives way to it. */
     var peel by mutableFloatStateOf(0f); var peels by mutableStateOf("")

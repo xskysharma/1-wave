@@ -93,7 +93,7 @@ fun RadioView() {
         }
         item("tabs", "tabs") {
             Heading(listTitle, modifier = Modifier.padding(top = Air.part - Air.head))
-            Segments(listOf("Mine", "Near you", "Lossless", "World"), pick, Modifier.padding(horizontal = side()).widthIn(max = 580.dp).fillMaxWidth(), 48.dp) { pick = it; if (it == NEAR || it == WORLD) country = 0 }
+            PageTabs(listOf("Mine", "Near you", "Lossless", "World"), pick, Modifier.padding(horizontal = side()).widthIn(max = 580.dp).fillMaxWidth(), 48.dp) { pick = it; if (it == NEAR || it == WORLD) country = 0 }
             if (pick != MINE && filters) {
                 Spacer(Modifier.height(10.dp))
                 Chips(listOf(if (tag == 0) "All kinds" else radioTags[tag - 1].second, radioLanguages[language], if (pick == NEAR) "Near you · $code" else radioCountries[country].second, "Sort · " + radioSorts[sort], if (descending) "↓ Descending" else "↑ Ascending", "Reset"), -1) { when (it) {
@@ -187,8 +187,21 @@ private fun plate(t: Track) = plates[(t.title.hashCode() and 0x7fffffff) % plate
     coil3.compose.AsyncImage(url, null, modifier.then(if (there) Modifier.background(Color.White) else Modifier), contentScale = androidx.compose.ui.layout.ContentScale.Fit, onSuccess = { there = true }) }
 
 // ---- the top of the page
+/** What is on, or an invitation to be surprised: one line on the page itself, with the key at its end. */
+@Composable private fun RadioLine(on: Track?, where: String?, kept: Boolean, ready: Boolean, surprise: () -> Unit) { val app = LocalApp.current; val menu = LocalMenu.current; val p = paint; val g = rememberGlow()
+    Row(Modifier.padding(horizontal = side(), vertical = 14.dp).widthIn(max = 760.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (on != null) { Art(on.art, Modifier.size(64.dp), RoundedCornerShape(16.dp), 240, Icons.Rounded.Radio); Spacer(Modifier.width(Air.text)) }
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            T(on?.title ?: "Tune in to the world", Type.head.copy(fontSize = 22.sp, lineHeight = 27.sp), lines = 2)
+            T(on?.let { listOfNotNull(it.artist.ifEmpty { null }, it.quality).joinToString(" • ") } ?: if (where != null) "Start with what $where listens to" else "News, music and talk, live", Type.small, Modifier.padding(top = 3.dp), p.soft, 2)
+        }
+        if (on != null) { RoundB(if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (kept) "Remove the station on air" else "Keep the station on air", 44.dp, 22.dp, if (kept) p.accent else p.soft) { keepStation(app, on, menu) }; Spacer(Modifier.width(6.dp)); GlowPlay(56.dp) }
+        else if (ready) Box(Modifier.size(56.dp).tap(CircleShape, sink = 0.90f, onClick = surprise).semantics { contentDescription = "Surprise me" }.glowing(g), contentAlignment = Alignment.Center) { Ic(Icons.Rounded.PlayArrow, 30.dp, g.ink) }
+    }
+}
 /** What is on, or an invitation to be surprised, beside a small picture drawn by the app itself in the chosen accent. */
 @Composable private fun RadioBanner(on: Track?, where: String?, kept: Boolean, ready: Boolean, surprise: () -> Unit) {
+    if (LocalForm.current != Form.Tv) { RadioLine(on, where, kept, ready, surprise); return }
     val app = LocalApp.current; val menu = LocalMenu.current; val p = paint; val sh = RoundedCornerShape(28.dp); val wide = LocalWide.current || LocalForm.current == Form.Tv
     val chosen by remember { app.library.data.map { it.settings.accent }.distinctUntilChanged() }.collectAsState(app.library.data.value.settings.accent)
     val base = remember(chosen) { calm(accentOf(chosen)?.let { Color(it.key) } ?: Color(0xFF5B34D6), .10f) }
