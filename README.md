@@ -89,7 +89,7 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 - **Song lists.** Longer names, even spacing in every section, and on phones the round play button only on the song that is playing.
 - **Search in long lists.** Long lists of playlists, albums, artists, countries and languages have a search, and lists open at your choice.
 - **Android TV.** The remote stays where you were. Back returns to the same song or album, and menus opened in the player can be used with the remote.
-- **Player.** The switch to the music video is taken out for now.
+- **Songs only.** Music videos are gone: no video switch, no video sections or charts, and song titles without "(Official Video)".
 - **Fixes.** On Windows, closing the search no longer freezes the window, removed downloads really leave the disk, media keys keep working, and the window opens as you left it.
 
 ## What's new in 2.0.25
@@ -159,7 +159,7 @@ A new look on every device, player buttons within thumb reach, tidier playlists,
 - Android Auto, widget, small floating player, voice search
 - Automix that joins songs beat on beat, and a part of a song repeated for practice
 - Lyrics translated line by line, in Latin letters for many scripts, or shared as a picture
-- Liked songs downloaded by themselves, talking in music videos skipped (can be turned off), optional ListenBrainz history, HTTP and SOCKS5 proxy
+- Liked songs downloaded by themselves, talking in songs skipped (can be turned off), optional ListenBrainz history, HTTP and SOCKS5 proxy
 - Updates from inside the app, each checked before it is installed
 
 ## What to know
