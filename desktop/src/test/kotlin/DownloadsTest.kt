@@ -29,6 +29,12 @@ class DownloadsTest {
             f(app, said) { sc.render(t).encodeToData()!!.bytes } } finally { sc.close(); app.scope.cancel(); dir.deleteRecursively() } }
     private fun keep(name: String, b: () -> ByteArray) { System.getenv("SHOTS")?.let { d -> File(d).mkdirs(); File(d, "$name.png").writeBytes(b()) } }
 
+    /** What the head says and which key it offers, for everything that can be going on. */
+    @Test fun theHeadSaysWhatHappens() { val s = song(20); fun of(vararg at: Downloads.At) = at.mapIndexed { i, x -> Downloads.Job(song(20 + i), x, if (x == Downloads.At.Loading) 2_000_000 else 0, if (x == Downloads.At.Loading) 8_000_000 else 0, if (x == Downloads.At.Loading) 1_000_000 else 0, if (x == Downloads.At.Failed) "It didn't arrive. Try again" else null) }
+        for ((n, jobs, head, key) in listOf(listOf("one", of(Downloads.At.Loading), "Downloading 1 song", "Pause all"), listOf("paused", of(Downloads.At.Paused, Downloads.At.Failed), "Downloads are paused", "Resume all"), listOf("failed", of(Downloads.At.Failed, Downloads.At.Failed), "2 songs didn't arrive", "Try again"), listOf("cut", listOf(Downloads.Job(s, tries = 2), Downloads.Job(song(21))), "Waiting for a connection", "Pause all")).map { it }) @Suppress("UNCHECKED_CAST")
+            draw(Form.Phone, 412, 915, Look.Light, jobs as List<Downloads.Job>, set = { it.nav.go(Page.Mine2("downloads")) }) { _, said, b -> keep("head-$n", b); assertTrue("$n $said", head in said && key in said) }
+        // A long list shows its first songs, and one that failed is never among the hidden ones.
+        draw(Form.Phone, 412, 915, Look.Dark, listOf(Downloads.Job(song(20), Downloads.At.Loading, 1, 9, 1)) + (21..40).map { Downloads.Job(song(it)) } + Downloads.Job(song(41), Downloads.At.Failed, why = "Gone"), set = { it.nav.go(Page.Mine2("downloads")) }) { _, said, _ -> assertTrue("$said", "Show all 22" in said && "Gone" in said && song(25).title !in said) } }
     @Test fun pictures() { val looks = System.getenv("LOOK")?.split(',')?.map { Look.valueOf(it) } ?: listOf(Look.Black, Look.Cream); val only = System.getenv("FORMS")?.split(',')
         for ((n, form, z) in forms) if (only == null || n in only) for (look in looks) { val (w, h) = z
             draw(form, w, h, look, some, set = { it.nav.go(Page.Mine2("downloads")) }) { _, said, b -> assertTrue("$n $look $said", "Downloads" in said && song(20).title in said); keep("$n-$look-page", b) }
