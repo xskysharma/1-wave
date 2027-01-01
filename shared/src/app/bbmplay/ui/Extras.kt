@@ -43,7 +43,7 @@ private fun speak(app: Bbm, i: Int) = app.library.settings { it.copy(translate =
     if (s.translate) Choice("Translate into", codes.map { it.second }, codes.indexOfFirst { it.first == Translate.target(s.translateTo, app.platform.language) }) { i -> app.library.settings { it.copy(translateTo = codes[i].first) } }
     if (LocalForm.current == Form.Phone) Toggle("Keep the screen on", "While lyrics are open and the song plays", s.lyricsAwake) { app.library.settings { it.copy(lyricsAwake = !it.lyricsAwake) } } }
 @Composable fun SkipRow() { val app = LocalApp.current; val s = app.library.data.collectAsState().value.settings
-    Toggle("Skip talking in music videos", "Jumps over intros, adverts and other parts without music that SponsorBlock volunteers have marked", s.skipTalk) { app.library.settings { it.copy(skipTalk = !it.skipTalk) } } }
+    Toggle("Skip talking in songs", "Jumps over intros, adverts and other parts without music that SponsorBlock volunteers have marked", s.skipTalk) { app.library.settings { it.copy(skipTalk = !it.skipTalk) } } }
 @Composable fun KeepLikedRow() { val app = LocalApp.current; val s = app.library.data.collectAsState().value.settings
     Toggle("Download liked songs", "The ones you have and every song you like from now on", s.keepLiked) { app.library.settings { it.copy(keepLiked = !it.keepLiked) } } }
 @Composable fun DiaryRow() { val app = LocalApp.current; val menu = LocalMenu.current; val x = app.extras

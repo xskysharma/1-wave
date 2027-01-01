@@ -57,12 +57,13 @@ object YtMusic {
                 currentCoroutineContext().ensureActive()
                 if (e is HttpError && e.code in 400..499 && e.code !in listOf(403, 429)) throw e
                 // An answer that asks for patience gets patience; only silence leads to the other address.
-                if (e is HttpError) at(HOST, 3, 20) else at(SPARE, 3, 20).also { spareUntil = System.nanoTime() + 300_000_000_000L }
+                val later = if (e is HttpError) try { at(HOST, 3, 20) } catch (x: HttpError) { null } else null
+                later ?: at(SPARE, 3, 20).also { spareUntil = System.nanoTime() + 300_000_000_000L }
             }
         if (own && (visit == null || !known)) visit = r.at("responseContext", "visitorData").str
         return r
     }
-    private suspend fun browse(id: String, params: String? = null) = ask("browse") { put("browseId", id); params?.let { put("params", it) } }
+    private suspend fun browse(id: String, params: String? = null) = Shelved.page("$region:$language:$id:$params") { ask("browse") { put("browseId", id); params?.let { put("params", it) } } }
     private suspend fun more(endpoint: String, token: String) = ask(endpoint, "&ctoken=${Net.enc(token)}&continuation=${Net.enc(token)}") { put("continuation", token) }
 
     // ---- pages
@@ -129,7 +130,7 @@ object YtMusic {
         shelves
     }
     suspend fun explore(): Feed = feed(browse("FEmusic_explore"))
-    suspend fun charts(): Feed = feed(ask("browse") { put("browseId", "FEmusic_charts"); putJsonObject("formData") { putJsonArray("selectedValues") { add(it) } } })
+    suspend fun charts(): Feed = feed(Shelved.page("$region:$language:charts") { ask("browse") { put("browseId", "FEmusic_charts"); putJsonObject("formData") { putJsonArray("selectedValues") { add(it) } } } })
     suspend fun newReleases(): Feed = feed(browse("FEmusic_new_releases"))
     suspend fun moods(): Feed = feed(browse("FEmusic_moods_and_genres"))
     suspend fun page(m: More): Feed = feed(browse(m.browse, m.params))
@@ -147,8 +148,8 @@ object YtMusic {
                 if (title != null) moods += title to nav
                 return@mapNotNull null
             }
-            shelf(s)
-        }.filter { it.entries.isNotEmpty() }
+            shelf(s)?.songs()
+        }
         val chips = box.first("chipCloudRenderer")["chips"].list.mapNotNull { c ->
             val r = c["chipCloudChipRenderer"]; val b = r.at("navigationEndpoint", "browseEndpoint")
             Mood(r["text"].text ?: return@mapNotNull null, 0, b["browseId"].str ?: return@mapNotNull null, b["params"].str)
@@ -201,6 +202,8 @@ object YtMusic {
     fun ways(url: String, size: Int): List<String> { clip.find(url)?.groupValues?.get(1)?.let { id -> val at = "https://i.ytimg.com/vi/$id/"; return ((if (size <= 180) listOf("mqdefault") else if (size <= 720) listOf("hq720", "sddefault") else listOf("maxresdefault", "hq720", "sddefault")).map { "$at$it.jpg" } + sized(url, size) + "${at}hqdefault.jpg").distinct() }
         if ("archive.org/services/img/" in url && "/full/" !in url) return if (size <= 180) listOf(url) else listOf("$url/full/pct:${if (size <= 544) 300 else 600}/0/default.jpg", url)
         if ("/rest/getCoverArt.view" in url) return listOf(url.replace(Regex("size=\\d+"), "size=$size")); return listOf(sized(url, size)) }
+    /** The same picture on another of its servers; null where there is only one. */
+    fun mirror(url: String): String? = listOf("://lh3.googleusercontent.com/" to "://lh4.googleusercontent.com/", "://yt3.googleusercontent.com/" to "://yt3.ggpht.com/", "://yt3.ggpht.com/" to "://yt3.googleusercontent.com/", "://i.ytimg.com/" to "://img.youtube.com/").firstOrNull { it.first in url }?.let { url.replace(it.first, it.second) }
     /** Whether a picture is one that may have black bars above and below. */ fun square(url: String) = clip.containsMatchIn(url) && ("/hqdefault" in url || "/sddefault" in url || "/0.jpg" in url)
     private fun page(e: JsonElement?) = e.first("pageType").str.orEmpty()
     private fun kind(page: String): Kind? = when (page) {
@@ -257,8 +260,11 @@ object YtMusic {
         if (artists.isEmpty()) runs.joinToString("") { it["text"].str.orEmpty() }.split(" • ").map { it.trim() }
             .firstOrNull { it.isNotEmpty() && it !in WORDS && !TIME.matches(it) && !COUNT.containsMatchIn(it) }?.let { s -> s.split(", ", " & ").forEach { artists += Ref(it) } }
         val type = watch.first("musicVideoType").str
-        return Track(id, title, artists, album, art, seconds(time), explicit, video = type != null && type != "MUSIC_VIDEO_TYPE_ATV", year = year)
+        return Track(id, plain(title), artists, album, art, seconds(time), explicit, video = type != null && type != "MUSIC_VIDEO_TYPE_ATV", year = year)
     }
+    /** "Song (Official Video)" is a song here. */
+    internal fun plain(title: String) = title.replace(VIDEO, "").trim().ifEmpty { title }
+    private val VIDEO = Regex("""(?i)\s*[(\[](?:(?:official|full|hd|4k|uhd|music|lyrics?|lyrical|original|new)\s+)*video(?:\s+(?:song|hd|4k|clip))*[)\]]""")
     private val TIME = Regex("(\\d+:)?\\d{1,2}:\\d{2}"); private val YEAR = Regex("(19|20)\\d\\d")
     private val COUNT = Regex("^[\\d.,]+\\s?[KMB]?\\s+(views|plays|subscribers|monthly)", RegexOption.IGNORE_CASE)
     private val WORDS = setOf("Song", "Video", "Album", "Single", "EP", "Artist", "Playlist", "Episode", "Podcast")
@@ -286,10 +292,6 @@ object YtMusic {
         val whose = (top as? Tile)?.card?.takeIf { it.kind == Kind.Artist }?.let { listOf(Ref(it.title, it.id)) }; val rows = rows0.map { if (whose != null && it is Song && it.track.artists.isEmpty()) Song(it.track.copy(artists = whose)) else it }
         return Results(top, rows.distinctBy { it.key }.filter { it.key != top?.key }, token(shelf))
     }
-    /** Music videos for these words, and whether each is the artist's own official one. */
-    suspend fun clips(text: String): List<Pair<Track, Boolean>> { val d = ask("search") { put("query", text); put("params", SearchKind.Videos.params) }
-        val own = d.all("watchEndpoint").filter { it.first("musicVideoType").str == "MUSIC_VIDEO_TYPE_OMV" }.mapNotNullTo(HashSet()) { it["videoId"].str }
-        return d.all("musicResponsiveListItemRenderer").mapNotNull { (row(it) as? Song)?.track }.distinctBy { it.id }.map { it to (it.id in own) } }
     suspend fun searchMore(token: String): Results {
         val c = more("search", token).first("musicShelfContinuation")
         return Results(null, entries(c["contents"]), token(c))
@@ -327,7 +329,7 @@ object YtMusic {
             h["monthlyListenerCount"].text ?: h.first("subscriberCountText").text?.let { "$it subscribers" },
             h["description"].text ?: d.first("musicDescriptionShelfRenderer")["description"].text,
             entries(top["contents"]).filterIsInstance<Song>().map { it.track }, browseOf(top.at("title", "runs", 0)) ?: browseOf(top["bottomEndpoint"], false),
-            sections.filter { it["musicCarouselShelfRenderer"] != null }.mapNotNull(::shelf).filter { it.entries.isNotEmpty() },
+            sections.filter { it["musicCarouselShelfRenderer"] != null }.mapNotNull { shelf(it)?.songs() },
             h["startRadioButton"].first("playlistId").str, h["playButton"].first("playlistId").str,
         )
     }
@@ -345,7 +347,7 @@ object YtMusic {
         return Collection(
             card.copy(title = title, art = art, subtitle = h["subtitle"].text ?: card.subtitle), tracks,
             h.first("musicDescriptionShelfRenderer")["description"].text, h["secondSubtitle"].text.orEmpty(), token(shelf),
-            d.all("musicCarouselShelfRenderer").mapNotNull { shelf(buildJsonObject { put("musicCarouselShelfRenderer", it) }) }.filter { it.entries.isNotEmpty() }, by,
+            d.all("musicCarouselShelfRenderer").mapNotNull { shelf(buildJsonObject { put("musicCarouselShelfRenderer", it) })?.songs() }, by,
         )
     }
     suspend fun collectionMore(token: String): Pair<List<Track>, String?> {

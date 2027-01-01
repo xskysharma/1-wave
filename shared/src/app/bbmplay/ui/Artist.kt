@@ -69,14 +69,13 @@ internal fun partsOf(a: Artist?, mine: Boolean): List<Part> = buildList { add(Pa
         "Playlists" to { s -> s.entries.all { it is Tile && it.card.kind == Kind.Playlist } },
         "Singles" to { s -> Regex("single|\\bEPs?\\b", RegexOption.IGNORE_CASE).containsMatchIn(s.title) },
         "Albums" to { s -> Regex("album", RegexOption.IGNORE_CASE).containsMatchIn(s.title) },
-        "Live" to { s -> Regex("live|performance", RegexOption.IGNORE_CASE).containsMatchIn(s.title) && s.entries.any { it is Song } },
-        "Videos" to { s -> Regex("video", RegexOption.IGNORE_CASE).containsMatchIn(s.title) && s.entries.any { it is Song } })
+        "Live" to { s -> Regex("live|performance", RegexOption.IGNORE_CASE).containsMatchIn(s.title) && s.entries.any { it is Song } })
     val sorted = a.shelves.filter { it.entries.isNotEmpty() }.groupBy { s -> rules.firstOrNull { it.second(s) }?.first }
-    for (n in listOf("Albums", "Singles", "Videos", "Live", "Playlists", "Similar")) sorted[n]?.let { add(Part(n, it)) } }
+    for (n in listOf("Albums", "Singles", "Live", "Playlists", "Similar")) sorted[n]?.let { add(Part(n, it)) } }
     if (mine) add(Part("Yours")) }
 
 /** What a part holds, in words. */
-private fun count(n: Int, part: String) = "$n " + when (part) { "Songs" -> if (n == 1) "song" else "songs"; "Albums" -> if (n == 1) "album" else "albums"; "Singles" -> if (n == 1) "single or EP" else "singles and EPs"; "Videos" -> if (n == 1) "video" else "videos"; "Live" -> if (n == 1) "live recording" else "live recordings"; "Playlists" -> if (n == 1) "playlist" else "playlists"; "Similar" -> if (n == 1) "artist" else "artists"; else -> "" }
+private fun count(n: Int, part: String) = "$n " + when (part) { "Songs" -> if (n == 1) "song" else "songs"; "Albums" -> if (n == 1) "album" else "albums"; "Singles" -> if (n == 1) "single or EP" else "singles and EPs"; "Live" -> if (n == 1) "live recording" else "live recordings"; "Playlists" -> if (n == 1) "playlist" else "playlists"; "Similar" -> if (n == 1) "artist" else "artists"; else -> "" }
 
 /** Fades a picture out into whatever lies behind the page: below, and where there is room for it also to the left. */
 private fun Modifier.melt(left: Boolean) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent()
@@ -86,7 +85,7 @@ private fun Modifier.melt(left: Boolean) = graphicsLayer { compositingStrategy =
 /** The parts side by side. The chosen one is lit and always in sight. */
 @Composable private fun Tabs(parts: List<Part>, at: Int, pick: (Int) -> Unit) { val p = paint; val st = rememberLazyListState(); val tv = LocalForm.current == Form.Tv
     LaunchedEffect(at, parts.size) { val l = st.layoutInfo; val x = l.visibleItemsInfo.firstOrNull { it.index == at }; if (x == null) st.animateScrollToItem(at) else st.animateScrollBy(x.offset + x.size / 2f - (l.viewportEndOffset + l.viewportStartOffset) / 2f) }
-    LazyRow((if (tv) Modifier.focusRestorer() else Modifier.focusGroup()).fillMaxWidth().grab(st, true).semantics { selectableGroup() }, st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(4.dp)) { items(parts.size, key = { parts[it].name }) { i -> val on = i == at; val g = if (on && softKeys()) rememberGlow(true) else null; val c by animateColorAsState(if (on) p.fill else Color.Transparent, label = "tab")
+    LazyRow((if (tv) Modifier.focusRestorer() else Modifier.focusGroup()).fillMaxWidth().grab(st, true).semantics { selectableGroup() }, st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(4.dp), /* A sweep turns the parts one by one, and this line follows. */ userScrollEnabled = LocalForm.current != Form.Phone) { items(parts.size, key = { parts[it].name }) { i -> val on = i == at; val g = if (on && softKeys()) rememberGlow(true) else null; val c by animateColorAsState(if (on) p.fill else Color.Transparent, label = "tab")
         Box(Modifier.height(44.dp).tap(CircleShape, role = Role.Tab) { pick(i) }.semantics { selected = on }.padding(vertical = 3.dp).then(if (g != null) Modifier.glowing(g, true) else Modifier.clip(CircleShape).background(c)).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T(parts[i].name, Type.item.copy(fontSize = 15.sp), color = if (on) g?.ink ?: p.onFill else p.soft) } } } }
 
 /** How much there is and in which order, on one line. */
@@ -103,7 +102,7 @@ internal fun allOf(app: Bbm, id: String, name: String, menu: (Menu?) -> Unit, kn
     val new = l.distinctBy { it.id }.filter { !it.live && !app.downloads.has(it.id) }
     if (new.isEmpty()) app.say(if (l.isEmpty()) "No songs found" else "Already on this device") else menu(Menu.Ask("Download ${songCount(new.size)} by $name?", if (new.size == l.distinctBy { it.id }.size) "They come one after the other, and you can go on listening." else "The others are already on this device.", "Download") { app.downloads.add(new); app.say("Downloading ${songCount(new.size)}") }) } }
 
-/** Everything by one artist, in order: songs, albums, singles, videos, playlists, who is like them, and what the listener already has. */
+/** Everything by one artist, in order: songs, albums, singles, live recordings, playlists, who is like them, and what the listener already has. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun ArtistView(page: Page.ArtistPage) { val app = LocalApp.current; val d by app.library.data.collectAsState(); val p = paint; val tv = LocalForm.current == Form.Tv; val st = rememberLazyListState()
     // A name without an address (a file of one's own, a concert) is looked up first.
@@ -144,7 +143,7 @@ internal fun allOf(app: Bbm, id: String, name: String, menu: (Menu?) -> Unit, kn
                 if (a?.radio != null && !tight) RoundB(Icons.Rounded.Sensors, "Station", 48.dp, 22.dp, fill = p.high.part(0.9f), modifier = ring) { station() }
                 RoundB(Icons.Rounded.MoreHoriz, "More for $name", 48.dp, 22.dp, fill = p.high.part(0.9f), modifier = ring) { others(tight) } }
             if (!wide && !tv) RoundB(Icons.Rounded.PlayArrow, "Play $name", 58.dp, 30.dp, p.onFill, p.fill) { play() } } }
-        Rows(Modifier.fillMaxSize().sweep { w -> val i = parts.indexOf(part) + w; if (i in parts.indices) { pick(parts[i].name); true } else i < 0 && app.nav.back() }, st, PaddingValues(bottom = LocalFoot.current + 28.dp)) {
+        Rows(Modifier.fillMaxSize().sweep { w -> val i = parts.indexOf(part) + w; if (i in parts.indices) { pick(parts[i].name); true } else app.nav.step(w) }, st, PaddingValues(bottom = LocalFoot.current + 28.dp)) {
             // Where there is little height the singer is a round picture beside the name, and the music begins at once.
             if (low) item(key = "head") { Column(Modifier.fillMaxWidth().padding(horizontal = sd).padding(top = LocalHead.current + 10.dp, bottom = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { if (!LocalWays.current) { RoundB(Icons.AutoMirrored.Rounded.ArrowBack, "Back", 44.dp, 23.dp) { app.nav.back() }; Spacer(Modifier.width(8.dp)) }; Face(self, Modifier.size(84.dp), 400, 3.dp); Spacer(Modifier.width(16.dp))
@@ -173,7 +172,7 @@ internal fun allOf(app: Bbm, id: String, name: String, menu: (Menu?) -> Unit, kn
                 "Albums", "Singles" -> { val c = entries.filterIsInstance<Tile>().map { it.card }.let { x -> when (sort) { 1 -> x.sortedBy { year(it).let { y -> if (y == 0) 9999 else y } }; 2 -> x.sortedBy { it.title.lowercase() }; else -> x.sortedByDescending(::year) } }
                     item { Count(count(c.size, part.name), listOf("Newest", "Oldest", "A to Z"), sort) { sort = it } }
                     items((c.size + n - 1) / n) { r -> Row(Modifier.padding(horizontal = sd).padding(bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(gap)) { for (i in r * n until minOf((r + 1) * n, c.size)) TileView(c[i], w) } } }
-                "Videos", "Live" -> { val v = entries.filterIsInstance<Song>().map { it.track }; item { Count(count(v.size, part.name)) }
+                "Live" -> { val v = entries.filterIsInstance<Song>().map { it.track }; item { Count(count(v.size, part.name)) }
                     items((v.size + vn - 1) / vn) { r -> Row(Modifier.padding(horizontal = sd).padding(bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(gap)) { for (i in r * vn until minOf((r + 1) * vn, v.size)) VideoTile(v[i].copy(video = true), vw) { app.player.play(v, i, name) } } } }
                 "Playlists", "Similar" -> { val c = entries.filterIsInstance<Tile>().map { it.card }; val round = part.name == "Similar"; val k = if (round) fn else n
                     item { Count(count(c.size, part.name)) }

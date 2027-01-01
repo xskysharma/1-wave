@@ -49,7 +49,7 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
     fun get(key: String, url: String, headers: Map<String, String> = emptyMap()): Entry = synchronized(open) {
         open.values.filter { it.idle }.sortedBy { it.touched }.dropLast(4).forEach { it.close(); open.remove(it.key) }
         open[key]?.let { old -> if (!old.usable && !old.held) { old.close(); open.remove(key) } }
-        open[key]?.takeIf { it.usable }?.also { it.touched = System.currentTimeMillis() } ?: Entry(key, url, headers).also { open[key] = it }
+        open[key]?.takeIf { it.usable }?.also { it.touched = System.currentTimeMillis(); it.turn(url, headers) } ?: Entry(key, url, headers).also { open[key] = it }
     }
 
     inner class Entry(val key: String, private var url: String, private var headers: Map<String, String>) {
@@ -59,12 +59,13 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
         @Volatile var length = -1L; private set
         @Volatile var error: IOException? = null; private set
         @Volatile var touched = System.currentTimeMillis()
+        private var newer: Pair<String, Map<String, String>>? = null
+        /** A newer link to the same file. The one in use goes on for as long as it works. */
+        fun turn(url: String, headers: Map<String, String>) = synchronized(lock) { if (url != this.url) newer = url to headers }
         /** Bytes that are here. */
         val got: Long get() = synchronized(lock) { if (length <= 0) 0 else minOf(length, have.cardinality().toLong() * PIECE) }
         /** While this is set nothing more is fetched; what is here stays. */
         @Volatile var halted = false
-        /** How many pieces are fetched ahead of the reader before it rests; 0 for everything. A film is large, and is often left half way. */
-        @Volatile var window = 0
         val usable: Boolean get() = synchronized(lock) { !closed && error == null }
         val held: Boolean get() = synchronized(lock) { readers > 0 }
         val idle: Boolean get() = synchronized(lock) { readers == 0 && (complete || System.currentTimeMillis() - touched > 30_000) }
@@ -91,13 +92,13 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
         private suspend fun fetch() {
             var fails = 0; var since = 0L; var renewed = 0L
             while (currentCoroutineContext().isActive) {
-                if (halted || window > 0 && synchronized(lock) { pieces > 0 && have.nextClearBit(want) - want > window && have.nextClearBit(want) < pieces }) { delay(150); continue }
+                if (halted) { delay(150); continue }
                 val i = synchronized(lock) { if (pieces < 0) 0 else { var n = have.nextClearBit(want); if (n >= pieces) n = have.nextClearBit(0); if (n >= pieces) -1 else n } }
                 if (i < 0) break
                 // Several pieces in one go while they are missing in a row.
                 val span = synchronized(lock) { if (pieces < 0) 2 else { val e = have.nextSetBit(i).let { if (it < 0) pieces else it }; (e - i).coerceIn(1, 4) } }
                 val had = partialEnd
-                try { piece(i, span); fails = 0 } catch (e: CancellationException) { throw e } catch (e: IOException) {
+                try { piece(i, span, if (length < 0) (if (fails == 0) 8L else 20L) else minOf(5L shl fails, 20L)); fails = 0 } catch (e: CancellationException) { throw e } catch (e: IOException) {
                     currentCoroutineContext().ensureActive()
                     val code = (e as? HttpError)?.code
                     // The link has run out half way: a new one to the same file goes on where the old one stopped.
@@ -106,6 +107,7 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
                         val s = try { renew?.invoke(key) } catch (x: CancellationException) { currentCoroutineContext().ensureActive(); null } catch (_: Exception) { null }
                         if (s != null && !s.local && !s.hls && s.url != url) { url = s.url; headers = s.headers; continue }
                     }
+                    synchronized(lock) { newer.also { newer = null } }?.let { (u, h) -> url = u; headers = h }
                     if (partialEnd != had) fails = 0
                     if (++fails == 1) since = System.nanoTime()
                     // A line that is gone may come back, and until then there is still music in store. Only a clear no, or a song that never began, ends it.
@@ -126,11 +128,11 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
             val i = (at / PIECE).toInt(); val n = have.nextClearBit(i); val whole = minOf(length, n.toLong() * PIECE)
             return maxOf(at, if (partialEnd > whole && partialEnd / PIECE == n.toLong()) partialEnd else whole)
         }
-        private suspend fun piece(i: Int, span: Int) = runInterruptible(Dispatchers.IO) {
+        private suspend fun piece(i: Int, span: Int, silence: Long) = runInterruptible(Dispatchers.IO) {
             val base = i.toLong() * PIECE
             val from = if (partialEnd in base until base + PIECE) partialEnd else base
             val req = Request.Builder().url(url).header("User-Agent", Net.BROWSER).apply { headers.forEach { (k, v) -> header(k, v) } }.header("Range", "bytes=$from-${base + span.toLong() * PIECE - 1}").build()
-            Net.media.newCall(req).execute().use { r ->
+            Net.patient(silence).newCall(req).execute().use { r ->
                 if (!r.isSuccessful) throw HttpError(r.code, url)
                 val whole = r.code == 200
                 val range = r.header("Content-Range").orEmpty().substringAfter("bytes ", "")

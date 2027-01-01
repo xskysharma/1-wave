@@ -76,4 +76,11 @@ class DroidTest {
         val e = engine(); e.load(far(0, 7), 0, false); e.next(far(1, 2)); Thread.sleep(800); until(1) { false }; e.play(); assertTrue("$said", until(25) { "ended" in said }); assertEquals(listOf("advanced", "ended"), said); e.release(); s.close() }
     /** The waiting song, chosen by hand, starts from its first sample without loading again. */
     @Test fun theNextIsThereAtOnce() { val e = engine(); val b = song(wave("i.wav", 0, 96_000), 2); e.load(song(wave("h.wav", 0, 480_000), 10), 0, false); e.next(b); until(1) { false }; e.load(b, 0, true); assertTrue(e.playing); assertTrue("$said", until(20) { "ended" in said }); assertEquals(listOf("ended"), said); e.release() }
+    /** A message's sound pauses the music and lets it go on; where the user wishes it only makes it quieter. A call always pauses it. */
+    @Test fun otherSoundsPauseOnlyWhereTheyMay() { val am = c.getSystemService(android.media.AudioManager::class.java); val e = engine(); e.load(song(wave("p.wav", 0, 2_880_000), 60), 0, true); until(1) { false }; val f = shadowOf(am).lastAudioFocusRequest.audioFocusRequest.let { r -> org.robolectric.util.ReflectionHelpers.callInstanceMethod<android.media.AudioManager.OnAudioFocusChangeListener>(r, "getOnAudioFocusChangeListener") }
+        fun heard(x: Int) { f.onAudioFocusChange(x); shadowOf(Looper.getMainLooper()).idle() }
+        val lost = android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT; val back = android.media.AudioManager.AUDIOFOCUS_GAIN
+        heard(lost); assertFalse(e.playing); heard(back); assertTrue(e.playing)
+        e.through(true); heard(lost); assertTrue(e.playing); heard(back); assertTrue(e.playing)
+        am.mode = android.media.AudioManager.MODE_IN_CALL; heard(lost); assertFalse(e.playing); am.mode = android.media.AudioManager.MODE_NORMAL; heard(back); assertTrue(e.playing); e.release() }
 }

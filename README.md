@@ -2,20 +2,20 @@
 
 <p align="center"><strong>All your music in one app, without ads and without an account.</strong><br>
 Android phones and tablets · Android TV · Windows 10 and 11 · Linux<br>
-Version 2.0.25 · Developed by Aakash Sharma</p>
+Version 2.0.27 · Developed by Aakash Sharma</p>
 
-## Download 1-wave 2.0.25
+## Download 1-wave 2.0.27
 
 | Device | File |
 | --- | --- |
-| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.25-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Android.apk) |
-| Android TV, Google TV, Fire TV | [1-wave-2.0.25-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Android-TV.apk) |
-| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.25-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-x64-Setup.exe) |
-| Windows 11 on Snapdragon | [1-wave-2.0.25-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-ARM64-Setup.exe) |
-| Windows 10 and 11 (Intel, AMD), no install | [1-wave-2.0.25-Windows-x64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-x64-Portable.zip) | 
-| Windows 11 on Snapdragon, no install | [1-wave-2.0.25-Windows-ARM64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-ARM64-Portable.zip) |
-| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.25-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Linux-x86_64.deb) |
-| Any other Linux | [1-wave-2.0.25-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Linux-x86_64.AppImage) |
+| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.27-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Android.apk) |
+| Android TV, Google TV, Fire TV | [1-wave-2.0.27-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Android-TV.apk) |
+| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.27-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Windows-x64-Setup.exe) |
+| Windows 11 on Snapdragon | [1-wave-2.0.27-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Windows-ARM64-Setup.exe) |
+| Windows 10 and 11 (Intel, AMD), no install | [1-wave-2.0.27-Windows-x64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Windows-x64-Portable.zip) | 
+| Windows 11 on Snapdragon, no install | [1-wave-2.0.27-Windows-ARM64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Windows-ARM64-Portable.zip) |
+| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.27-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Linux-x86_64.deb) |
+| Any other Linux | [1-wave-2.0.27-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Linux-x86_64.AppImage) |
 
 All releases: https://github.com/xskysharma/1-wave/releases
 
@@ -83,14 +83,15 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 </tr>
 </table>
 
-## Coming next: 2.0.27
+## What's new in 2.0.27
 
-- **Phones.** Swiping back goes page by page and asks before it closes the app. Sideways swipes turn the sections more easily.
-- **A calmer Home.** On phones your playlists, artists and new releases stand in clean rows.
+- **Swiping on phones.** It works in every section, wherever your finger starts: left for the next section, right to go back, page by page. Back asks before it closes the app.
+- **Home on phones.** Shorter and calmer, in clean rows.
 - **Song lists.** Longer names, even spacing in every section, and on phones the round play button only on the song that is playing.
+- **Music goes on.** Fewer pauses on weak connections, and if a song's source fails, 1-wave looks for the same recording elsewhere.
 - **Search in long lists.** Long lists of playlists, albums, artists, countries and languages have a search, and lists open at your choice.
 - **Android TV.** The remote stays where you were. Back returns to the same song or album, and menus opened in the player can be used with the remote.
-- **Player.** The switch to the music video is taken out for now.
+- **Songs only.** Music videos are gone: no video switch, no video sections or charts, and song titles without "(Official Video)".
 - **Fixes.** On Windows, closing the search no longer freezes the window, removed downloads really leave the disk, media keys keep working, and the window opens as you left it.
 
 ## What's new in 2.0.25
@@ -160,7 +161,7 @@ A new look on every device, player buttons within thumb reach, tidier playlists,
 - Android Auto, widget, small floating player, voice search
 - Automix that joins songs beat on beat, and a part of a song repeated for practice
 - Lyrics translated line by line, in Latin letters for many scripts, or shared as a picture
-- Liked songs downloaded by themselves, talking in music videos skipped (can be turned off), optional ListenBrainz history, HTTP and SOCKS5 proxy
+- Liked songs downloaded by themselves, talking in songs skipped (can be turned off), optional ListenBrainz history, HTTP and SOCKS5 proxy
 - Updates from inside the app, each checked before it is installed
 
 ## What to know

@@ -31,7 +31,7 @@ object Match {
     }
     private fun people(s: String) = (between.split(s.lowercase()) + s).map(::plain).filter { it.isNotEmpty() }.distinct()
     private fun samePerson(a: String, b: String) = a == b || minOf(a.length, b.length) >= 4 && (a in b || b in a)
-    private fun versions(title: String): Set<String> { val t = title.lowercase(); return other.filterValues { it.containsMatchIn(t) }.keys }
+    internal fun versions(title: String): Set<String> { val t = title.lowercase(); return other.filterValues { it.containsMatchIn(t) }.keys }
 
     fun score(w: Import.Wanted, f: Track): Scored {
         val a = core(w.title); val b = core(f.title)

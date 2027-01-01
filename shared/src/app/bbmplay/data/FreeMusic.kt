@@ -52,6 +52,10 @@ object FreeAlbums {
     suspend fun shelf(p: Pick, rows: Int = 24) = Shelf(p.label, find(OPEN + p.more, p.sort, rows), strap = "FREE TO KEEP")
     suspend fun search(text: String): List<Entry> { val t = Concerts.words(text); return if (t.isEmpty()) emptyList() else find("$OPEN AND (title:($t) OR creator:($t) OR subject:($t))", "downloads desc", 36) }
     private suspend fun find(q: String, sort: String, rows: Int): List<Entry> = entries(Concerts.ask(q, sort, rows, "licenseurl"))
+    /** The songs of this singer's free albums with that title: two albums at most are opened for it. */
+    suspend fun holding(t: Track): List<Track> { val who = Concerts.words(t.artists.firstOrNull()?.name.orEmpty()); if (who.isEmpty()) return emptyList()
+        val all = find("$OPEN AND creator:(\"$who\")", "downloads desc", 12).map { (it as Tile).card }; val album = t.album?.name?.let(Match::core)
+        return all.sortedByDescending { album != null && Match.core(it.title) == album }.take(2).flatMap { c -> val l = try { Concerts.open(c).tracks } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }; l.filter { Match.core(it.title) == Match.core(t.title) } } }
     internal fun entries(d: JsonElement?): List<Entry> = d.at("response", "docs").list.mapNotNull { x ->
         val id = x["identifier"].str ?: return@mapNotNull null
         val licence = Licences.name(x["licenseurl"].one) ?: return@mapNotNull null

@@ -164,7 +164,7 @@ fun LookBack() { val app = LocalApp.current; val h by app.library.history.collec
     LaunchedEffect(got?.span) { val to = got?.span ?: return@LaunchedEffect; if (to != from && !still) { slide.snapTo(if (to > from) 1f else -1f); from = to; slide.animateTo(0f, Springs.soft) } else from = to }
     val wide = LocalWide.current; val body = Modifier.graphicsLayer { translationX = slide.value * 72.dp.toPx(); alpha = 1f - abs(slide.value).coerceAtMost(1f) * 0.75f }.fillMaxWidth().padding(horizontal = side()).widthIn(max = 1240.dp)
     val card = Modifier.fillMaxWidth().raisedCard(RoundedCornerShape(28.dp)).padding(18.dp); val c = got
-    Rows(Modifier.fillMaxSize().sweep { step -> val to = span + step; if (to in Spans.indices) { span = to; true } else if (step < 0) app.nav.back() else false }, contentPadding = pads(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Rows(Modifier.fillMaxSize().sweep { step -> val to = span + step; if (to in Spans.indices) { span = to; true } else app.nav.step(step) }, contentPadding = pads(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { PageTop("In numbers", sub = "Counted on this device, seen by nobody else"); Spacer(Modifier.height(8.dp)); Segments(Spans, span, Modifier.padding(horizontal = side()).widthIn(max = 460.dp).fillMaxWidth(), 44.dp) { span = it } }
         if (c == null) return@Rows
         val l = c.n.look; val s = c.span
@@ -199,7 +199,9 @@ fun LookBack() { val app = LocalApp.current; val h by app.library.history.collec
 
 /** The albums heard most, as covers. One that can't be opened plays the songs that were heard from it. */
 @Composable private fun AlbumRow(l: List<HeardAlbum>) { val app = LocalApp.current; val form = LocalForm.current; val st = shelfState(); val lead = remember { FocusRequester() }
+    fun card(x: HeardAlbum) = Card(Kind.Album, x.top.id.orEmpty(), x.top.name, playedFor(x.top.seconds) + if (x.top.sub.isEmpty()) "" else " • ${x.top.sub}", x.top.art)
+    if (form == Form.Phone) return PhoneRow("Your albums", l.size, 104.dp, 3) { i, w -> val x = l[i]; TileView(card(x), w) { if (x.top.id != null) app.open(card(x)) else app.player.play(x.songs, 0, x.top.name) } }
     Column(Modifier.fillMaxWidth()) { Steps(st, form == Form.Desk && LocalWide.current, false) { Heading("Your albums") }; Spacer(Modifier.height(4.dp))
         androidx.compose.foundation.lazy.LazyRow((if (form == Form.Tv) Modifier.lane().focusRestorer(lead) else Modifier.focusGroup()).grab(st, true), st, contentPadding = PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(if (form == Form.Tv) 20.dp else 15.dp)) {
-            items(l.size) { i -> val x = l[i]; val c = Card(Kind.Album, x.top.id.orEmpty(), x.top.name, playedFor(x.top.seconds) + if (x.top.sub.isEmpty()) "" else " • ${x.top.sub}", x.top.art)
+            items(l.size) { i -> val x = l[i]; val c = card(x)
                 TileView(c, tile(), if (i == 0) Modifier.focusRequester(lead) else Modifier) { if (x.top.id != null) app.open(c) else app.player.play(x.songs, 0, x.top.name) } } } } }

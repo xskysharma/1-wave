@@ -23,7 +23,9 @@ import java.io.File
 class Unplayable(message: String) : java.io.IOException(message)
 
 /** Finds the sound behind a song: what is on the device first, then YouTube, then the second reader. */
-class Streams(private val library: Library, private val cache: SongCache, private val metered: () -> Boolean, private val second: (suspend (String) -> List<Stream>)?, private val server: () -> Server?, private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO), private val patience: Long = 7000L, private val reader: (suspend (String) -> List<Stream>)? = null) {
+class Streams(private val library: Library, private val cache: SongCache, private val metered: () -> Boolean, private val second: (suspend (String) -> List<Stream>)?, private val server: () -> Server?, private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO), private val patience: Long = 7000L, private val reader: (suspend (String) -> List<Stream>)? = null,
+    /** The same recording from elsewhere; it is asked when the song's own source fails, or has said nothing for [slow] ms. */
+    private val spare: suspend (Track, Throwable?) -> Stream? = { _, _ -> null }, private val slow: Long = 12_000L) {
     private object Bridge : Downloader() {
         private val net by lazy { Net.client.newBuilder().callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build() }
         override fun execute(q: org.schabi.newpipe.extractor.downloader.Request): Response {
@@ -42,16 +44,34 @@ class Streams(private val library: Library, private val cache: SongCache, privat
         // A file that would not play may have been deleted by another app: then the song comes from its source again.
         library.data.value.downloads[t.id]?.takeIf { !again || t.source == Source.File }?.let { d -> if (File(d.file).exists() || d.file.startsWith("content:")) return Stream(d.file, d.codec, d.kbps, size = d.size) }
         when (t.source) {
-            Source.File -> return Stream(t.id, t.quality ?: "File")
+            Source.File -> { // Moved, deleted, or on a drive that isn't there. Names of own songs are only looked up where the user lets the app do that.
+                if (again && library.data.value.settings.findCovers && File(t.id).let { it.isAbsolute && !it.exists() }) spare(t, null)?.let { return it }
+                return Stream(t.id, t.quality ?: "File") }
             Source.Radio -> { val url = if (again) Radio.another(t) else t.id; return Stream(url, t.quality ?: "Radio", hls = ".m3u8" in url || t.quality == "HLS") }
-            Source.Archive -> return cache.finished(t.id)?.let { Stream(it.path, t.quality.orEmpty()) } ?: Stream(t.id, t.quality.orEmpty())
-            Source.Server -> return Stream((server() ?: throw Unplayable("Your music server isn't set up")).stream(t.id), t.quality.orEmpty())
+            Source.Archive -> { cache.finished(t.id)?.let { return Stream(it.path, t.quality.orEmpty()) }
+                if (!again) return Stream(t.id, t.quality.orEmpty())
+                // A concert exists once: only an album can also be had elsewhere.
+                if (elsewhere(t.id) && t.album?.id?.startsWith(FreeAlbums.MARK) == true) spare(t, null)?.let { return it }
+                val url = try { Concerts.another(t.id) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                hand(t.id); return Stream(url ?: t.id, t.quality.orEmpty()) }
+            Source.Server -> { val s = server(); if (s == null || again && elsewhere(t.id)) spare(t, null)?.let { return it }
+                if (again) hand(t.id); return Stream((s ?: throw Unplayable("Your music server isn't set up")).stream(t.id), t.quality.orEmpty()) }
             Source.YouTube -> Unit
         }
         val s = library.data.value.settings; val q = if (metered()) s.mobile else s.quality
         if (!again) Quality.entries.filter { it <= q }.forEach { k -> cache.finished("${t.id}:$k")?.let { return Stream(it.path, KEPT, size = it.length()) } }
-        return choose(options(t.id, again), q)
+        if (if (again) elsewhere(t.id) else gone(t.id)) spare(t, null)?.let { return it }
+        var why: Throwable? = null
+        return race(slow, listOf(
+            suspend { try { choose(options(t.id, again), q).also { refused.remove(t.id); if (again) hand(t.id) } } catch (e: CancellationException) { throw e } catch (e: Exception) { why = e; if (e is Unplayable) refused[t.id] = System.nanoTime(); throw e } },
+            suspend { spare(t, why) }))!!
     }
+    /** When a fresh link was last handed out after a break, and which songs their source has refused. */
+    private val handed = java.util.concurrent.ConcurrentHashMap<String, Long>(); private val refused = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private fun hand(id: String) { if (handed.size > 200) handed.clear(); handed[id] = System.nanoTime() }
+    private fun gone(id: String) = refused[id]?.let { System.nanoTime() - it < 1_800_000_000_000L } == true
+    /** A fresh link broke again within moments: the link isn't what is wrong, and another source is asked first. */
+    private fun elsewhere(id: String) = gone(id) || handed[id]?.let { System.nanoTime() - it < 90_000_000_000L } == true
 
     /** Every version of the sound that YouTube has. */
     internal fun forgetOptions(id: String) { synchronized(found) { found.remove(id) } }
@@ -62,11 +82,7 @@ class Streams(private val library: Library, private val cache: SongCache, privat
     /** Left by everybody, but nearly there: a song that was only just skipped, or one made ready that is now tapped. */
     private var left: Search? = null
 
-    /** Every version of the sound. */
-    suspend fun options(id: String, again: Boolean = false): List<Stream> = every(id, again).filter { it.height == 0 }
-    /** Every version of the moving picture, without sound. It comes with the same question as the sound. */
-    suspend fun films(id: String, again: Boolean = false): List<Stream> = every(id, again).filter { it.height > 0 }
-    private suspend fun every(id: String, again: Boolean): List<Stream> {
+    suspend fun options(id: String, again: Boolean = false): List<Stream> {
         if (!again) synchronized(found) { found[id] }?.let { (at, l) -> if (System.currentTimeMillis() - at < 3 * 3600_000L) return l }
         val s = synchronized(searches) {
             (searches[id]?.takeIf { it.job.isActive && (it.fresh || !again) } ?: Search(again).also { n ->
@@ -86,13 +102,12 @@ class Streams(private val library: Library, private val cache: SongCache, privat
         // It holds a thread while it reads and can't be called back: on its own feet nobody has to wait for it.
         val first = scope.async { reader?.invoke(id) ?: newPipe(id) }
         val l = try { race(patience, listOf(
-            suspend { try { first.await().takeIf(::sounds) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (offline(e)) dead = e; throw e } },
-            suspend { if (dead != null) null else second?.invoke(id)?.takeIf(::sounds) })) }
+            suspend { try { first.await().ifEmpty { null } } catch (e: CancellationException) { throw e } catch (e: Exception) { if (offline(e)) dead = e; throw e } },
+            suspend { if (dead != null) null else second?.invoke(id)?.ifEmpty { null } })) }
         catch (e: CancellationException) { throw e } catch (e: Exception) { throw if (offline(e)) java.io.IOException(plain(e)) else Unplayable(plain(e)) }
         finally { first.cancel() }
         return l ?: throw Unplayable(plain(null))
     }
-    private fun sounds(l: List<Stream>) = l.any { it.height == 0 }
     /** A link for a song that is being fetched, when its old one has run out half way. It has to lead to the very same file. */
     suspend fun renewed(key: String): Stream? {
         val p = key.split(':'); val own = p[0] == "dl"; if (p.size != (if (own) 4 else 2) || p.any { it.isEmpty() }) return null
@@ -100,34 +115,19 @@ class Streams(private val library: Library, private val cache: SongCache, privat
         val l = options(if (own) p[1] else p[0], again = true)
         return if (q != null) choose(l, q) else l.firstOrNull { it.codec == p[2] && "${it.kbps}" == p[3] }
     }
-    /** The same for a moving picture ("film:id:lines:kind:pictures a second") and for the sound it is laid under its song by ("voice:id"). */
-    suspend fun renewedFilm(key: String): Stream? { val p = key.split(':'); return when (p[0]) { "voice" -> options(p[1], again = true).let(::voice)
-        "film" -> films(p[1], again = true).firstOrNull { filmKey(p[1], it) == key }; else -> null } }
     private suspend fun newPipe(id: String): List<Stream> = withContext(Dispatchers.IO) {
         val here = YtMusic.language to YtMusic.region
         // The country can be changed in the settings while the app runs.
         if (ready != here) { NewPipe.init(Bridge, org.schabi.newpipe.extractor.localization.Localization(here.first), org.schabi.newpipe.extractor.localization.ContentCountry(here.second)); ready = here }
         val info = runInterruptible { StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id") }
         val best = info.audioStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.audioTrackType != org.schabi.newpipe.extractor.stream.AudioTrackType.DUBBED }
-        val films = info.videoOnlyStreams.orEmpty().filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }.mapNotNull { v -> film(v.content, v.codec, v.width, v.height, v.fps, v.bitrate / 1000) }
         best.map { a -> Stream(a.content, if (a.codec.orEmpty().contains("opus")) "Opus" else "AAC", (a.bitrate.takeIf { it > 0 }?.div(1000)) ?: a.averageBitrate.coerceAtLeast(0)) }
-            .ifEmpty { info.hlsUrl?.takeIf { it.isNotEmpty() }?.let { listOf(Stream(it, "AAC", hls = true)) }.orEmpty() } + films
+            .ifEmpty { info.hlsUrl?.takeIf { it.isNotEmpty() }?.let { listOf(Stream(it, "AAC", hls = true)) }.orEmpty() }
     }
     companion object {
         /** Nothing is wrong with the song: the line is. */
         fun offline(e: Throwable?) = generateSequence(e) { it.cause }.take(8).any { it is java.net.UnknownHostException || it is java.net.SocketException || it is java.io.InterruptedIOException || it is javax.net.ssl.SSLException }
         const val KEPT = "Kept on this device"
-        /** The smallest sound that still shows every detail that is compared. */
-        fun voice(l: List<Stream>): Stream? = l.filter { !it.hls }.let { a -> a.filter { it.kbps >= 44 }.ifEmpty { a } }.minByOrNull { it.kbps }
-        fun filmKey(id: String, s: Stream) = "film:$id:${s.height}:${s.codec}:${s.fps}"
-        private val filmCodecs = mapOf("vp9" to "VP9", "vp09" to "VP9", "avc1" to "H264", "h264" to "H264", "av01" to "AV1")
-        /** A moving picture in one of the kinds that are known here, or null. */
-        internal fun film(url: String, codec: String?, width: Int, height: Int, fps: Int, kbps: Int, headers: Map<String, String> = emptyMap()): Stream? { val k = filmCodecs[codec.orEmpty().substringBefore('.').lowercase()] ?: return null
-            // The brighter kind with ten bits comes out grey on an ordinary screen.
-            if (height < 100 || codec.orEmpty().let { it.startsWith("vp09.02") || it.startsWith("vp9.2") || it.startsWith("av01") && ".10" in it.drop(6) }) return null; return Stream(url, k, kbps.coerceAtLeast(0), headers, width = width.takeIf { it > 0 } ?: (height * 16 / 9), height = height, fps = fps.takeIf { it > 0 } ?: 30) }
-        /** The picture for a place [lines] high: the smallest that fills it, or else the largest there is. Of equals the one in the kind that stands first in [kinds], and 30 pictures a second rather than 60. */
-        fun chooseFilm(l: List<Stream>, lines: Int, kinds: List<String>): Stream? { val can = l.filter { it.codec in kinds }; val h = can.map { it.height }.distinct().sorted().let { a -> a.firstOrNull { it >= lines * 0.9 } ?: a.lastOrNull() } ?: return null
-            return can.filter { it.height == h }.minWith(compareBy({ it.fps > 31 }, { kinds.indexOf(it.codec) }, { it.kbps })) }
         fun choose(l: List<Stream>, q: Quality): Stream = when (q) {
             // Opus holds more of the music than AAC at the same rate.
             Quality.Best -> l.maxWith(compareBy<Stream> {
@@ -150,10 +150,6 @@ class Streams(private val library: Library, private val cache: SongCache, privat
     fun key(t: Track): String = when (t.source) { Source.YouTube -> "${t.id}:${library.data.value.settings.let { if (metered()) it.mobile else it.quality }}"; Source.Server -> "server:${t.id}"; else -> t.id }
 }
 
-/** What yt-dlp says about a song's sound, and about the picture that goes with it. */
+/** What yt-dlp says about a song's sound. */
 fun parseReader(out: String): List<Stream> { val d = runCatching { json.parseToJsonElement(out.lineSequence().last { it.startsWith("{") }) }.getOrNull() ?: return emptyList()
-    val l = d["formats"].list.filter { it["protocol"].str in listOf("https", "http") }
-    fun has(s: String?) = s != null && s != "none"
-    fun headers(f: kotlinx.serialization.json.JsonElement) = (f["http_headers"] as? kotlinx.serialization.json.JsonObject)?.mapNotNull { (k, v) -> v.str?.let { k to it } }?.toMap().orEmpty()
-    return l.filter { it["vcodec"].str == "none" && has(it["acodec"].str) }.mapNotNull { f -> Stream(f["url"].str ?: return@mapNotNull null, if (f["acodec"].str!!.contains("opus")) "Opus" else "AAC", f["abr"].str?.toDoubleOrNull()?.toInt() ?: 0, headers = headers(f)) } +
-        l.filter { it["acodec"].str == "none" && has(it["vcodec"].str) && it["dynamic_range"].str in listOf(null, "SDR") }.mapNotNull { f -> Streams.film(f["url"].str ?: return@mapNotNull null, f["vcodec"].str, f["width"].long?.toInt() ?: 0, f["height"].long?.toInt() ?: 0, f["fps"].str?.toDoubleOrNull()?.toInt() ?: 30, f["vbr"].str?.toDoubleOrNull()?.toInt() ?: 0, headers(f)) } }
+    return d["formats"].list.filter { it["vcodec"].str == "none" && it["acodec"].str !in listOf(null, "none") && it["protocol"].str in listOf("https", "http") }.mapNotNull { f -> Stream(f["url"].str ?: return@mapNotNull null, if (f["acodec"].str!!.contains("opus")) "Opus" else "AAC", f["abr"].str?.toDoubleOrNull()?.toInt() ?: 0, headers = (f["http_headers"] as? kotlinx.serialization.json.JsonObject)?.mapNotNull { (k, v) -> v.str?.let { k to it } }?.toMap().orEmpty()) } }

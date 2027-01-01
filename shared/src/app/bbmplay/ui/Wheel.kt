@@ -42,13 +42,13 @@ private fun wide(n: Int) = .215f * 12 / n
     val turn = remember { Animatable(if (rest) 0f else -70f) }; val out = remember { Animatable(if (rest) 1f else 0f) }
     LaunchedEffect(Unit) { if (!rest) { delay(60); launch { turn.animateTo(0f, tween(1100, easing = CubicBezierEasing(.16f, 1f, .3f, 1f))) }; out.animateTo(1f, spring(.8f, 130f)) } }
     val round = RoundedCornerShape(w * .034f); val line = maxOf(1.5.dp, w * .009f)
-    Box(Modifier.size(w).then(if (tv) Modifier else Modifier.pointerInput(n) { detectTapGestures { o -> coverAt(o.x / size.width - .5f, o.y / size.height - .5f, turn.value, n).takeIf { it >= 0 }?.let { now(songs[it]) } } }.pointerInput(Unit) {
+    Box(Modifier.size(w).then(if (tv) Modifier else Modifier.pointerInput(n) { detectTapGestures { o -> coverAt(o.x / size.width - .5f, o.y / size.height - .5f, turn.value, n).takeIf { it >= 0 }?.let { now(songs[it]) } } }.then(if (LocalForm.current == Form.Phone) Modifier /* A sweep is the page's, here too. */ else Modifier.pointerInput(Unit) {
         fun angle(o: Offset) = atan2(o.y - size.height / 2f, o.x - size.width / 2f) * 180f / PI.toFloat()
         var speed = 0f
         // Only a movement to the side takes hold, so that the page still scrolls from here; from then on the wheel stays under the finger.
         detectHorizontalDragGestures({ speed = 0f }, { sc.launch { turn.animateDecay(speed.coerceIn(-900f, 900f), exponentialDecay(.9f)) } }, { }) { c, _ -> c.consume()
             var d = angle(c.position) - angle(c.previousPosition); if (d > 180) d -= 360 else if (d < -180) d += 360
-            val ms = (c.uptimeMillis - c.previousUptimeMillis).coerceAtLeast(1); speed = speed * .6f + d * 1000 / ms * .4f; sc.launch { turn.snapTo(turn.value + d) } } }), contentAlignment = Alignment.Center) {
+            val ms = (c.uptimeMillis - c.previousUptimeMillis).coerceAtLeast(1); speed = speed * .6f + d * 1000 / ms * .4f; sc.launch { turn.snapTo(turn.value + d) } } })), contentAlignment = Alignment.Center) {
         // One layer turns, and not each of its covers.
         Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = turn.value }.clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
             for (i in (1 until n step 2) + (0 until n step 2)) Art(songs[i].art, Modifier.size(w * wide(n), w * TALL).graphicsLayer { val v = out.value; val a = i * 360f / n * v; val r = a * PI.toFloat() / 180; val arm = w.toPx() * ARM * (.55f + .45f * v); translationX = sin(r) * arm; translationY = -cos(r) * arm; rotationZ = a }

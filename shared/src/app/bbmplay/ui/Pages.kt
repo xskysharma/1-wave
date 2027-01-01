@@ -105,6 +105,8 @@ private fun HomeFeed(regionKey: String) {
     LaunchedEffect(app.nav.rise) { if (seenRise != app.nav.rise) { seenRise = app.nav.rise; st.scrollToItem(0); reloadHome() } }
 
     var mood by remember(app.nav.rise) { mutableStateOf<Mood?>(null) }
+    // An upright phone shows little at first; the whole feed comes when it is asked for, or with a mood.
+    var whole by rememberSaveable(app.nav.rise) { mutableStateOf(false) }; val calm = phoneLook() && !whole && mood == null
     val selected = mood; val podcasts = selected?.title?.startsWith("Podcast", ignoreCase = true) == true
     val home = load("home:$market:${selected?.params}") { YtMusic.home(selected?.params) }; val chips = remember(regionKey) { mutableStateListOf<Mood>() }
     val later = remember(home.state, home.state.value) { mutableStateListOf<Shelf>() }; var next by remember(home.state, home.state.value) { mutableStateOf((home.state.value as? Load.Done)?.v?.next) }; var busy by remember(home.state) { mutableStateOf(false) }
@@ -157,7 +159,7 @@ private fun HomeFeed(regionKey: String) {
         val lead = if (mood != null || kept.isNotEmpty() || d.playlists.isNotEmpty()) null else shelves.firstOrNull { s -> s.entries.count { it is Tile && it.card.kind != Kind.Artist && !it.card.art.isNullOrBlank() } > 2 }
         val edit = { editing = true; sc.launch { st.scrollToItem(0) }; Unit }
         // Greeting and player are one head: what stands wider apart begins below them.
-        item("greeting") { Box(Modifier.layout { m, c -> val x = m.measure(c); val less = (gap - (if (gap < 26.dp) gap else 26.dp)).roundToPx(); layout(x.width, x.height - less) { x.place(0, 0) } }) { PhoneGreeting { HomeUpdates() } } }
+        item("greeting") { Box(Modifier.layout { m, c -> val x = m.measure(c); val less = (gap - (if (gap < 26.dp) gap else 26.dp)).roundToPx(); layout(x.width, x.height - less) { x.place(0, 0) } }) { if (LocalWide.current) HomeHead() else PhoneGreeting { HomeUpdates() } } }
         if (choosing) item("artist-picker") {
             val options = remember(shelves, lately) {
                 lately.artists.map { Card(Kind.Artist, it.id.orEmpty(), it.name, art = it.art) } +
@@ -170,23 +172,24 @@ private fun HomeFeed(regionKey: String) {
         }
         // What is one's own stands right under the greeting: the three lists and the song, as one block.
         item("own") { Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { ContinueCard(); PhoneQuick(d) } }
-        if (chips.isNotEmpty()) item("moods") { Chips(chips.map { it.title }, chips.indexOf(mood)) { i -> mood = if (mood == chips[i]) null else chips[i] } }
+        if (chips.isNotEmpty()) item("moods") { PhoneMoodLine(chips, chips.indexOf(mood)) { i -> mood = i?.let(chips::getOrNull) } }
         if (mood == null) {
             // One's own lists come first; who has none finds the first covers of the feed here, and not again further down.
             if (kept.isNotEmpty() || d.playlists.isNotEmpty()) item("playlists") { PhonePlaylists(d.playlists.take(12), kept) } else if (lead != null) item("lead") { PhoneShelf(lead) }
             if (!choosing) {
                 val known = (favourites + lately.artists.map { Card(Kind.Artist, it.id.orEmpty(), it.name, art = it.art) }).distinctBy { it.title.lowercase() }.take(16)
-                item("artists") { PhoneArtists(known, favourites.isEmpty(), edit) { a -> ArtistCircle(a, false, 88.dp) { app.open(a) } } }
+                item("artists") { PhoneArtists(known, favourites.isEmpty(), edit) { a, w -> ArtistCircle(a, false, w) { app.open(a) } } }
             }
             if (fresh != null) item("new-releases") { PhoneShelf(fresh.copy(title = "New releases")) }
+            // The page ends soon: what one played last and one list made for the listener. All the rest waits behind "Show more".
+            val mix = !choosing && favourites.isNotEmpty(); val chart = ((charts?.state?.value as? Load.Done)?.v?.shelves)?.let { l -> l.firstOrNull { shelf -> shelf.entries.any { it is Song } } ?: l.firstOrNull { it.entries.isNotEmpty() } }; val noneMade = !mix && roots.isEmpty() && seed == null
+            val near: @Composable () -> Unit = { seed?.let { BecauseYouPlayed(it.i, it.a, market, d.hidden) { s -> PhoneShelf(s) } } }; val new: @Composable () -> Unit = { NewForYou(roots, market) { PhoneShelf(it) } }
             // What has nothing to show leaves no gap either.
-            if (d.recent.isNotEmpty() || roots.isNotEmpty() || seed != null || favourites.isNotEmpty()) item("recent-artwork") { Column(verticalArrangement = Arrangement.spacedBy(gap)) { PhoneRecents(d.recent)
-                if (!choosing && favourites.isNotEmpty()) PersonalMix(favourites, market, quiet = true) { PhoneShelf(it) }
-                if (roots.isNotEmpty()) NewForYou(roots, market) { PhoneShelf(it) }; if (seed != null) BecauseYouPlayed(seed.i, seed.a, market, d.hidden) { PhoneShelf(it) } } }
-            val regional = (charts?.state?.value as? Load.Done)?.v?.shelves
-            val chart = regional?.firstOrNull { shelf -> shelf.entries.any { it is Song } } ?: regional?.firstOrNull { it.entries.isNotEmpty() }
-            if (chart != null) item("country:$market") { PhoneShelf(chart.copy(title = chart.title + " · " + local)) }
-            if (repeat.size >= 6) item("repeat") { PhoneShelf(Shelf("On repeat", repeat.map { Song(it) })) }
+            if (d.recent.isNotEmpty() || !noneMade) item("recent-artwork") { Column(verticalArrangement = Arrangement.spacedBy(gap)) { PhoneRecents(d.recent)
+                if (mix) PersonalMix(favourites, market, quiet = true) { PhoneShelf(it) } else if (roots.isNotEmpty()) new() else near() } }
+            if (whole && (mix && roots.isNotEmpty() || seed != null && (mix || roots.isNotEmpty()))) item("made") { Column(verticalArrangement = Arrangement.spacedBy(gap)) { if (mix && roots.isNotEmpty()) new(); if (mix || roots.isNotEmpty()) near() } }
+            if (chart != null && (whole || noneMade)) item("country:$market") { PhoneShelf(chart.copy(title = chart.title + " · " + local)) }
+            if (whole && repeat.size >= 6) item("repeat") { PhoneShelf(Shelf("On repeat", repeat.map { Song(it) })) }
         }
         if (podcasts) item("podcasts") {
             val world = load("podcast-world:$market", 180) { YtMusic.worldPodcasts(selected?.params) }
@@ -198,17 +201,11 @@ private fun HomeFeed(regionKey: String) {
         }
         when (val s = home.state.value) {
             Load.Busy -> item { Ghosts() }; is Load.Failed -> item { Sorry(s.why) { home.again() } }
-            is Load.Done -> { val l = sifted(s.v.shelves + later).filter { it !== lead && it != lead }; items(l.size) { PhoneShelf(l[it]) }; if (next != null) item { Busy() } }
+            is Load.Done -> { val l = sifted(s.v.shelves + later).filter { it !== lead && it != lead }; if (calm) { if (l.isNotEmpty() || repeat.size >= 6) item("more") { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Pill("Show more", Icons.Rounded.KeyboardArrowDown) { whole = true } } } } else { items(l.size) { PhoneShelf(l[it]) }; if (next != null) item { Busy() } } }
         }
     } else
     Rows(Modifier.fillMaxSize(), st, pads(), verticalArrangement = Arrangement.spacedBy(if (LocalLow.current) 14.dp else if (rail) 28.dp else if (form == Form.Phone) 26.dp else 20.dp)) {
-        item { val day = daytime()
-            // In a window the name with "Premium" always stands at the top: in the sidebar, or here while that shows only icons or is not there.
-            val tall = form != Form.Tv && !LocalWide.current && !LocalLow.current; val slim = app.library.data.collectAsState().value.settings.slimSidebar; val crest = if (form == Form.Desk) !tall && (!rail || slim) else !tv && LocalWide.current && !LocalLow.current
-            val hello = @Composable { m: Modifier -> Row(m, verticalAlignment = Alignment.CenterVertically) { AnimatedContent(day, Modifier.weight(1f, false), transitionSpec = { (fadeIn(tween(400)) + slideInVertically { it / 3 }) togetherWith fadeOut(tween(200)) }, label = "day") { T(it.words, if (LocalLow.current) Type.title.copy(fontSize = 24.sp) else Type.title) }; Spacer(Modifier.width(12.dp)); Smiley(if (LocalLow.current) 48.dp else 62.dp, day = day) } }
-            Column(Modifier.fillMaxWidth().padding(horizontal = side())) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { if (tall) { Crest(tall = 48.dp); Spacer(Modifier.weight(1f)) } else hello(Modifier.weight(1f)); if (crest) Crest(tall = if (LocalLow.current) 40.dp else 46.dp)
-                
-                Stands { HomeUpdates(); NumbersB(); if (form != Form.Desk || !rail) GearB() } }; if (tall) hello(Modifier.padding(top = 14.dp)) } }
+        item { HomeHead() }
         if (choosing) item("artist-picker") {
             val shelves = (home.state.value as? Load.Done)?.v?.shelves.orEmpty()
             val options = remember(shelves, lately) {
@@ -314,7 +311,7 @@ private fun HomeFeed(regionKey: String) {
         }
     }
     }
-    key(home.state) { val pageScope = rememberCoroutineScope(); NearEnd(st, next) { val n = next; if (n != null && !busy) { busy = true; pageScope.launch { try { val f = withContext(Dispatchers.Default) { YtMusic.feedMore(n) }; later += f.shelves; next = f.next.takeIf { f.shelves.isNotEmpty() } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { next = null } finally { busy = false } } } } }
+    key(home.state) { val pageScope = rememberCoroutineScope(); NearEnd(st, next.takeIf { !calm }) { val n = next; if (n != null && !busy && !calm) { busy = true; pageScope.launch { try { val f = withContext(Dispatchers.Default) { YtMusic.feedMore(n) }; later += f.shelves; next = f.next.takeIf { f.shelves.isNotEmpty() } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { next = null } finally { busy = false } } } } }
 }
 
 @Composable
@@ -516,6 +513,16 @@ private fun QuickGrid(d: LibraryData) {
 
 }
 
+/** The head of Home wherever there is width: one line with the greeting, the name and the keys. */
+@Composable private fun HomeHead() { val app = LocalApp.current; val form = LocalForm.current; val rail = LocalLibraryRail.current; val tv = form == Form.Tv
+    val day = daytime()
+            // In a window the name with "Premium" always stands at the top: in the sidebar, or here while that shows only icons or is not there.
+            val tall = form != Form.Tv && !LocalWide.current && !LocalLow.current; val slim = app.library.data.collectAsState().value.settings.slimSidebar; val crest = if (form == Form.Desk) !tall && (!rail || slim) else !tv && LocalWide.current && !LocalLow.current
+            val hello = @Composable { m: Modifier -> Row(m, verticalAlignment = Alignment.CenterVertically) { AnimatedContent(day, Modifier.weight(1f, false), transitionSpec = { (fadeIn(tween(400)) + slideInVertically { it / 3 }) togetherWith fadeOut(tween(200)) }, label = "day") { T(it.words, if (LocalLow.current) Type.title.copy(fontSize = 24.sp) else Type.title) }; Spacer(Modifier.width(12.dp)); Smiley(if (LocalLow.current) 48.dp else 62.dp, day = day) } }
+            Column(Modifier.fillMaxWidth().padding(horizontal = side())) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { if (tall) { Crest(tall = 48.dp); Spacer(Modifier.weight(1f)) } else hello(Modifier.weight(1f)); if (crest) Crest(tall = if (LocalLow.current) 40.dp else 46.dp)
+                
+                Stands { HomeUpdates(); NumbersB(); if (form != Form.Desk || !rail) GearB() } }; if (tall) hello(Modifier.padding(top = 14.dp)) } }
+
 // ---- explore
 @Composable
 fun ExplorePage() {
@@ -533,9 +540,9 @@ private fun ExploreFeed(market: String) {
         val shelves = (ex.state.value as? Load.Done)?.v?.shelves.orEmpty()
         // The first shelf of covers leads the page as large cards, and is not shown twice.
         val lead = shelves.firstOrNull { s -> s.entries.count { it is Tile && it.card.kind != Kind.Artist && !it.card.art.isNullOrBlank() } > 2 }
-        item("top") { PageTop("Explore", false) { RoundB(Icons.Rounded.Refresh, "Refresh Explore") { ex.again(); ch.again(); moods.again() }; GearB() } }
+        item("top") { PageTop("Explore", false) { RoundB(Icons.Rounded.Refresh, "Refresh Explore") { ex.again(); ch.again(); moods.again() }; if (!LocalWide.current) GearB() } }
         item("doors") { PhoneDoors() }
-        if (lead != null) item("lead") { Column { PhoneHeading(lead.title, shelfMore(lead)); PhoneHero(heroCards(listOf(lead), emptyList(), 10)) } }
+        if (lead != null) item("lead") { PhoneShelf(lead, big = true) }
         (ch.state.value as? Load.Done)?.v?.shelves?.forEach { s -> item { PhoneShelf(s) } }
         when (val s = ex.state.value) { Load.Busy -> item { Ghosts() }; is Load.Failed -> item { Sorry(s.why) { ex.again() } }; is Load.Done -> (shelves - listOfNotNull(lead).toSet()).forEach { x -> item { PhoneShelf(x) } } }
         (moods.state.value as? Load.Done)?.v?.moods?.forEach { (name, l) -> item { Column { PhoneHeading(name); PhoneMoods(l) } } }
@@ -674,7 +681,7 @@ fun MineList(what: String) { if (what == "own") { DeviceLibrary(); return }; if 
         else -> l
     }, tongue, d) }
     val shown = remember(filtered, sort, q, plays) { (if (q.isBlank()) filtered else filtered.filter { it.title.contains(q, true) || it.artist.contains(q, true) || it.album?.name.orEmpty().contains(q, true) }).let { ordered(it, sort, plays) } }
-    Box(Modifier.fillMaxSize()) { Rows(Modifier.fillMaxSize().sweep { step -> if (step < 0 && !picks.active) app.nav.back() else false }, contentPadding = roomy(picks.active)) { item { val sz = if (what == "downloads") remember(d.downloads) { d.downloads.values.sumOf { it.size } } else 0L; PageTop(title, sub = songCount(l.size) + if (what == "downloads" && sz > 0) " • ${sz shr 20} MB" else "") { if (shown.isNotEmpty() && LocalForm.current != Form.Tv) RoundB(Icons.Rounded.IosShare, "Export playlist", 44.dp, 23.dp) { export(exportMenu(app, title, shown)) } }
+    Box(Modifier.fillMaxSize()) { Rows(Modifier.fillMaxSize().sweep { step -> !picks.active && app.nav.step(step) }, contentPadding = roomy(picks.active)) { item { val sz = if (what == "downloads") remember(d.downloads) { d.downloads.values.sumOf { it.size } } else 0L; PageTop(title, sub = songCount(l.size) + if (what == "downloads" && sz > 0) " • ${sz shr 20} MB" else "") { if (shown.isNotEmpty() && LocalForm.current != Form.Tv) RoundB(Icons.Rounded.IosShare, "Export playlist", 44.dp, 23.dp) { export(exportMenu(app, title, shown)) } }
             if (l.isNotEmpty()) {
         if (what == "downloads") {
             Chips(listOf("All · " + l.size, "Lossless · " + remember(l) { l.count { it.lossless } }, "FLAC · " + remember(l) { l.count { it.flac } }), format) { format = it }
@@ -836,9 +843,8 @@ private fun ArtistPicker(saved: List<Card>, options: List<Card>, region: String,
         Field(query, "Find an artist", Modifier.fillMaxWidth(), end = {
             if (query.isNotEmpty()) RoundB(Icons.Rounded.Close, "Clear search", 40.dp, 18.dp) { query = "" }
         }) { query = it }
-        if (picks.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(picks.size) { i ->
-                val a = picks[i]
+        if (picks.isNotEmpty()) Wrap(gap = 6.dp) {
+            picks.forEach { a ->
                 Row(Modifier.height(42.dp).raisedCard(CircleShape).tap(CircleShape, label = "Remove " + a.title) { picks = picks - a }
                     .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     T(a.title, Type.small, Modifier.widthIn(max = 145.dp))
@@ -851,16 +857,13 @@ private fun ArtistPicker(saved: List<Card>, options: List<Card>, region: String,
         else if (results?.state?.value is Load.Failed) Pill("Retry search") { results?.again() }
         else if (choices.isEmpty()) T("No artists found. Try another name.", Type.small)
         key(term) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            fun press(a: Card) { val existing = picks.firstOrNull { it.title.equals(a.title, true) }; if (existing != null) picks = picks - existing else if (picks.size < 10) picks = picks + a else app.say("Remove an artist to choose another") }
+            if (LocalForm.current == Form.Phone) OwnRoom { PhoneGrid(choices.size, 84.dp, 3, rows = 3, gap = 0.dp, edge = 0.dp) { i, w -> val a = choices[i]; ArtistCircle(a, picks.any { it.title.equals(a.title, true) }, (w - 16.dp).coerceAtMost(84.dp)) { press(a) } } }
+            else LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val columns = choices.chunked(if (choices.size > 5) 2 else 1)
                 items(columns.size) { i ->
                     Column { columns[i].forEach { a ->
-                        val existing = picks.firstOrNull { it.title.equals(a.title, true) }
-                        ArtistCircle(a, existing != null) {
-                            if (existing != null) picks = picks - existing
-                            else if (picks.size < 10) picks = picks + a
-                            else app.say("Remove an artist to choose another")
-                        }
+                        ArtistCircle(a, picks.any { it.title.equals(a.title, true) }) { press(a) }
                     } }
                 }
             }
@@ -1039,7 +1042,7 @@ internal fun deviceView(platform: Platform, all: List<Track>, tab: Int, selected
                 }
                 if (group != null) Pill(title.take(24), Icons.AutoMirrored.Rounded.ArrowBack) { group = null; query = "" }
                 if (!tv) Field(query, "Search songs, artists and albums", Modifier.fillMaxWidth()) { query = it }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Wrap {
                     listOf("All", "Lossless", "FLAC", "Hi-res").forEachIndexed { i, label ->
                         Pill(label, filled = format == i) { format = i }
                     }
@@ -1051,8 +1054,7 @@ internal fun deviceView(platform: Platform, all: List<Track>, tab: Int, selected
             Column(Modifier.padding(horizontal = side(), vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (tracks.isNotEmpty() && !picks.active) BigPlay(tracks, title)
             if (!browsing) SelectionBar(picks, tracks, title, 0.dp)
-            Row(Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Wrap(gap = 10.dp) {
                 if (!app.scanning && library.settings.findCovers) {
                     val progress = app.lookupProgress
                     Pill(if (progress == null) "Find missing details online" else "Stop · " + progress, Icons.Rounded.Search) { app.toggleLookup() }
@@ -1103,8 +1105,7 @@ internal class SongPicks {
 @Composable private fun SelectionBar(picks: SongPicks, songs: List<Track>, title: String, pad: Dp = side()) {
     val app = LocalApp.current
     val menu = LocalMenu.current
-    Row(Modifier.padding(horizontal = pad, vertical = 4.dp).horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Wrap(Modifier.padding(horizontal = pad, vertical = 4.dp)) {
         if (!picks.active) Pill("Select songs", Icons.Rounded.Check) { picks.active = true }
         else {
             Pill("Cancel", Icons.Rounded.Close) { picks.clear() }

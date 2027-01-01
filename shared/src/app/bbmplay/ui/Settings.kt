@@ -144,7 +144,8 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
             } }
             item { Group("Quality") { Go("Studio", app.soundNow()?.let { "Now: $it" } ?: "Your own sound", Icons.Rounded.Tune) { app.nav.go(Page.Studio) }; Choice(if (form == Form.Phone) "Streaming on Wi-Fi" else "Streaming", Quality.entries.map { it.label }, s.quality.ordinal, "Best takes the richest sound that YouTube Music has for a song") { i -> set { it.copy(quality = Quality.entries[i]) } }; if (form == Form.Phone) Choice("Streaming on mobile data", Quality.entries.map { it.label }, s.mobile.ordinal) { i -> set { it.copy(mobile = Quality.entries[i]) } } } }
             }
-            if (part == "Sound") item { Group("Music videos") { SkipRow() } }
+            if (part == "Sound" && form == Form.Phone) item { Group("Other apps") { Toggle("Play through other sounds", "Messages and games only make the music quieter. Calls still pause it", s.playThrough) { set { it.copy(playThrough = !it.playThrough) } } } }
+            if (part == "Sound") item { Group("Talking and adverts") { SkipRow() } }
             if (part == "Car") {
                 val options = app.platform as? CarOptions
                 item {
@@ -203,8 +204,8 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                     val sizes = listOf(256, 512, 1024, 2048, 5120, 10240)
                     Choice("Playback cache size", sizes.map { if (it < 1024) "$it MB" else "${it / 1024} GB" }, sizes.indexOf(s.cacheMb), "Songs you heard play again without the network") { i -> set { it.copy(cacheMb = sizes[i]) } }
                     var used by remember { mutableStateOf<Long?>(null) }
-                    LaunchedEffect(Unit) { used = withContext(Dispatchers.IO) { app.songs.size + app.cinema.films.size } }
-                    Go("Clear playback cache", used?.let { "${it shr 20} MB in use" }, Icons.Rounded.CleaningServices) { app.songs.clear(); app.cinema.films.clear(); used = 0; app.say("Emptied") }
+                    LaunchedEffect(Unit) { used = withContext(Dispatchers.IO) { app.songs.size } }
+                    Go("Clear playback cache", used?.let { "${it shr 20} MB in use" }, Icons.Rounded.CleaningServices) { app.songs.clear(); used = 0; app.say("Emptied") }
                 } }
             }
             if (part == "Network") {
@@ -415,7 +416,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
             LaunchedEffect(find, here?.id) {
                 if (find && here == null) list.scrollToItem(0)
             }
-            AnimatedContent(here?.id.orEmpty(), Modifier.fillMaxWidth().weight(1f).sweep(steps = false) { w -> w < 0 && app.nav.back() }, transitionSpec = { if (still) EnterTransition.None togetherWith ExitTransition.None else { val w = if (targetState.isEmpty()) -1 else 1; (slideInHorizontally(spring(0.95f, 420f)) { (if (w > 0) it else it / 4) * w } + fadeIn(tween(160))) togetherWith (slideOutHorizontally(spring(1f, 420f)) { -(if (w > 0) it / 4 else it) * w } + fadeOut(tween(180))) } }, label = "subject") { id -> val x = subjects.firstOrNull { it.id == id }
+            AnimatedContent(here?.id.orEmpty(), Modifier.fillMaxWidth().weight(1f).sweep(steps = false) { w -> app.nav.step(w) }, transitionSpec = { if (still) EnterTransition.None togetherWith ExitTransition.None else { val w = if (targetState.isEmpty()) -1 else 1; (slideInHorizontally(spring(0.95f, 420f)) { (if (w > 0) it else it / 4) * w } + fadeIn(tween(160))) togetherWith (slideOutHorizontally(spring(1f, 420f)) { -(if (w > 0) it / 4 else it) * w } + fadeOut(tween(180))) } }, label = "subject") { id -> val x = subjects.firstOrNull { it.id == id }
                 if (x != null) Detail(x, Modifier.fillMaxSize()) else Rows(Modifier.fillMaxSize(), list, panelInsets()) {
                     item("search") { SearchSettings(Modifier.padding(horizontal = side(), vertical = 8.dp)) }
                     if (asked) item("results") { Results(Modifier.padding(horizontal = side())) } else {

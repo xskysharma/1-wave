@@ -28,7 +28,7 @@ import kotlin.math.*
 
 /** Reads songs from the app's own cache, which fetches what is missing. */
 @OptIn(UnstableApi::class)
-internal class SongSource(private val entry: (Uri) -> SongCache.Entry?) : BaseDataSource(true) {
+private class SongSource(private val entry: (Uri) -> SongCache.Entry?) : BaseDataSource(true) {
     private var e: SongCache.Entry? = null; private var at = 0L; private var left = 0L; private var uri: Uri? = null
     override fun open(s: DataSpec): Long { transferInitializing(s); uri = s.uri; val x = entry(s.uri) ?: throw IOException("This song has gone"); x.hold(); e = x
         val size = try { x.size() } catch (_: InterruptedException) { throw InterruptedIOException() }
@@ -80,6 +80,7 @@ private class StudioProcessor(private val float: Boolean) : BaseAudioProcessor()
 @OptIn(UnstableApi::class)
 class ExoEngine(private val c: Context, private val cache: SongCache, private val key: (Track) -> String, private val tv: Boolean, private val decoded: (String) -> Decoded = { throw IOException("This phone can't read this file") }) : Engine {
     override var listener: Engine.Listener? = null
+    private fun key(p: Playable) = p.stream.key ?: key(p.track)
     private val main = Handler(Looper.getMainLooper()); private val keys = ConcurrentHashMap<String, Pair<String, Stream>>(); private val levels = ConcurrentHashMap<String, Double>()
     private var sound = SoundSettings(); private var gain = 1f; private var duck = 1f
     private var now: Playable? = null; private var after: Playable? = null; private var want = false
@@ -90,7 +91,7 @@ class ExoEngine(private val c: Context, private val cache: SongCache, private va
     /** Hands a file that Android can't read to FFmpeg, once. */
     private fun otherwise(p: Playable): Boolean { if (!p.stream.local || p.stream.url.startsWith("any:") || Formats.ending(p.stream.url) in Formats.foreign || !odd.add(p.stream.url)) return false; val at = positionMs; val on = want; val n = after; load(p, at, on); n?.let { next(it) }; return true }
     private fun uri(p: Playable): Uri = if (p.stream.local) (if (p.stream.url.startsWith("any:")) Uri.parse(p.stream.url) else if (p.stream.url in odd || Formats.ending(p.stream.url) in Formats.foreign) AnySource.of(p.stream.url) else if (p.stream.url.startsWith("content:") || p.stream.url.startsWith("file:")) Uri.parse(p.stream.url) else Uri.fromFile(java.io.File(p.stream.url)))
-        else if (p.stream.hls || p.track.live) Uri.parse(p.stream.url) else { val k = key(p.track); val id = Integer.toHexString(k.hashCode()) + p.stream.url.hashCode().toString(16); if (keys.size > 60) keys.clear(); keys[id] = k to p.stream; Uri.parse("song://x/$id") }
+        else if (p.stream.hls || p.track.live) Uri.parse(p.stream.url) else { val k = key(p); val id = Integer.toHexString(k.hashCode()) + p.stream.url.hashCode().toString(16); if (keys.size > 60) keys.clear(); keys[id] = k to p.stream; Uri.parse("song://x/$id") }
     private val sources = DefaultMediaSourceFactory(DataSource.Factory { val base = DefaultDataSource(c, OkHttpDataSource.Factory(Net.media).setUserAgent(Net.APP).createDataSource())
         val any = AnySource(decoded); val songs = SongSource { u -> keys[u.lastPathSegment]?.let { (k, s) -> cache.get(k, s.url, s.headers) } }
         object : DataSource by base { private var use: DataSource = base; override fun open(s: DataSpec): Long { use = when (s.uri.scheme) { "song" -> songs; "any" -> any; else -> base }; return use.open(s) }; override fun read(b: ByteArray, o: Int, n: Int) = use.read(b, o, n); override fun getUri() = use.uri; override fun close() = use.close(); override fun getResponseHeaders() = use.responseHeaders } })
@@ -124,7 +125,7 @@ class ExoEngine(private val c: Context, private val cache: SongCache, private va
                     override fun onProcessedStreamChange() { super.onProcessedStreamChange(); measure(mine); next?.let { studio.level = level(it.track); studio.set(); studio.dsp?.loudness?.clear() } }
                 }
             }
-        }.setEnableDecoderFallback(true), sources).setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 90_000, 250, 1200).build()).build()
+        }.setEnableDecoderFallback(true), sources).setLoadControl(DefaultLoadControl.Builder()./* After running dry a few seconds are gathered first: one pause is better than many. */ setBufferDurationsMs(50_000, 120_000, 500, 4000).build()).build()
         fun measure(p: Playable?) { val l = studio.dsp?.loudness ?: return; if (p != null && l.seconds > 45) l.value()?.let { v -> main.post { levels.putIfAbsent(p.track.id, v); listener?.measured(p.track, v) } } }
         init { exo.addListener(this); exo.setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false); exo.setWakeMode(C.WAKE_MODE_NETWORK); shape() }
         fun shape() { if (!pure) { studio.sound = sound; studio.set(); exo.playbackParameters = if (mine?.track?.live == true) PlaybackParameters.DEFAULT else PlaybackParameters(sound.speed, sound.pitch); exo.skipSilenceEnabled = sound.skipSilence } }
@@ -177,13 +178,13 @@ class ExoEngine(private val c: Context, private val cache: SongCache, private va
     }
     override fun next(p: Playable?) {
         // Its first pieces come in while this one still plays.
-        if (p != null && !p.stream.local && !p.stream.hls && !p.track.live) cache.get(key(p.track), p.stream.url, p.stream.headers)
+        if (p != null && !p.stream.local && !p.stream.hls && !p.track.live) cache.get(key(p), p.stream.url, p.stream.headers)
         after = p
         // During A -> B the spare deck still belongs to A. Keep only the latest
         // queue choice until A has been retired, even if C is already cached.
         if (fadeMs == 0L) stageNext()
     }
-    override fun whole(p: Playable): Decoded? { val u = p.stream.url; if (p.stream.hls || p.track.live || u.startsWith("any:")) return null; return runCatching { decoded(if (p.stream.local) u else cache.finished(key(p.track))?.path ?: return null) }.getOrNull() }
+    override fun whole(p: Playable): Decoded? { val u = p.stream.url; if (p.stream.hls || p.track.live || u.startsWith("any:")) return null; return runCatching { decoded(if (p.stream.local) u else cache.finished(key(p))?.path ?: return null) }.getOrNull() }
     private fun stageNext() {
         val p = after
         val pure = p != null && sound.pure && p.track.lossless
@@ -192,7 +193,7 @@ class ExoEngine(private val c: Context, private val cache: SongCache, private va
         if (p != null && ((fade > 0 || mix != null) && now?.track?.live != true || pure != deck.pure)) { deck.follow(null); val o = other?.takeIf { it.pure == pure } ?: run { other?.close(); Deck(pure).also { other = it } }; o.exo.volume = 0f; o.load(p, mix?.inMs ?: 0, false) } else deck.follow(if (settled()) p else null)
     }
     /** The song being heard can't end early any more: it is a file, or has come in whole. Only then may the next one follow without a gap, or a broken line would pass for the end of the song. */
-    private fun settled(): Boolean { val n = now ?: return false; return if (n.stream.local) n.track.source == Source.File || n.stream.url.startsWith("/") else !n.stream.hls && !n.track.live && cache.whole(key(n.track)) }
+    private fun settled(): Boolean { val n = now ?: return false; return if (n.stream.local) n.track.source == Source.File || n.stream.url.startsWith("/") else !n.stream.hls && !n.track.live && cache.whole(key(n)) }
     private fun finishFade() {
         if (fadeMs == 0L) return
         fadeMs = 0
@@ -235,11 +236,13 @@ class ExoEngine(private val c: Context, private val cache: SongCache, private va
     override fun release() { am.unregisterAudioDeviceCallback(plugged); runCatching { c.unregisterReceiver(unplugged) }; main.removeCallbacks(beat); deck.close(); other?.close(); unfocus() }
 
     // ---- calls, navigation and other apps
-    private var paused = false; private var has = false
+    private var paused = false; private var has = false; private var through = false
+    override fun through(on: Boolean) { through = on }
     private val ask = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()).setOnAudioFocusChangeListener({ x -> when (x) {
         AudioManager.AUDIOFOCUS_GAIN -> { has = true; duck = 1f; volume(); if (paused) { paused = false; play() } }
         AudioManager.AUDIOFOCUS_LOSS -> { has = false; if (want) pause() else listener?.silenced() }
-        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (want) { want = false; hold(); paused = true; listener?.changed() } else has = false // a call while the song is still on its way: it has to ask again before it sounds
+        // A message, a game or a voice in the navigation: where the user wishes, the music only steps back for it.
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (want && through && am.mode == AudioManager.MODE_NORMAL) { duck = 0.3f; volume() } else if (want) { want = false; hold(); paused = true; listener?.changed() } else has = false // a call while the song is still on its way: it has to ask again before it sounds
         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> { duck = 0.3f; volume() } } }, main).build()
     private fun focus(): Boolean { if (has) return true; has = am.requestAudioFocus(ask) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED; return has }
     private fun unfocus() { if (has) { am.abandonAudioFocusRequest(ask); has = false } }

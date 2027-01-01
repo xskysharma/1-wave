@@ -155,6 +155,10 @@ object Net {
     }
     val media: OkHttpClient by lazy { client.newBuilder().cache(null).readTimeout(20, TimeUnit.SECONDS).build() }
 
+    private val lines = java.util.concurrent.ConcurrentHashMap<Long, OkHttpClient>()
+    /** For songs: a line that says nothing for so many seconds is given up. Between two networks a dead one would otherwise hold the music up for twenty. */
+    fun patient(seconds: Long): OkHttpClient = lines.getOrPut(seconds) { media.newBuilder().readTimeout(seconds, TimeUnit.SECONDS).connectTimeout(minOf(seconds, 12L), TimeUnit.SECONDS).build() }
+
     fun request(url: String, headers: Map<String, String> = emptyMap(), body: String? = null) = Request.Builder().url(url)
         .header("User-Agent", APP).apply { headers.forEach { (k, v) -> header(k, v) }; body?.let { post(it.toRequestBody(JSON)) } }.build()
     private val JSON = "application/json".toMediaType()

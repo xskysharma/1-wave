@@ -46,6 +46,7 @@ class FfmpegEngine(private val ffmpeg: String, private val cache: SongCache, pri
 
     private val server by lazy { LocalServer(cache) }
     override var listener: Engine.Listener? = null
+    private fun key(p: Playable) = p.stream.key ?: key(p.track)
     private val lock = Object()
     @Volatile private var rate = 48_000
     @Volatile private var out: Output? = null
@@ -66,6 +67,7 @@ class FfmpegEngine(private val ffmpeg: String, private val cache: SongCache, pri
     private inner class Voice(val p: Playable, val startMs: Long, val s: SoundSettings) {
         val speed = if (p.track.live) 1f else s.speed
         private val pipe = ArrayBlockingQueue<FloatArray>(96); private val end = FloatArray(0)
+        /** So much has to be there before it sounds: little at first, more than a second once it has run dry, or it would stop again at once. */ @Volatile var need = 6
         private var head: FloatArray? = null; private var at = 0
         @Volatile var ready = false; @Volatile var over = false; @Volatile var error: String? = null; @Volatile private var stop = false
         @Volatile var sourceFormat: String? = null; @Volatile var lengthMs = p.track.seconds * 1000L; var entry: SongCache.Entry? = null
@@ -79,14 +81,14 @@ class FfmpegEngine(private val ffmpeg: String, private val cache: SongCache, pri
         val cut get() = error != null || (entry?.error != null && entry?.complete == false) ||
             (!s.skipSilence && p.track.interrupted(positionMs, lengthMs))
         /** Enough has arrived to go on without another stop. */
-        fun hasMore() = pipe.size >= 3 || over || !worker.isAlive
+        fun hasMore() = pipe.size >= need || over || !worker.isAlive
         val positionMs get() = startMs + (frames * 1000.0 / rate * speed).toLong()
 
         private val worker = Thread({ decode() }, "decoder").apply { isDaemon = true; start() }
         private fun decode() {
             try {
                 val url = p.stream.url
-                val input = if (p.stream.local || p.stream.hls || p.track.live) url else server.address(key(p.track), p.stream).let { entry = it.second; it.first }
+                val input = if (p.stream.local || p.stream.hls || p.track.live) url else server.address(key(p), p.stream).let { entry = it.second; it.first }
                 val a = mutableListOf(ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "info")
                 if (startMs > 0) a += listOf("-ss", "%d.%03d".format(java.util.Locale.ROOT, startMs / 1000, startMs % 1000))
                 if (p.track.live) a += listOf("-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5", "-user_agent", Net.APP)
@@ -105,7 +107,7 @@ class FfmpegEngine(private val ffmpeg: String, private val cache: SongCache, pri
                 while (!stop) {
                     val n = fill(i, raw); if (n <= 0) break
                     val b = FloatArray(n / 4); java.nio.ByteBuffer.wrap(raw, 0, n).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(b)
-                    any = true; pipe.put(b); if (pipe.size >= 6) ready = true
+                    any = true; pipe.put(b); if (pipe.size >= need) ready = true
                 }
                 // Pulled to the very end there is nothing left to read, and nothing wrong.
                 if (any && !stop && pr.waitFor() != 0 && !stop) error = "The decoder stopped before the end"
@@ -173,7 +175,7 @@ class FfmpegEngine(private val ffmpeg: String, private val cache: SongCache, pri
                         if (v.cut || v.p.track.live) { broke = v.positionMs; val line = v.line; val short = v.error == null && v.entry?.error == null && !v.p.track.live; now = null; on = false; v.close(); tell = { val m = v.error ?: v.entry?.error?.message ?: "The connection broke off"; if (short) listener?.ended() else if (line) listener?.broke(v.p.track, m) else listener?.failed(v.p.track, m) } }
                         else if (a != null && a.error == null) { got += a.take(b, got, n - got, 1f, 1f); now = a; after = null; wanted = null; measuredEnd.close(); tell = { listener?.advanced() } }
                         else { broke = v.positionMs; now = null; on = false; v.close(); after?.close(); after = null; tell = { listener?.ended() } }
-                    } else if (got == 0) { v.ready = false; if (!v.over) { lock.wait(5); v.ready = v.hasMore() }; return@synchronized }
+                    } else if (got == 0) { v.ready = false; v.need = 30; if (!v.over) { lock.wait(5); v.ready = v.hasMore() }; return@synchronized }
                 }
                 val to = if (loud) gain * g else 0f; val g0 = gainNow; val step = 1f / 12f; gainNow = if (to > g0) min(to, g0 + step) else max(to, g0 - step)
                 if (g0 != 1f || gainNow != 1f) for (i in 0 until n) { val x = g0 + (gainNow - g0) * i / n; b[2 * i] *= x; b[2 * i + 1] *= x }
@@ -253,7 +255,7 @@ class FfmpegEngine(private val ffmpeg: String, private val cache: SongCache, pri
     override fun next(p: Playable?) = synchronized(lock) { after?.close(); wanted = p
         // Untouched means at its own rate: a song with another one waits until this has ended, and the device is opened anew for it.
         after = p?.takeIf { !sound.pure || sound.crossfade > 0 || it.mix != null || rateFor(it) == rate }?.let { voice(it, it.mix?.inMs ?: 0) } }
-    override fun whole(p: Playable): Decoded? { val u = p.stream.url; val f = if (p.stream.local) File(u) else if (p.stream.hls || p.track.live) null else cache.finished(key(p.track)); return f?.takeIf { it.isFile }?.let { x -> Decoded({ a, _ -> ProcessBuilder(listOf(ffmpeg) + a).start() }, { null }, x.path) } }
+    override fun whole(p: Playable): Decoded? { val u = p.stream.url; val f = if (p.stream.local) File(u) else if (p.stream.hls || p.track.live) null else cache.finished(key(p)); return f?.takeIf { it.isFile }?.let { x -> Decoded({ a, _ -> ProcessBuilder(listOf(ffmpeg) + a).start() }, { null }, x.path) } }
     override fun play() { synchronized(lock) { if (now != null) on = true; lock.notifyAll() }; listener?.changed() }
     override fun pause() { synchronized(lock) { on = false; if (now?.ready == false) gainNow = 0f; lock.notifyAll() }; listener?.changed() }
     override fun seek(ms: Long) = synchronized(lock) { val v = now ?: return@synchronized; fading?.close(); fading = null; if (v.p.track.live) return@synchronized; v.close(); gainNow = 0f; withOutput { it.flush() }; now = voice(v.p, ms); said = true; lock.notifyAll() }

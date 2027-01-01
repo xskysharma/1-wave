@@ -204,7 +204,7 @@ fun <T : Any> load(key: String, minutes: Int = 60, read: suspend () -> T): Loade
     val had = synchronized(kept) { kept[key] }?.takeIf { System.currentTimeMillis() - it.first < minutes * 60_000L }?.second as T?
     val s = remember(key) { mutableStateOf<Load<T>>(had?.let { Load.Done(it) } ?: Load.Busy) }; var n by remember(key) { mutableIntStateOf(0) }
     LaunchedEffect(key, n) { if (s.value !is Load.Done || n > 0) { if (s.value is Load.Failed) s.value = Load.Busy
-        s.value = try { Load.Done(withContext(Dispatchers.Default) { read() }.also { if (it !is java.util.Optional<*> || it.isPresent) synchronized(kept) { kept[key] = System.currentTimeMillis() to it } }) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (s.value is Load.Done) s.value else Load.Failed(plain(e)) } } }
+        s.value = try { val old = app.bbmplay.data.Shelved.stoodIn.get(); Load.Done(withContext(Dispatchers.Default) { read() }.also { if (old == app.bbmplay.data.Shelved.stoodIn.get() && (it !is java.util.Optional<*> || it.isPresent)) synchronized(kept) { kept[key] = System.currentTimeMillis() to it } }) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (s.value is Load.Done) s.value else Load.Failed(plain(e)) } } }
     return Loader(s) { n++ }
 }
 const val OFFLINE = "No connection"
