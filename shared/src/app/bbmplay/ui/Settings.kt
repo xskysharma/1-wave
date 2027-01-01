@@ -144,6 +144,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
             } }
             item { Group("Quality") { Go("Studio", app.soundNow()?.let { "Now: $it" } ?: "Your own sound", Icons.Rounded.Tune) { app.nav.go(Page.Studio) }; Choice(if (form == Form.Phone) "Streaming on Wi-Fi" else "Streaming", Quality.entries.map { it.label }, s.quality.ordinal, "Best takes the richest sound that YouTube Music has for a song") { i -> set { it.copy(quality = Quality.entries[i]) } }; if (form == Form.Phone) Choice("Streaming on mobile data", Quality.entries.map { it.label }, s.mobile.ordinal) { i -> set { it.copy(mobile = Quality.entries[i]) } } } }
             }
+            if (part == "Sound" && form == Form.Phone) item { Group("Other apps") { Toggle("Play through other sounds", "Messages and games only make the music quieter. Calls still pause it", s.playThrough) { set { it.copy(playThrough = !it.playThrough) } } } }
             if (part == "Sound") item { Group("Talking and adverts") { SkipRow() } }
             if (part == "Car") {
                 val options = app.platform as? CarOptions

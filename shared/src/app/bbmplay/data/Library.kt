@@ -38,7 +38,7 @@ data class Settings(
     val musicFolders: List<String> = emptyList(), val chosenFoldersOnly: Boolean = false, val serverHost: String = "", val serverUser: String = "", val updates: Boolean = true, val updateLoad: Boolean = true, val lyricsSize: Float = 1f, val lyricsOffset: Int = 0, val letters: Letters = Letters.Own,
     val scale: Float = 1f, val welcomed: Boolean = false, val favouriteArtists: List<Card> = emptyList(), val skipTalk: Boolean = true, val slim: Boolean = false,
     /** The line being sung on the lock screen, missing covers looked up, and the small player when the app is left. */
-    val lockLyrics: Boolean = false, val playerLyrics: Boolean = false, val lockPlayer: Boolean = true, val lockAsked: Boolean = false, val findCovers: Boolean = true, val autoFloat: Boolean = false, val floatShape: Int = 0,
+    val playThrough: Boolean = false, val lockLyrics: Boolean = false, val playerLyrics: Boolean = false, val lockPlayer: Boolean = true, val lockAsked: Boolean = false, val findCovers: Boolean = true, val autoFloat: Boolean = false, val floatShape: Int = 0,
     /** In the car: a sound of its own (the name of a preset or of an own sound), music that goes on by itself, and what the sound was before. */
     val carSound: String = "", val carPlay: Boolean = false, val homeSound: SoundSettings? = null, val learns: Boolean = true, val kiss: Boolean = true,
     val appFont: AppFont = AppFont.Wave,

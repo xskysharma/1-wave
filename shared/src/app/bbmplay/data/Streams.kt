@@ -23,7 +23,9 @@ import java.io.File
 class Unplayable(message: String) : java.io.IOException(message)
 
 /** Finds the sound behind a song: what is on the device first, then YouTube, then the second reader. */
-class Streams(private val library: Library, private val cache: SongCache, private val metered: () -> Boolean, private val second: (suspend (String) -> List<Stream>)?, private val server: () -> Server?, private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO), private val patience: Long = 7000L, private val reader: (suspend (String) -> List<Stream>)? = null) {
+class Streams(private val library: Library, private val cache: SongCache, private val metered: () -> Boolean, private val second: (suspend (String) -> List<Stream>)?, private val server: () -> Server?, private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO), private val patience: Long = 7000L, private val reader: (suspend (String) -> List<Stream>)? = null,
+    /** The same recording from elsewhere; it is asked when the song's own source fails, or has said nothing for [slow] ms. */
+    private val spare: suspend (Track, Throwable?) -> Stream? = { _, _ -> null }, private val slow: Long = 12_000L) {
     private object Bridge : Downloader() {
         private val net by lazy { Net.client.newBuilder().callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build() }
         override fun execute(q: org.schabi.newpipe.extractor.downloader.Request): Response {
@@ -42,16 +44,34 @@ class Streams(private val library: Library, private val cache: SongCache, privat
         // A file that would not play may have been deleted by another app: then the song comes from its source again.
         library.data.value.downloads[t.id]?.takeIf { !again || t.source == Source.File }?.let { d -> if (File(d.file).exists() || d.file.startsWith("content:")) return Stream(d.file, d.codec, d.kbps, size = d.size) }
         when (t.source) {
-            Source.File -> return Stream(t.id, t.quality ?: "File")
+            Source.File -> { // Moved, deleted, or on a drive that isn't there. Names of own songs are only looked up where the user lets the app do that.
+                if (again && library.data.value.settings.findCovers && File(t.id).let { it.isAbsolute && !it.exists() }) spare(t, null)?.let { return it }
+                return Stream(t.id, t.quality ?: "File") }
             Source.Radio -> { val url = if (again) Radio.another(t) else t.id; return Stream(url, t.quality ?: "Radio", hls = ".m3u8" in url || t.quality == "HLS") }
-            Source.Archive -> return cache.finished(t.id)?.let { Stream(it.path, t.quality.orEmpty()) } ?: Stream(t.id, t.quality.orEmpty())
-            Source.Server -> return Stream((server() ?: throw Unplayable("Your music server isn't set up")).stream(t.id), t.quality.orEmpty())
+            Source.Archive -> { cache.finished(t.id)?.let { return Stream(it.path, t.quality.orEmpty()) }
+                if (!again) return Stream(t.id, t.quality.orEmpty())
+                // A concert exists once: only an album can also be had elsewhere.
+                if (elsewhere(t.id) && t.album?.id?.startsWith(FreeAlbums.MARK) == true) spare(t, null)?.let { return it }
+                val url = try { Concerts.another(t.id) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                hand(t.id); return Stream(url ?: t.id, t.quality.orEmpty()) }
+            Source.Server -> { val s = server(); if (s == null || again && elsewhere(t.id)) spare(t, null)?.let { return it }
+                if (again) hand(t.id); return Stream((s ?: throw Unplayable("Your music server isn't set up")).stream(t.id), t.quality.orEmpty()) }
             Source.YouTube -> Unit
         }
         val s = library.data.value.settings; val q = if (metered()) s.mobile else s.quality
         if (!again) Quality.entries.filter { it <= q }.forEach { k -> cache.finished("${t.id}:$k")?.let { return Stream(it.path, KEPT, size = it.length()) } }
-        return choose(options(t.id, again), q)
+        if (if (again) elsewhere(t.id) else gone(t.id)) spare(t, null)?.let { return it }
+        var why: Throwable? = null
+        return race(slow, listOf(
+            suspend { try { choose(options(t.id, again), q).also { refused.remove(t.id); if (again) hand(t.id) } } catch (e: CancellationException) { throw e } catch (e: Exception) { why = e; if (e is Unplayable) refused[t.id] = System.nanoTime(); throw e } },
+            suspend { spare(t, why) }))!!
     }
+    /** When a fresh link was last handed out after a break, and which songs their source has refused. */
+    private val handed = java.util.concurrent.ConcurrentHashMap<String, Long>(); private val refused = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private fun hand(id: String) { if (handed.size > 200) handed.clear(); handed[id] = System.nanoTime() }
+    private fun gone(id: String) = refused[id]?.let { System.nanoTime() - it < 1_800_000_000_000L } == true
+    /** A fresh link broke again within moments: the link isn't what is wrong, and another source is asked first. */
+    private fun elsewhere(id: String) = gone(id) || handed[id]?.let { System.nanoTime() - it < 90_000_000_000L } == true
 
     /** Every version of the sound that YouTube has. */
     internal fun forgetOptions(id: String) { synchronized(found) { found.remove(id) } }

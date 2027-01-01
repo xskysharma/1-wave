@@ -57,12 +57,13 @@ object YtMusic {
                 currentCoroutineContext().ensureActive()
                 if (e is HttpError && e.code in 400..499 && e.code !in listOf(403, 429)) throw e
                 // An answer that asks for patience gets patience; only silence leads to the other address.
-                if (e is HttpError) at(HOST, 3, 20) else at(SPARE, 3, 20).also { spareUntil = System.nanoTime() + 300_000_000_000L }
+                val later = if (e is HttpError) try { at(HOST, 3, 20) } catch (x: HttpError) { null } else null
+                later ?: at(SPARE, 3, 20).also { spareUntil = System.nanoTime() + 300_000_000_000L }
             }
         if (own && (visit == null || !known)) visit = r.at("responseContext", "visitorData").str
         return r
     }
-    private suspend fun browse(id: String, params: String? = null) = ask("browse") { put("browseId", id); params?.let { put("params", it) } }
+    private suspend fun browse(id: String, params: String? = null) = Shelved.page("$region:$language:$id:$params") { ask("browse") { put("browseId", id); params?.let { put("params", it) } } }
     private suspend fun more(endpoint: String, token: String) = ask(endpoint, "&ctoken=${Net.enc(token)}&continuation=${Net.enc(token)}") { put("continuation", token) }
 
     // ---- pages
@@ -129,7 +130,7 @@ object YtMusic {
         shelves
     }
     suspend fun explore(): Feed = feed(browse("FEmusic_explore"))
-    suspend fun charts(): Feed = feed(ask("browse") { put("browseId", "FEmusic_charts"); putJsonObject("formData") { putJsonArray("selectedValues") { add(it) } } })
+    suspend fun charts(): Feed = feed(Shelved.page("$region:$language:charts") { ask("browse") { put("browseId", "FEmusic_charts"); putJsonObject("formData") { putJsonArray("selectedValues") { add(it) } } } })
     suspend fun newReleases(): Feed = feed(browse("FEmusic_new_releases"))
     suspend fun moods(): Feed = feed(browse("FEmusic_moods_and_genres"))
     suspend fun page(m: More): Feed = feed(browse(m.browse, m.params))
@@ -201,6 +202,8 @@ object YtMusic {
     fun ways(url: String, size: Int): List<String> { clip.find(url)?.groupValues?.get(1)?.let { id -> val at = "https://i.ytimg.com/vi/$id/"; return ((if (size <= 180) listOf("mqdefault") else if (size <= 720) listOf("hq720", "sddefault") else listOf("maxresdefault", "hq720", "sddefault")).map { "$at$it.jpg" } + sized(url, size) + "${at}hqdefault.jpg").distinct() }
         if ("archive.org/services/img/" in url && "/full/" !in url) return if (size <= 180) listOf(url) else listOf("$url/full/pct:${if (size <= 544) 300 else 600}/0/default.jpg", url)
         if ("/rest/getCoverArt.view" in url) return listOf(url.replace(Regex("size=\\d+"), "size=$size")); return listOf(sized(url, size)) }
+    /** The same picture on another of its servers; null where there is only one. */
+    fun mirror(url: String): String? = listOf("://lh3.googleusercontent.com/" to "://lh4.googleusercontent.com/", "://yt3.googleusercontent.com/" to "://yt3.ggpht.com/", "://yt3.ggpht.com/" to "://yt3.googleusercontent.com/", "://i.ytimg.com/" to "://img.youtube.com/").firstOrNull { it.first in url }?.let { url.replace(it.first, it.second) }
     /** Whether a picture is one that may have black bars above and below. */ fun square(url: String) = clip.containsMatchIn(url) && ("/hqdefault" in url || "/sddefault" in url || "/0.jpg" in url)
     private fun page(e: JsonElement?) = e.first("pageType").str.orEmpty()
     private fun kind(page: String): Kind? = when (page) {

@@ -51,7 +51,9 @@ class Covers(private val p: Platform, private val kept: KeptCovers? = null) : In
         if (own != null && step <= KeptCovers.SIZE) mine()?.let { return it }
         for (w in ways) { val until = gone[w]; if (until != null) { if (System.nanoTime() - until < 0L) continue; gone.remove(w, until) }; val r = ask(w, true); if (r is SuccessResult) { if (YtMusic.square(w)) bars(r, url); held[name(url)] = w; return r }; last = r; when (((r as? ErrorResult)?.throwable as? HttpException)?.response?.code) {
                 400, 404, 410 -> gone[w] = System.nanoTime() + 600_000_000_000L
-                else -> break
+                else -> { // The same picture stands on a second server. When that is silent too, it is the line, and nobody waits for both again for a while.
+                    val m = YtMusic.mirror(w); if (m != null && System.nanoTime() - dark > 0L) { val x = ask(m, true); if (x is SuccessResult) { if (YtMusic.square(w)) bars(x, url); held[name(url)] = m; return x }; dark = System.nanoTime() + 30_000_000_000L }
+                    break }
             } }
         val seen = mutableSetOf<String>()
         for (s in Steps.reversed()) for (w in YtMusic.ways(url, s)) {
@@ -63,7 +65,7 @@ class Covers(private val p: Platform, private val kept: KeptCovers? = null) : In
     private fun bars(r: SuccessResult, url: String) { val k = name(url); if (barred.containsKey(k)) return; barred[k] = runCatching { val b = ImageBitmap(24, 36); CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(b), Size(24f, 36f)) { with(r.image.asPainter(r.request.context)) { draw(size) } }; val m = b.toPixelMap()
         fun row(y: Int) = (0 until 24).maxOf { m[it, y].luminance() }
         listOf(0, 1, 2, 33, 34, 35).all { row(it) < 0.012f } && (6..29).any { row(it) > 0.03f } }.getOrDefault(false) }
-    companion object { private val Steps = listOf(120, 180, 240, 360, 544, 720, 900, 1200, 1600, 2160, 2880)
+    companion object { @Volatile private var dark = System.nanoTime(); private val Steps = listOf(120, 180, 240, 360, 544, 720, 900, 1200, 1600, 2160, 2880)
         fun step(px: Int) = Steps.firstOrNull { it * 1.02f >= px } ?: Steps.last()
         /** What the server has not got. */ private val gone = java.util.concurrent.ConcurrentHashMap<String, Long>()
         private val held = java.util.concurrent.ConcurrentHashMap<String, String>(); private val barred = java.util.concurrent.ConcurrentHashMap<String, Boolean>()

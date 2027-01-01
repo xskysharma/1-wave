@@ -23,7 +23,7 @@ class Extras(private val app: Bbm) {
         app.scope.launch { delay(20_000); while (true) { flush(); delay(600_000) } }
     }
 
-    private suspend fun skip(t: Track) { app.player.state.first { it.playing && !it.waiting }; val l = Skips.of(t, app.player.durationMs).toMutableList()
+    private suspend fun skip(t: Track) { app.player.state.first { it.playing && !it.waiting }; if (app.player.state.value.stream?.from != null) return; val l = Skips.of(t, app.player.durationMs).toMutableList()
         while (l.isNotEmpty()) { val at = app.player.positionMs; if (!app.player.state.value.playing || app.player.state.value.waiting) { delay(300); continue }
             val s = l.firstOrNull { at >= it.from - 60 && at < it.to - 400 }
             // Each part is skipped once: whoever goes back into it wants to hear it.

@@ -141,7 +141,9 @@ enum class SearchKind(val label: String, val params: String?) {
     Artists("Artists", "EgWKAQIgAWoKEAkQChAFEAMQBA=="), Playlists("Playlists", "Eg-KAQwIABAAGAAgACgBMABqChAEEAMQCRAFEAo="),
 }
 data class Suggestions(val words: List<String>, val hits: List<Entry>)
-data class Results(val top: Entry?, val entries: List<Entry>, val next: String? = null)
+data class Results(val top: Entry?, val entries: List<Entry>, val next: String? = null,
+    /** Found without YouTube Music, which didn't answer. */
+    val spare: Boolean = false)
 
 @Serializable data class Word(val start: Long, val end: Long, val text: String)
 @Serializable data class Line(val start: Long, val end: Long, val text: String, val words: List<Word> = emptyList())

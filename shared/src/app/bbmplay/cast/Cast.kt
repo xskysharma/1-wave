@@ -81,6 +81,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
     override fun pause() { far?.pause() ?: home.pause() }
     override fun seek(ms: Long) { far?.seek(ms) ?: home.seek(ms) }
     override fun sound(s: SoundSettings) { speed = s.speed; home.sound(s); far?.pace() }
+    override fun through(on: Boolean) = home.through(on)
     override fun level(track: Track, lufs: Double?) = home.level(track, lufs)
     override fun whole(p: Playable): Decoded? = if (far != null) null else home.whole(p)
     override fun release() { join?.cancel(); far?.bye(true); far = null; home.release() }
@@ -205,7 +206,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
                 val head = open().use { c -> val b = java.nio.ByteBuffer.allocate(4096); while (b.hasRemaining() && c.read(b) >= 0) { /* on */ }; b.array().copyOf(b.position()) }
                 val k = Larder.kind(head, known); return@runInterruptible if (k == null) decoded(u) else item(f.put { Larder.of(open, k) }, k) }
             // It comes in through the app's own cache, as if it were played here.
-            val k = key(p.track); val e = cache.get(k, s.url, s.headers); e.hold()
+            val k = s.key ?: key(p.track); val e = cache.get(k, s.url, s.headers); e.hold()
             try { val b = ByteArray(4096); var n = 0; while (n < b.size) { val r = e.read(n.toLong(), b, n, b.size - n); if (r < 0) break; n += r }
                 val type = Larder.kind(b.copyOf(n), known); val raw = f.put { Larder.of(cache.get(k, s.url, s.headers), type ?: "application/octet-stream") }
                 if (type == null || wave) decoded(raw) else item(raw, type) } finally { e.drop() } } }

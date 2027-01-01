@@ -27,6 +27,14 @@ object Concerts {
         Tile(Card(Kind.Concert, id, who, listOfNotNull(x["venue"].str, x["date"].str?.take(10)).joinToString(" • ").ifEmpty { x["title"].str.orEmpty() }, cover(id)))
     }
 
+    /** The same file straight from one of the machines that hold it, each time another: the Archive's front door is what fails most often. Null when it can't be told. */
+    suspend fun another(url: String): String? { val rest = url.removePrefix("$HOST/download/").takeIf { it != url } ?: return null
+        val at = places(Net.json("$HOST/metadata/${rest.substringBefore('/')}", tries = 1, seconds = 8)); if (at.isEmpty()) return null
+        return at[turn.getAndIncrement().mod(at.size)] + "/" + rest.substringAfter('/') }
+    private val turn = java.util.concurrent.atomic.AtomicInteger()
+    internal fun places(d: kotlinx.serialization.json.JsonElement?): List<String> { val dir = d["dir"].str
+        return (d.at("alternate_locations", "workable").list.map { it["server"].str to it["dir"].str } + (d["workable_servers"].list.map { it.str } + d["d1"].str + d["d2"].str).map { it to dir })
+            .filter { (s, p) -> s?.endsWith(".archive.org") == true && p?.startsWith("/") == true }.map { (s, p) -> "https://$s$p" }.distinct() }
     suspend fun open(card: Card): Collection = read(card, Net.json("$HOST/metadata/${card.id.removePrefix(FreeAlbums.MARK)}", tries = 2))
     /** So that the tenth song comes after the second, also where the numbers have no zeros in front. */
     private fun natural(name: String) = Regex("\\d+").replace(name) { it.value.padStart(12, '0') }

@@ -138,7 +138,22 @@ class Bbm(val platform: Platform) {
         return serverNow
     }
     val songs = SongCache(File(platform.cache, "songs"), scope) { library.data.value.settings.cacheMb.toLong() shl 20 }
-    val streams = Streams(library, songs, platform::metered, platform::second, ::server).also { songs.renew = it::renewed }
+    val streams = Streams(library, songs, platform::metered, platform::second, ::server, spare = { t, why -> spares.of(t, why) }).also { songs.renew = it::renewed }
+    /** The same recordings from elsewhere, for when a source fails. */
+    private val spares: Spares by lazy { Spares({ t -> val d = library.data.value; val x = Match.core(t.title)
+            d.downloads.values.filter { Match.core(it.track.title) == x && (File(it.file).exists() || it.file.startsWith("content:")) }.map { it.track to Stream(it.file, it.codec, it.kbps, size = it.size) } + own.orEmpty().filter { Match.core(it.title) == x }.map { it to Stream(it.id, it.quality ?: "File") } },
+        ::server, { t -> YtMusic.candidates(Import.Wanted(t.title, t.artist, t.seconds, album = t.album?.name.orEmpty())).map { it.track } },
+        { t -> val s = library.data.value.settings; val q = if (platform.metered()) s.mobile else s.quality; Streams.choose(streams.options(t.id), q).copy(key = "${t.id}:$q") }) }
+    /** The search goes on without YouTube Music: in the user's own music and in the open collections. */
+    suspend fun search(text: String, kind: SearchKind): Results = race(10_000L, listOf(suspend { YtMusic.search(text, kind) }, suspend { elsewhere(text, kind) }))!!
+    private suspend fun elsewhere(text: String, kind: SearchKind): Results? = coroutineScope {
+        val w = Match.plain(text); val d = library.data.value
+        fun <T> ask(f: suspend () -> List<T>) = async { try { withTimeoutOrNull(8_000L) { f() } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }.orEmpty() }
+        val songs = kind == SearchKind.All || kind == SearchKind.Songs; val albums = kind == SearchKind.All || kind == SearchKind.Albums
+        val mine = if (!songs || w.isEmpty()) emptyList() else withContext(Dispatchers.Default) { (d.downloads.values.map { it.track } + own.orEmpty() + d.liked + d.recent).filter { w in Match.plain("${it.title} ${it.artist} ${it.title}") } }.take(40)
+        val far = ask { if (songs) server()?.search(text).orEmpty() else emptyList() }; val free = ask { if (albums) FreeAlbums.search(text) else emptyList() }; val live = ask { if (albums) Concerts.search(text) else emptyList() }
+        val l = ((mine + far.await()).map { Song(it) } + free.await() + live.await()).distinctBy { it.key }
+        if (l.isEmpty()) null else { Shelved.stoodIn.incrementAndGet(); Results(null, l, spare = true) } }
     /** Sends the music to televisions and speakers at home. */
     val cast = app.bbmplay.cast.Cast(platform.engine(songs, streams::key), platform, songs, streams::key, scope) { t -> t.art?.let { a -> if (a.startsWith("http")) app.bbmplay.ui.resolveArt(this, a, 1000) else a } ?: app.bbmplay.ui.resolveArt(this, t.art, 1000) }
     val engine: Engine = cast

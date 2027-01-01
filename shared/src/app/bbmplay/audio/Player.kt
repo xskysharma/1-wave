@@ -5,7 +5,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 /** The sound of a song, found and ready to be played. */
-data class Stream(val url: String, val codec: String, val kbps: Int = 0, val headers: Map<String, String> = emptyMap(), val until: Long = Long.MAX_VALUE, val size: Long = 0, val hls: Boolean = false) {
+data class Stream(val url: String, val codec: String, val kbps: Int = 0, val headers: Map<String, String> = emptyMap(), val until: Long = Long.MAX_VALUE, val size: Long = 0, val hls: Boolean = false,
+    /** Its name in the cache when it isn't the song's own file, and the place that stands in for the song's own source. */
+    val key: String? = null, val from: String? = null) {
     val local get() = !url.startsWith("http")
 }
 /** A song ready to be played, and how the one before goes over into it. */
@@ -59,6 +61,8 @@ interface Engine {
     /** How loud another device is that plays in this one's place; null when the sound comes from here. */
     val level: Float? get() = null
     fun sound(s: SoundSettings)
+    /** Whether short sounds of other apps only make the music quieter, instead of pausing it. Calls always pause it. */
+    fun through(on: Boolean) {}
     fun level(track: Track, lufs: Double?)
     /** The song for close listening, once all of it is on this device. Null until then. */
     fun whole(p: Playable): Decoded? = null
@@ -130,6 +134,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
         engine.listener = this
         engine.sound(library.data.value.sound); engine.volume(library.data.value.settings.volume)
         scope.launch { library.data.map { it.sound }.distinctUntilChanged().drop(1).collect { old -> engine.sound(old) } }
+        scope.launch { library.data.map { it.settings.playThrough }.distinctUntilChanged().collect { engine.through(it) } }
         scope.launch { library.data.map { Automix.allowed(it.sound) }.distinctUntilChanged().drop(1).collect { if (prepared != null) again() } }
         // The end of a repeated part is met more closely than the second below could.
         scope.launch { _loop.collectLatest { l -> val b = l?.b ?: return@collectLatest
@@ -149,7 +154,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
             val stuck = engine.playing && at == lastPosition && (engine.waiting || queue.value.current?.live == false)
             stalled = if (stuck) stalled + 1 else 0
             lastPosition = at
-            if (stalled >= 30) {
+            if (stalled >= 12) {
                 stalled = 0
                 queue.value.current?.let { stopped(it, "Playback stalled. Press play to reconnect.", it.source != Source.File) }
                 continue
@@ -210,7 +215,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
                 _state.update { it.copy(stream = s) }
                 sync(); remember()
                 if (_queue.value.upNext.isEmpty() && grows && t.source == Source.YouTube) grow()
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { currentCoroutineContext().ensureActive(); stopped(t, e.message ?: "This song can't be played", e !is Unplayable && t.source != Source.File) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { currentCoroutineContext().ensureActive(); stopped(t, e.message ?: "This song can't be played", e !is Unplayable && t.source != Source.File, asked = true) }
         }
     }
 
@@ -362,15 +367,18 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
         growing?.takeIf { it.isActive }?.let { g -> scope.launch { g.join(); if (!g.isCancelled) then() }; return }
         val seed = _queue.value.tracks.lastOrNull { it.source == Source.YouTube } ?: return
         growing = scope.launch {
-            val fresh = ArrayList<Track>()
+            val fresh = ArrayList<Track>(); var asked = 0
             // Songs in other languages than the chosen ones are left out; when little remains, the next part is asked for.
             for (round in 0..3) {
                 val got = runCatching { withContext(Dispatchers.Default) { similar(seed.id, station) } }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: break
-                station = got.next
+                station = got.next; asked++
                 val have = (_queue.value.tracks + fresh).mapTo(HashSet()) { it.id }
                 fresh += withContext(Dispatchers.Default) { val d = library.data.value; val tongues = Tongues.chosen(d.settings); val own = root?.let { Tongues.of(it, d)?.tongue }; library.taste().order(got.tracks.filter { it.id !in have && Tongues.fits(it, d, tongues, own) }) }
                 if (fresh.size >= 5 || station == null) break
             }
+            // Nobody can be asked: songs that are kept on this device go on.
+            if (fresh.isEmpty() && asked == 0) { val d = library.data.value; val have = _queue.value.tracks.takeLast(60).mapTo(HashSet()) { it.id }; val tongues = Tongues.chosen(d.settings)
+                fresh += withContext(Dispatchers.Default) { library.taste().order(d.downloads.values.map { it.track }.filter { it.id !in have && Tongues.fits(it, d, tongues, null) }.shuffled()).take(5) } }
             if (fresh.isEmpty() || !grows) return@launch
             if (!first) fresh.mapTo(grown) { it.id }
             _queue.update { it.copy(tracks = it.tracks + fresh) }; order = order + fresh; remember(); then(); ahead()
@@ -417,7 +425,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
     override fun failed(track: Track, message: String) = stopped(track, message, false)
     override fun broke(track: Track, message: String) = stopped(track, message, true)
     override fun silenced() { scope.launch { if (_state.value.playing) pause() } }
-    private fun stopped(track: Track, message: String, line: Boolean) {
+    private fun stopped(track: Track, message: String, line: Boolean, asked: Boolean = false) {
         val token = generation
         scope.launch {
             if (token != generation || rest || track.id != _queue.value.current?.id) return@launch
@@ -437,6 +445,8 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
             // Fetched anew it stops at the very same place, close to the end: the song is shorter than its listing says, and over.
             val end = track.expectedEnd(durationMs)
             if (_state.value.playing && !line && !track.live && at > 0 && kotlin.math.abs(at - retryPoint) < 3000 && end - at in 0..20_000) { generation++; coming = null; over(); return@launch }
+            // The new link is no better. Once more: now the same recording is looked for elsewhere.
+            if (_state.value.playing && !line && !asked && !track.live && track.source != Source.File && spare < 1) { spare++; start(at); return@launch }
             // Only the listener may skip an unavailable song. Pause at the last
             // position and let Play request a fresh source even for repeat-one.
             generation++
