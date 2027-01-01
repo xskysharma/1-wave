@@ -520,7 +520,7 @@ class Nav {
 /** A place where songs can be kept. */
 data class Place(val id: String, val name: String, val about: String = "", val free: Long = -1)
 /** What the system shows of the songs on their way: taskbar, dock, notification. */
-data class Loading(val left: Int, val name: String, val share: Float, val speed: Long, val paused: Boolean, val update: Boolean = false)
+data class Loading(val left: Int, val name: String, val share: Float, val speed: Long, val paused: Boolean, val update: Boolean = false, /** What it waits for. */ val why: String? = null)
 
 /** The names of all sounds that can be chosen with one touch, and what each does to the present one. */
 fun Bbm.sounds(): List<String> = Presets.equaliser.keys.toList() + library.data.value.sounds.map { it.name }
@@ -534,15 +534,17 @@ fun Bbm.inCar(on: Boolean) { car = on; val d = library.data.value; val x = d.set
 /** Songs to keep: a few side by side, each with its size, speed and time left; every one can be stopped and taken up again. */
 class Downloads(private val app: Bbm) {
     enum class At { Waiting, Finding, Loading, Writing, Paused, Failed }
-    data class Job(val track: Track, val at: At = At.Waiting, val got: Long = 0, val total: Long = 0, val speed: Long = 0, val why: String? = null) {
+    data class Job(val track: Track, val at: At = At.Waiting, val got: Long = 0, val total: Long = 0, val speed: Long = 0, val why: String? = null, /** How often it found no connection, and when it asks again. */ val tries: Int = 0, val after: Long = 0, /** Nothing has come in for some seconds. */ val stuck: Boolean = false) {
         val progress: Float get() = if (total <= 0) 0f else (got.toFloat() / total).coerceIn(0f, 1f)
         val failed: String? get() = why.takeIf { at == At.Failed }; val seconds: Long get() = if (speed <= 0 || total <= 0) -1 else (total - got) / speed
         val busy get() = at == At.Finding || at == At.Loading || at == At.Writing; val open get() = at != At.Failed && at != At.Paused
-        /** "3.1 of 8.4 MB • 1.2 MB/s • 5 s" */
-        val words: String get() = when (at) { At.Waiting -> "Waiting"; At.Finding -> "Looking for the best sound"; At.Writing -> "Writing names and cover • ${mb(total)}"; At.Failed -> why ?: "Didn't work"; At.Paused -> if (total > 0) "Paused • ${mb(got)} of ${mb(total)}" else "Paused"
-            At.Loading -> listOfNotNull(if (total > 0) "${mb(got, false)} of ${mb(total)}" else null, if (speed > 0) "${mb(speed)}/s" else null, seconds.takeIf { it >= 0 }?.let { if (it < 60) "$it s" else "${it / 60} min" }).joinToString(" • ") }
+        private val much get() = if (total > 0) "${mb(got, got < 100 shl 10)} of ${mb(total)}" else null
+        /** "3.1 of 8.4 MB • 5 s left" */
+        val words: String get() = when (at) { At.Waiting -> listOfNotNull(if (tries > 0) "Waiting for a connection" else "In line", much.takeIf { got > 0 }).joinToString(" • "); At.Finding -> if (tries > 0) "Waiting for a connection" else "Finding the best sound"; At.Writing -> "Almost done"; At.Failed -> why ?: "Didn't work"; At.Paused -> listOfNotNull("Paused", much).joinToString(" • ")
+            At.Loading -> if (stuck || tries > 0) listOfNotNull("Waiting for a connection", much).joinToString(" • ") else listOfNotNull(much ?: "Starting", seconds.takeIf { it >= 0 }?.let(::span)).joinToString(" • ") }
     }
-    companion object { fun mb(b: Long, unit: Boolean = true): String = when { b >= 1L shl 30 -> "%.1f".format(java.util.Locale.ROOT, b / 1073741824.0) + if (unit) " GB" else ""; b >= 100L shl 20 -> "${b shr 20}" + if (unit) " MB" else ""; b >= 100 shl 10 || !unit -> "%.1f".format(java.util.Locale.ROOT, b / 1048576.0) + if (unit) " MB" else ""; else -> "${b shr 10} KB" } }
+    companion object { /** How long it still takes. */ fun span(s: Long) = if (s < 60) "${s.coerceAtLeast(1)} s left" else if (s < 3600) "${(s + 30) / 60} min left" else "${s / 3600} h ${s / 60 % 60} min left"
+        fun mb(b: Long, unit: Boolean = true): String = when { b >= 1L shl 30 -> "%.1f".format(java.util.Locale.ROOT, b / 1073741824.0) + if (unit) " GB" else ""; b >= 100L shl 20 -> "${b shr 20}" + if (unit) " MB" else ""; b >= 100 shl 10 || !unit -> "%.1f".format(java.util.Locale.ROOT, b / 1048576.0) + if (unit) " MB" else ""; else -> "${b shr 10} KB" } }
     val jobs = mutableStateListOf<Job>()
     /** What has arrived since the app was opened, the newest first. */
     val fresh = mutableStateListOf<String>()
@@ -552,8 +554,16 @@ class Downloads(private val app: Bbm) {
     var shown by mutableStateOf(false)
     private val work = HashMap<String, kotlinx.coroutines.Job>(); private val parts = HashMap<String, SongCache.Entry>(); private var told = false; private var later: kotlinx.coroutines.Job? = null; private var guard: kotlinx.coroutines.Job? = null
     val speed: Long get() = jobs.sumOf { it.speed }; val left: Int get() = jobs.count { it.open }
-    /** All of it together, the finished ones of this round included. */
-    private var round = 0; val share: Float get() { val n = round + jobs.size; return if (n == 0) 1f else (round + jobs.sumOf { it.progress.toDouble() }.toFloat()) / n }
+    /** Songs of this round that have arrived. */
+    var round by mutableIntStateOf(0); private set
+    /** All of it together, the finished ones of this round included. What failed is told apart, and holds nothing up. */
+    val share: Float get() { val l = jobs.filter { it.at != At.Failed }; val n = round + l.size; return if (n == 0) (if (jobs.isEmpty()) 1f else 0f) else (round + l.sumOf { it.progress.toDouble() }.toFloat()) / n }
+    /** Everything waits for Wi-Fi, as the user wished. */
+    var wifi by mutableStateOf(false); private set
+    /** Nothing moves, because there is no connection. */
+    val cut: Boolean get() = jobs.any { it.stuck || it.at == At.Waiting && it.tries > 0 } && jobs.none { it.busy && !it.stuck && it.tries == 0 }
+    /** Time until the last one is here, or -1. A song whose size is not known yet counts like the others. */
+    val seconds: Long get() { val l = jobs.filter { it.open }; val known = l.filter { it.total > 0 }; val v = speed; if (v <= 0 || known.isEmpty()) return -1; val usual = known.sumOf { it.total } / known.size; return l.sumOf { if (it.total > 0) it.total - it.got else usual } / v }
     fun has(id: String) = app.library.data.value.downloads.containsKey(id)
     fun add(all: List<Track>) {
         val l = all.filter { it.rights?.save != false }
@@ -564,35 +574,45 @@ class Downloads(private val app: Bbm) {
         jobs.removeAll { j -> new.any { it.id == j.track.id } }; jobs += new.map { Job(it) }; note(); run()
     }
     /** What was still on its way when the app was closed. */
-    fun resume() { val l = app.library.data.value.waiting.filter { !has(it.id) && jobs.none { j -> j.track.id == it.id } }; if (l.isNotEmpty()) { jobs += l.map { Job(it) }; run() } }
-    private fun note() = app.library.waiting(jobs.map { it.track })
+    fun resume() { val l = app.library.data.value.waiting.filter { !has(it.id) && jobs.none { j -> j.track.id == it.id } }.distinctBy { it.id }; if (l.isEmpty()) return; val rest = app.library.data.value.resting
+        jobs += l.map { Job(it, if (it.id in rest) At.Paused else At.Waiting) }; run()
+        // How far each had come before.
+        app.scope.launch { val half = withContext(Dispatchers.IO) { app.songs.halves() }; if (half.isNotEmpty()) for (j in jobs.toList()) if (j.total <= 0) half.firstOrNull { it.key.startsWith("dl:${j.track.id}:") }?.let { h -> set(j.track.id) { if (it.total > 0) it else it.copy(got = h.got, total = h.length) } } } }
+    private fun note() = app.library.waiting(jobs.map { it.track }, jobs.filter { it.at == At.Paused }.mapTo(HashSet()) { it.track.id })
     private fun set(id: String, f: (Job) -> Job) { val i = jobs.indexOfFirst { it.track.id == id }; if (i >= 0) jobs[i] = f(jobs[i]) }
     private fun leave(id: String) { work.remove(id)?.cancel(); parts.remove(id)?.let { it.halted = false; it.drop() } }
-    fun cancel(id: String) { parts[id]?.close(); leave(id); jobs.removeAll { it.track.id == id }; note(); run() }
-    fun clear() { jobs.toList().forEach { parts[it.track.id]?.close(); leave(it.track.id) }; jobs.clear(); note(); tell() }
-    fun pause(id: String) { work.remove(id)?.cancel(); parts[id]?.halted = true; set(id) { it.copy(at = At.Paused, speed = 0) }; run() }
-    fun go(id: String) { set(id) { it.copy(at = At.Waiting, why = null) }; run() }
-    fun first(id: String) { val i = jobs.indexOfFirst { it.track.id == id }; if (i > 0) { val j = jobs.removeAt(i); jobs.add(0, j); if (!j.busy) { jobs.lastOrNull { it.busy }?.let { x -> work.remove(x.track.id)?.cancel(); parts[x.track.id]?.halted = true; set(x.track.id) { it.copy(at = At.Waiting, speed = 0) } }; go(id) } } }
-    fun pauseAll() { jobs.filter { it.open && it.at != At.Writing }.forEach { j -> work.remove(j.track.id)?.cancel(); parts[j.track.id]?.halted = true; set(j.track.id) { it.copy(at = At.Paused, speed = 0) } }; tell() }
-    fun retry() { val failed = jobs.any { it.at == At.Failed }; jobs.toList().filter { if (failed) it.at == At.Failed else it.at == At.Paused }.forEach { j -> set(j.track.id) { it.copy(at = At.Waiting, why = null) } }; run() }
-    private fun tell() = app.platform.loading(if (jobs.none { it.at != At.Failed }) null else { val j = jobs.firstOrNull { it.busy } ?: jobs.first { it.at != At.Failed }; Loading(left, j.track.title, share, speed, jobs.none { it.open }) })
-    private fun run() { tell(); val s = app.library.data.value.settings
+    private fun discard(ids: Set<String>) { app.scope.launch(Dispatchers.IO) { app.songs.discard { k -> k.startsWith("dl:") && ids.any { k.startsWith("dl:$it:") } } } }
+    fun cancel(id: String) { parts[id]?.close(keep = false); leave(id); discard(setOf(id)); jobs.removeAll { it.track.id == id }; note(); run() }
+    fun clear() { jobs.toList().forEach { parts[it.track.id]?.close(keep = false); leave(it.track.id) }; discard(jobs.mapTo(HashSet()) { it.track.id }); jobs.clear(); note(); tell() }
+    fun pause(id: String) { work.remove(id)?.cancel(); parts[id]?.halted = true; set(id) { it.copy(at = At.Paused, speed = 0, stuck = false) }; note(); run() }
+    fun go(id: String) { set(id) { it.copy(at = At.Waiting, why = null, tries = 0, after = 0) }; note(); run() }
+    fun first(id: String) { val i = jobs.indexOfFirst { it.track.id == id }; if (i > 0) { val j = jobs.removeAt(i); jobs.add(0, j); if (!j.busy) { if (jobs.count { it.busy } >= app.library.data.value.settings.downloadMany.coerceIn(1, 4)) jobs.lastOrNull { it.at == At.Finding || it.at == At.Loading }?.let { x -> work.remove(x.track.id)?.cancel(); parts[x.track.id]?.halted = true; set(x.track.id) { it.copy(at = At.Waiting, speed = 0, stuck = false) } }; go(id) } } }
+    fun pauseAll() { jobs.filter { it.open && it.at != At.Writing }.forEach { j -> work.remove(j.track.id)?.cancel(); parts[j.track.id]?.halted = true; set(j.track.id) { it.copy(at = At.Paused, speed = 0, stuck = false) } }; note(); tell() }
+    /** Everything that rests goes on, and what failed is tried once more. */
+    fun retry() { jobs.filter { !it.open || it.at == At.Waiting }.forEach { j -> set(j.track.id) { it.copy(at = At.Waiting, why = null, tries = 0, after = 0) } }; note(); run() }
+    private fun tell() = app.platform.loading(if (jobs.none { it.at != At.Failed }) null else { val j = jobs.firstOrNull { it.busy } ?: jobs.first { it.at != At.Failed }; Loading(left, j.track.title, share, speed, jobs.none { it.open }, why = if (wifi) "Waiting for Wi-Fi" else if (cut) "Waiting for a connection" else null) })
+    private fun run() { val s = app.library.data.value.settings; wifi = s.downloadWifi && app.platform.metered() && jobs.any { it.at == At.Waiting }; tell()
         if (s.downloadWifi && app.platform.metered()) { if (jobs.any { it.at == At.Waiting }) { if (!told) { told = true; app.say("Downloads wait for Wi-Fi") }; later?.cancel(); later = app.scope.launch { delay(15_000); run() } }; return }
-        told = false; while (jobs.count { it.busy } < s.downloadMany.coerceIn(1, 4)) { val j = jobs.firstOrNull { it.at == At.Waiting } ?: break; set(j.track.id) { it.copy(at = At.Finding) }; start(j.track) }; watch() }
+        told = false; while (jobs.count { it.busy } < s.downloadMany.coerceIn(1, 4)) { val now = System.currentTimeMillis(); val j = jobs.firstOrNull { it.at == At.Waiting && it.after <= now } ?: break; set(j.track.id) { it.copy(at = At.Finding) }; start(j.track) }; watch()
+        // Those that found no connection ask again a little later.
+        again?.cancel(); jobs.filter { it.at == At.Waiting && it.after > 0 }.minOfOrNull { it.after }?.let { at -> again = app.scope.launch { delay((at - System.currentTimeMillis()).coerceAtLeast(500)); run() } } }
+    private var again: kotlinx.coroutines.Job? = null; private var shownAt = 0L
     /** Wi-Fi can go while songs are on their way. Then they wait where they are instead of going on over mobile data. */
     private fun watch() { if (guard?.isActive == true) return; guard = app.scope.launch { while (jobs.any { it.busy }) { delay(2_000)
-        if (app.library.data.value.settings.downloadWifi && app.platform.metered()) { jobs.filter { it.at == At.Finding || it.at == At.Loading }.forEach { j -> work.remove(j.track.id)?.cancel(); parts[j.track.id]?.halted = true; set(j.track.id) { it.copy(at = At.Waiting, speed = 0) } }; if (jobs.any { it.at == At.Waiting }) run() } } } }
+        if (app.library.data.value.settings.downloadWifi && app.platform.metered()) { jobs.filter { it.at == At.Finding || it.at == At.Loading }.forEach { j -> work.remove(j.track.id)?.cancel(); parts[j.track.id]?.halted = true; set(j.track.id) { it.copy(at = At.Waiting, speed = 0, stuck = false) } }; if (jobs.any { it.at == At.Waiting }) run() } } } }
     private fun start(t: Track) { work[t.id] = app.scope.launch { try {
         val s = if (t.source == Source.YouTube) {
             val options = app.streams.options(t.id).filterNot { it.hls }
             if (options.isEmpty()) throw java.io.IOException("Only streaming is available for this track")
             Streams.choose(options, app.library.data.value.settings.downloads)
         } else app.streams.of(t)
-        val e = if (s.local) null else (parts[t.id]?.takeIf { it.error == null } ?: app.songs.get("dl:${t.id}:${s.codec}:${s.kbps}", s.url, s.headers).also { n -> n.hold(); parts.put(t.id, n)?.drop() }).also { it.halted = false }
+        val key = "dl:${t.id}:${s.codec}:${s.kbps}"
+        // After a pause the quality may have been changed: then it is another file.
+        val e = if (s.local) null else (parts[t.id]?.takeIf { it.error == null && it.key == key } ?: app.songs.get(key, s.url, s.headers).also { n -> n.hold(); parts.put(t.id, n)?.drop() }).also { it.halted = false }
         // The speed is what came in over the last few seconds, so that the number stands still enough to be read.
-        val seen = ArrayDeque<Pair<Long, Long>>(); var last = 0L
-        val f = e?.whole { val now = System.currentTimeMillis(); val g = e.got; seen.addLast(now to g); while (seen.size > 2 && now - seen.first().first > 4000) seen.removeFirst(); val dt = now - seen.first().first; val v = if (dt < 400) 0 else (g - seen.first().second) * 1000 / dt; set(t.id) { it.copy(at = At.Loading, got = g, total = e.length.coerceAtLeast(0), speed = v) }; if (now - last > 700) { last = now; tell() } } ?: File(s.url)
-        set(t.id) { it.copy(at = At.Writing, got = f.length(), total = f.length(), speed = 0) }
+        val seen = ArrayDeque<Pair<Long, Long>>(); var most = 0L; var grew = System.currentTimeMillis()
+        val f = e?.whole { val now = System.currentTimeMillis(); val g = e.got; if (g > most) { most = g; grew = now }; seen.addLast(now to g); while (seen.size > 2 && now - seen.first().first > 4000) seen.removeFirst(); val dt = now - seen.first().first; val v = if (dt < 400) 0 else (g - seen.first().second) * 1000 / dt; set(t.id) { it.copy(at = At.Loading, got = g, total = e.length.coerceAtLeast(0), speed = v, stuck = now - grew > 6000, tries = if (v > 0) 0 else it.tries) }; if (now - shownAt > 900) { shownAt = now; tell() } } ?: File(s.url)
+        set(t.id) { it.copy(at = At.Writing, got = f.length(), total = f.length(), speed = 0, stuck = false) }
         val details = if (t.flac || s.codec.contains("FLAC", true)) withContext(Dispatchers.IO) {
             if (t.source == Source.Server) {
                 f.inputStream().use { serverFlacDetails(it) }
@@ -601,24 +621,31 @@ class Downloads(private val app: Bbm) {
         } else null
         val track = if (details != null) t.copy(quality = details) else t
         val at = app.platform.store(f, track, s.codec, app.library.data.value.settings.downloadPlace)
-        app.library.downloaded(Downloaded(track, at, f.length(), if (track.lossless) track.quality!! else s.codec, s.kbps, System.currentTimeMillis())); work.remove(t.id); leave(t.id); jobs.removeAll { it.track.id == t.id }; round++; fresh.remove(t.id); fresh.add(0, t.id); note(); app.scope.launch { app.covers.keep(track.art) }
-        if (jobs.isEmpty()) { done = t; app.platform.loaded(t, round); app.scope.launch { delay(2600); if (done === t) done = null }; if (jobs.isEmpty()) round = 0 }; run()
+        app.library.downloaded(Downloaded(track, at, f.length(), if (track.lossless) track.quality!! else s.codec, s.kbps, System.currentTimeMillis())); work.remove(t.id); leave(t.id); jobs.removeAll { it.track.id == t.id }; round++; fresh.remove(t.id); fresh.add(0, t.id); note(); discard(setOf(t.id)); app.scope.launch { app.covers.keep(track.art) }
+        // The line is there: nobody has to wait any longer.
+        jobs.filter { it.at == At.Waiting && it.after > 0 }.forEach { j -> set(j.track.id) { it.copy(after = 0) } }
+        if (jobs.none { it.at != At.Failed }) { done = t; app.platform.loaded(t, round); app.scope.launch { delay(2600); if (done === t) done = null }; if (jobs.isNotEmpty()) lost(); round = 0 }; run()
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
         currentCoroutineContext().ensureActive()
         val status = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<HttpError>().firstOrNull()?.code
         if (status in listOf(401, 403, 404, 410) && t.source == Source.YouTube) app.streams.forgetOptions(t.id)
         work.remove(t.id)
+        val was = parts[t.id]
         leave(t.id)
+        // Without a connection a whole list would fail in a moment. It waits instead, and asks again for about ten minutes.
+        val n = jobs.firstOrNull { it.track.id == t.id }?.tries ?: 0
+        if (status == null && Streams.offline(e) && n < 12) { set(t.id) { it.copy(at = At.Waiting, speed = 0, stuck = false, tries = n + 1, after = System.currentTimeMillis() + minOf(60, 5 shl n.coerceAtMost(4)) * 1000L) }; run(); return@launch }
         val message = when (status) {
             401, 403 -> if (t.source == Source.Server) "Your music server refused it ($status). Check the password in Settings" else "It was refused for now ($status). Try again in a few minutes"
             404, 410 -> "The song has moved ($status). Try again to look for it anew"
             429 -> "Too many downloads at once. Try again in a few minutes"
             else -> inWords(e, "It didn't arrive. Try again")
         }
-        set(t.id) { it.copy(at = At.Failed, why = message, speed = 0, got = 0, total = 0) }
-        if (jobs.none { it.open }) app.say("Check Downloads for unfinished songs")
+        set(t.id) { it.copy(at = At.Failed, why = message, speed = 0, stuck = false, got = was?.got ?: 0, total = was?.length?.coerceAtLeast(0) ?: 0) }
+        if (jobs.none { it.open }) { lost(); if (jobs.none { it.at == At.Paused }) round = 0 }
         run()
     } } }
+    private fun lost() { val n = jobs.count { it.at == At.Failed }; if (n > 0) app.say(if (n == 1) "One song didn't arrive. Look in Downloads" else "$n songs didn't arrive. Look in Downloads") }
     /** Songs that an earlier version downloaded get their covers too, without being downloaded again. */
     suspend fun fetchCovers() { var missed = 0
         for (t in app.library.data.value.downloads.values.map { it.track }) { val art = t.art?.takeIf { it.startsWith("http") } ?: continue; if (app.covers.of(art) != null) continue

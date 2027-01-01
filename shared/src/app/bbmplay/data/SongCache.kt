@@ -12,11 +12,25 @@ import java.util.BitSet
  * skipping forward doesn't wait for what lies between. A finished one plays again without the network.
  */
 class SongCache(private val dir: File, private val scope: CoroutineScope, private val limit: () -> Long) {
-    companion object { const val PIECE = 256 * 1024; private const val SIP = 16 * 1024; /** How long a song that has begun waits for the network to come back. */ private const val PATIENCE = 180_000L }
+    companion object { const val PIECE = 256 * 1024
+        private fun count(l: Long) = ((l + PIECE - 1) / PIECE).toInt()
+        /** Bytes in the pieces that are here; the last piece is shorter. */
+        private fun held(have: BitSet, length: Long): Long { val n = count(length); return have.cardinality().toLong() * PIECE - if (n > 0 && have[n - 1]) n.toLong() * PIECE - length else 0 }
+        private const val SIP = 16 * 1024; /** How long a song that has begun waits for the network to come back. */ private const val PATIENCE = 180_000L }
     private val open = HashMap<String, Entry>()
     /** Finds a new link to the same file when the old one has run out while the song was still coming in. */
     @Volatile var renew: (suspend (String) -> app.bbmplay.audio.Stream?)? = null
-    init { dir.mkdirs(); dir.listFiles()?.forEach { if (it.name.endsWith(".part")) it.delete() } }
+    // Half a song is kept only for a download, and only as long as somebody may still come back for it.
+    init { dir.mkdirs(); val all = dir.listFiles().orEmpty(); val old = System.currentTimeMillis() - 14 * 86_400_000L; val maps = all.filter { it.name.endsWith(".map") && it.lastModified() > old }.mapTo(HashSet()) { it.name.removeSuffix(".map") }; val parts = all.filter { it.name.endsWith(".part") }.mapTo(HashSet()) { it.name.removeSuffix(".part") }
+        all.forEach { val n = it.name.substringBeforeLast('.'); if (it.name.endsWith(".part") && n !in maps || it.name.endsWith(".map") && (n !in maps || n !in parts) || it.name.endsWith(".new")) it.delete() } }
+
+    /** What is here of a download that has not come in whole: its key, its length and the pieces. */
+    class Left(val key: String, val length: Long, val have: BitSet) { val got get() = held(have, length) }
+    private fun left(f: File): Left? = runCatching { val l = f.readLines(); val n = l[1].toLong(); val b = BitSet(); l[2].forEachIndexed { i, c -> if (c == '1') b.set(i) }; Left(l[0], n, b).takeIf { n > 0 && l[2].length == count(n) } }.getOrNull()
+    /** All downloads that stopped half way, also those from before the app was closed. */
+    fun halves(): List<Left> = dir.listFiles()?.filter { it.name.endsWith(".map") }?.mapNotNull(::left).orEmpty()
+    /** Throws away the halves that nobody wants any more. */
+    fun discard(which: (String) -> Boolean) { val busy = synchronized(open) { open.keys.toSet() }; dir.listFiles()?.filter { it.name.endsWith(".map") }?.forEach { f -> val k = runCatching { f.useLines { it.first() } }.getOrNull(); if (k == null || k !in busy && which(k)) { File(dir, f.name.removeSuffix(".map") + ".part").delete(); f.delete() } } }
 
     private fun name(key: String) = java.security.MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }.take(24)
     /** The finished song under [key], if it is here. */
@@ -25,9 +39,9 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
     fun whole(key: String): Boolean = synchronized(open) { open[key]?.complete } == true
     val size: Long get() = dir.listFiles()?.sumOf { it.length() } ?: 0
     /** What is being heard or downloaded right now stays. */
-    fun clear() { val kept = synchronized(open) { open.values.filter { !it.held }.forEach { it.close(); open.remove(it.key) }; open.keys.mapTo(HashSet()) { name(it) } }; dir.listFiles()?.forEach { if (it.name.removeSuffix(".part") !in kept) it.delete() } }
+    fun clear() { val kept = synchronized(open) { open.values.filter { !it.held }.forEach { it.close(); open.remove(it.key) }; open.keys.mapTo(HashSet()) { name(it) } }; dir.listFiles()?.forEach { if (it.name.removeSuffix(".part").removeSuffix(".map") !in kept) it.delete() } }
     private fun trim() {
-        val files = dir.listFiles()?.filter { !it.name.endsWith(".part") }?.sortedBy { it.lastModified() } ?: return
+        val files = dir.listFiles()?.filter { !it.name.endsWith(".part") && !it.name.endsWith(".map") && !it.name.endsWith(".new") }?.sortedBy { it.lastModified() } ?: return
         var over = files.sumOf { it.length() } - limit()
         if (over <= 0) return
         synchronized(open) {
@@ -53,14 +67,15 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
     }
 
     inner class Entry(val key: String, private var url: String, private var headers: Map<String, String>) {
-        private val done = File(dir, name(key)); private val part = File(dir, name(key) + ".part")
+        private val done = File(dir, name(key)); private val part = File(dir, name(key) + ".part"); private val map = File(dir, name(key) + ".map")
+        /** A download goes on where it stopped, even after the app was closed. */ private val stays = key.startsWith("dl:"); private var noted = 0; /** What was found here may belong to an older file: the first answer tells. */ private var unsure = false
         private val lock = Object(); private val have = BitSet()
         private var file: RandomAccessFile? = null; private var pieces = -1; private var want = 0; private var readers = 0; private var closed = false
         @Volatile var length = -1L; private set
         @Volatile var error: IOException? = null; private set
         @Volatile var touched = System.currentTimeMillis()
         /** Bytes that are here. */
-        val got: Long get() = synchronized(lock) { if (length <= 0) 0 else minOf(length, have.cardinality().toLong() * PIECE) }
+        val got: Long get() = synchronized(lock) { if (length <= 0) 0 else { val i = (partialEnd / PIECE).toInt(); held(have, length) + if (i < pieces && !have[i]) partialEnd - i.toLong() * PIECE else 0 } }
         /** While this is set nothing more is fetched; what is here stays. */
         @Volatile var halted = false
         /** How many pieces are fetched ahead of the reader before it rests; 0 for everything. A film is large, and is often left half way. */
@@ -76,7 +91,9 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
         init {
             if (done.length() > 0) { length = done.length(); pieces = count(length); have.set(0, pieces); file = RandomAccessFile(done, "r"); job = Job().apply { complete() } }
             else {
-                file = RandomAccessFile(part, "rw").apply { setLength(0) }
+                val old = if (stays && part.exists()) left(map)?.takeIf { it.key == key && part.length() >= minOf(it.length, it.have.length().toLong() * PIECE) } else null
+                file = RandomAccessFile(part, "rw").apply { if (old == null) setLength(0) }
+                if (old != null) { length = old.length; pieces = count(length); have.or(old.have); noted = have.cardinality(); unsure = true } else map.delete()
                 job = scope.launch(Dispatchers.IO) {
                     try { fetch() }
                     catch (e: CancellationException) { throw e }
@@ -86,11 +103,13 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
                 }
             }
         }
-        private fun count(l: Long) = ((l + PIECE - 1) / PIECE).toInt()
+        /** Writes down which pieces are here, once they have really reached the disk. */
+        private fun note() { if (!stays || length <= 0) return; runCatching { file?.fd?.sync(); val t = File(dir, map.name + ".new"); t.writeText("$key\n$length\n" + String(CharArray(pieces) { if (have[it]) '1' else '0' })); if (!t.renameTo(map)) { t.copyTo(map, true); t.delete() }; noted = have.cardinality() } }
 
         private suspend fun fetch() {
             var fails = 0; var since = 0L; var renewed = 0L
             while (currentCoroutineContext().isActive) {
+                if (halted) synchronized(lock) { if (!closed && have.cardinality() != noted) note() }
                 if (halted || window > 0 && synchronized(lock) { pieces > 0 && have.nextClearBit(want) - want > window && have.nextClearBit(want) < pieces }) { delay(150); continue }
                 val i = synchronized(lock) { if (pieces < 0) 0 else { var n = have.nextClearBit(want); if (n >= pieces) n = have.nextClearBit(0); if (n >= pieces) -1 else n } }
                 if (i < 0) break
@@ -115,7 +134,7 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
                 }
             }
             // Windows lets no one rename a file that is open: it is closed, put in its place and opened again. Whoever reads waits at the lock for that moment.
-            synchronized(lock) { if (!closed) { file?.close(); try { if (!part.renameTo(done)) { part.copyTo(done, true); part.delete() } } catch (e: IOException) { done.delete(); error = e }; file = RandomAccessFile(if (done.exists()) done else part, "r"); lock.notifyAll() } }
+            synchronized(lock) { if (!closed) { file?.close(); try { if (!part.renameTo(done)) { part.copyTo(done, true); part.delete() } } catch (e: IOException) { done.delete(); error = e }; map.delete(); file = RandomAccessFile(if (done.exists()) done else part, "r"); lock.notifyAll() } }
             trim()
         }
         // Some servers cap ranges below PIECE, so one piece may come in several
@@ -140,6 +159,8 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
                 if (!whole && (r.code != 206 || range.substringBefore('-').toLongOrNull() != from || last !in from until total))
                     throw IOException("Unexpected audio range")
                 synchronized(lock) {
+                    if (unsure && length != total) { have.clear(); noted = 0; length = total; file?.setLength(0) }
+                    unsure = false
                     if (length >= 0 && length != total) throw IOException("The song size changed during transfer")
                     pieces = count(total)
                     length = total
@@ -157,8 +178,10 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
                         file!!.write(buf, 0, need)
                         offset += need
                         partialEnd = offset
-                        if (offset == pieceEnd) have.set(at); lock.notifyAll()
+                        if (offset == pieceEnd) { have.set(at); if (have.cardinality() - noted >= 4) note() }; lock.notifyAll()
                     }
+                    // Paused: not one more byte.
+                    if (halted) return@runInterruptible
                     // The listener jumped somewhere else: go there first.
                     if (!whole && synchronized(lock) { want !in i..at + 4 && !have[want] }) return@runInterruptible
                 }
@@ -181,6 +204,7 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
         fun drop() = synchronized(lock) { readers--; touched = System.currentTimeMillis() }
         /** Waits for the whole song. */
         suspend fun whole(progress: (Float) -> Unit): File { while (!complete || !done.exists()) { if (synchronized(lock) { closed }) throw IOException("Download closed"); error?.let { throw it }; progress(synchronized(lock) { if (pieces <= 0) 0f else have.cardinality().toFloat() / pieces }); delay(200) }; return done }
-        fun close() { job.cancel(); synchronized(lock) { if (closed) return; closed = true; runCatching { file?.close() }; lock.notifyAll() }; if (part.exists()) part.delete() }
+        /** [keep]: what has come in of a download waits for the next try. */
+        fun close(keep: Boolean = true) { job.cancel(); val wait = keep && stays && length > 0; synchronized(lock) { if (closed) return; if (wait && part.exists() && have.cardinality() != noted) note(); closed = true; runCatching { file?.close() }; lock.notifyAll() }; if (!wait) { part.delete(); map.delete() } }
     }
 }

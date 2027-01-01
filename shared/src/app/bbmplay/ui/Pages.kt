@@ -673,6 +673,7 @@ fun MinePage() { val app = LocalApp.current; val d by app.library.data.collectAs
 @Composable
 fun MineList(what: String) { if (what == "own") { DeviceLibrary(); return }; if (what == "queued") { QueuedSongs(); return }; if (what == "liked") { LikedSongs(); return }; val export = LocalMenu.current; val app = LocalApp.current; val d by app.library.data.collectAsState(); val p = paint
     val (title, l) = when (what) { "downloads" -> "Downloads" to remember(d.downloads) { d.downloads.values.sortedByDescending { it.at }.map { it.track } }; else -> "On this device" to app.own.orEmpty() }; val sort = orderOf(d, what, datedOrders); val plays = playsFor(sort); val picks = remember { SongPicks() }; OnBack(picks.active) { picks.clear() }; val tv = LocalForm.current == Form.Tv; var q by rememberSaveable(what) { mutableStateOf("") }
+    val edge = side(); var all by rememberSaveable(what) { mutableStateOf(false) }
     var format by rememberSaveable(what) { mutableIntStateOf(0) }
     var tongue by rememberSaveable(what) { mutableStateOf("") }
     val filtered = remember(l, format, tongue, d.tongues, d.sung) { inTongue(when (format) {
@@ -681,15 +682,19 @@ fun MineList(what: String) { if (what == "own") { DeviceLibrary(); return }; if 
         else -> l
     }, tongue, d) }
     val shown = remember(filtered, sort, q, plays) { (if (q.isBlank()) filtered else filtered.filter { it.title.contains(q, true) || it.artist.contains(q, true) || it.album?.name.orEmpty().contains(q, true) }).let { ordered(it, sort, plays) } }
-    Box(Modifier.fillMaxSize()) { Rows(Modifier.fillMaxSize().sweep { step -> if (step < 0 && !picks.active) app.nav.back() else false }, contentPadding = roomy(picks.active)) { item { val sz = if (what == "downloads") remember(d.downloads) { d.downloads.values.sumOf { it.size } } else 0L; PageTop(title, sub = songCount(l.size) + if (what == "downloads" && sz > 0) " • ${sz shr 20} MB" else "") { if (shown.isNotEmpty() && LocalForm.current != Form.Tv) RoundB(Icons.Rounded.IosShare, "Export playlist", 44.dp, 23.dp) { export(exportMenu(app, title, shown)) } }
-            if (l.isNotEmpty()) {
+    Box(Modifier.fillMaxSize()) { Rows(Modifier.fillMaxSize().sweep { step -> if (step < 0 && !picks.active) app.nav.back() else false }, contentPadding = roomy(picks.active)) { item { val sz = if (what == "downloads") remember(d.downloads) { d.downloads.values.sumOf { it.size } } else 0L; PageTop(title, sub = if (l.isEmpty() && what == "downloads") null else songCount(l.size) + if (what == "downloads" && sz > 0) " • ${Downloads.mb(sz)}" else "") { if (what == "downloads") RoundB(Icons.Rounded.Folder, "Where songs are kept", 44.dp, 23.dp) { export(Menu.Where) }; if (shown.isNotEmpty() && LocalForm.current != Form.Tv) RoundB(Icons.Rounded.IosShare, "Export playlist", 44.dp, 23.dp) { export(exportMenu(app, title, shown)) } } }
+        if (what == "downloads") loads(app.downloads, edge, all) { all = !all }
+        item { if (l.isNotEmpty()) {
+        if (shown.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = side(), end = side() - 6.dp, top = if (what == "downloads" && app.downloads.jobs.isNotEmpty()) Air.part else 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) { BigPlay(shown, title); Spacer(Modifier.weight(1f)); Stands { RoundB(Icons.Rounded.Checklist, "Select songs", 46.dp, 22.dp) { if (picks.active) picks.clear() else picks.active = true } } }; if (l.size > 12 && LocalForm.current != Form.Tv) Field(q, "Find", Modifier.fillMaxWidth().widthIn(max = 760.dp).padding(horizontal = side(), vertical = 6.dp)) { q = it }
         if (what == "downloads") {
-            Chips(listOf("All · " + l.size, "Lossless · " + remember(l) { l.count { it.lossless } }, "FLAC · " + remember(l) { l.count { it.flac } }), format) { format = it }
-            TongueChips(l, tongue, Modifier.padding(top = 8.dp)) { tongue = it }
+            // A filter is there only when it would leave something out.
+            val fine = remember(l) { l.count { it.lossless } }; val flac = remember(l) { l.count { it.flac } }; val kinds = listOfNotNull(Triple("All", l.size, 0), Triple("Lossless", fine, 1).takeIf { fine in 1 until l.size }, Triple("FLAC", flac, 2).takeIf { flac in 1 until l.size && flac != fine })
+            LaunchedEffect(kinds.map { it.third }, format) { if (kinds.none { it.third == format }) format = 0 }
+            if (kinds.size > 1) Chips(kinds.map { "${it.first} · ${it.second}" }, kinds.indexOfFirst { it.third == format }, Modifier.padding(top = 4.dp)) { format = kinds[it].third }
+            TongueChips(l, tongue, Modifier.padding(top = 10.dp)) { tongue = it }
             if (shown.isEmpty()) T("No matching songs", Type.small, Modifier.padding(horizontal = side(), vertical = 10.dp), p.soft)
         }
-        if (shown.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = side(), end = side() - 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) { BigPlay(shown, title); Spacer(Modifier.weight(1f)); Stands { RoundB(Icons.Rounded.Checklist, "Select songs", 46.dp, 22.dp) { if (picks.active) picks.clear() else picks.active = true } } }; if (l.size > 12 && LocalForm.current != Form.Tv) Field(q, "Find", Modifier.fillMaxWidth().widthIn(max = 760.dp).padding(horizontal = side(), vertical = 6.dp)) { q = it }; if (l.size > 1) SongSort(what, datedOrders, sort, Modifier.padding(horizontal = side() - 10.dp)) } }
-        if (what == "downloads") { val j = app.downloads.jobs; if (j.isNotEmpty()) { item { LoadHead(Modifier.widthIn(max = 900.dp).padding(horizontal = side(), vertical = 10.dp)) }; items(j.size, { "job:" + j[it].track.id }) { i -> Box(Modifier.animateItem().widthIn(max = 900.dp)) { LoadRow(j[i], side() - 8.dp, i == 0) } } }; item { PlaceRow(Modifier.widthIn(max = 900.dp).padding(horizontal = side() - 8.dp, vertical = 10.dp)) } }
+        if (l.size > 1) SongSort(what, datedOrders, sort, Modifier.padding(horizontal = side() - 10.dp)) } }
         if (l.isEmpty() && app.downloads.jobs.isEmpty()) item { Sorry("Songs you download play without internet. Touch the download sign on a song, an album or a playlist", Icons.Rounded.DownloadForOffline, FIND) { app.nav.spot = true } }
         items(shown.size) { i -> val x = if (what == "downloads") d.downloads[shown[i].id] else null; if (picks.active) PickRow(picks, shown[i]) else if (x != null) KeptRow(x, side()) { app.player.play(shown, i, title) } else SongRow(shown[i]) { app.player.play(shown, i, title) } } }
         if (picks.active) SongPicksBar(picks, shown, title, { val ids = picks.chosen.keys.toHashSet(); if (ids.isNotEmpty()) { dropDownloads(app, ids, tv, export); picks.clear() } }) } }

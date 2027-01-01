@@ -68,7 +68,7 @@ data class LibraryData(
     val sound: SoundSettings = SoundSettings(), val settings: Settings = Settings(), val curves: List<EqCurve> = emptyList(), val sounds: List<OwnSound> = emptyList(),
     val queue: List<Track> = emptyList(), val queueIndex: Int = 0, val queueFrom: String = "", val queuePosition: Long = 0, val repeat: Repeat = Repeat.Off, val details: Map<String, Track> = emptyMap(),
     /** Downloads that have not arrived yet. */
-    val waiting: List<Track> = emptyList(),
+    val waiting: List<Track> = emptyList(), /** Those of them that the user paused. */ val resting: Set<String> = emptySet(),
     /** Songs that were left soon after they began: stations learn from them. */
     val passed: List<Passed> = emptyList(),
     val masterRestore: MasterRestore? = null, val queueOnce: Boolean = false, /** Whether similar songs may follow what is in the queue. */ val queueOpen: Boolean = false,
@@ -216,7 +216,7 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     fun keepCombined() = change { it.copy(combined = emptyList()) }
     fun separateCombined() = change { d -> d.copy(playlists = separate(d.playlists, d.combined), combined = emptyList()) }
     fun downloaded(d: Downloaded) = change { it.copy(downloads = it.downloads + (d.track.id to d)) }
-    fun waiting(l: List<Track>) = change { it.copy(waiting = l) }
+    fun waiting(l: List<Track>, resting: Set<String> = emptySet()) = change { it.copy(waiting = l, resting = resting) }
     /** Takes downloads off the list. They wait in [LibraryData.leaving] until [gone] or [takeBack]. */
     fun leave(ids: Set<String>) = change { d -> d.copy(downloads = d.downloads - ids, leaving = d.leaving + ids.mapNotNull { d.downloads[it] }) }
     fun takeBack(files: Set<String>) = change { d -> d.copy(downloads = d.downloads + d.leaving.filter { it.file in files && it.track.id !in d.downloads }.associateBy { it.track.id }, leaving = d.leaving.filter { it.file !in files || it.track.id in d.downloads }) }
@@ -264,7 +264,7 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
 
     // ---- backup
     @Serializable private data class Backup(val app: String = "1-wave", val made: Long = 0, val library: LibraryData, val plays: List<Play> = emptyList())
-    fun export(): String = json.encodeToString(Backup("1-wave", System.currentTimeMillis(), data.value.copy(downloads = emptyMap(), leaving = emptyList(), waiting = emptyList(), queue = emptyList()), history.value))
+    fun export(): String = json.encodeToString(Backup("1-wave", System.currentTimeMillis(), data.value.copy(downloads = emptyMap(), leaving = emptyList(), waiting = emptyList(), resting = emptySet(), queue = emptyList()), history.value))
     /** Adds what the backup has and this device lacks; nothing here is taken away. */
     fun import(text: String): Int {
         val b = json.decodeFromString<Backup>(text); val o = b.library
