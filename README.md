@@ -87,6 +87,7 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 
 - **Home on phones.** Shorter and calmer, in clean rows. Swipe anywhere on Home or Explore to change the section: the rows no longer catch your finger. Swiping back goes page by page and asks before it closes the app.
 - **Song lists.** Longer names, even spacing in every section, and on phones the round play button only on the song that is playing.
+- **Music goes on.** Fewer pauses on weak connections, and if a song's source fails, 1-wave looks for the same recording elsewhere.
 - **Search in long lists.** Long lists of playlists, albums, artists, countries and languages have a search, and lists open at your choice.
 - **Android TV.** The remote stays where you were. Back returns to the same song or album, and menus opened in the player can be used with the remote.
 - **Songs only.** Music videos are gone: no video switch, no video sections or charts, and song titles without "(Official Video)".
