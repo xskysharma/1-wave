@@ -61,7 +61,7 @@ class ListsTest {
     @Test fun aSongIsDraggedInALongQueue() { stage(Form.Phone, 412, 915, set = { a -> a.library.editQueued { (0..999).map(::song) }; a.nav.go(Page.Mine); a.nav.go(Page.Mine2("queued")) }) { run(40); shot("queue-phone")
         val x = 412f - 34f; val y = 420f; fun ids() = app.library.data.value.queuedSongs.map { it.id }
         val old = ids()
-        at(PointerEventType.Move, x, y); at(PointerEventType.Press, x, y); run(4); for (k in 1..10) { at(PointerEventType.Move, x, y + 13.2f * k); run(2) }; run(10); shot("queue-drag"); at(PointerEventType.Release, x, y + 132f); run(20)
+        at(PointerEventType.Move, x, y); at(PointerEventType.Press, x, y); run(4); for (k in 1..10) { at(PointerEventType.Move, x, y + 14f * k); run(2) }; run(10); shot("queue-drag"); at(PointerEventType.Release, x, y + 140f); run(20)
         val new = ids(); assertEquals(old.toSet(), new.toSet()); val a = old.indices.first { old[it] != new[it] }; assertEquals("two places further down", old[a], new[a + 2]); assertEquals(old[a + 1], new[a])
         // Held at the edge, the list runs along underneath, far past where the song began.
         at(PointerEventType.Move, x, y); at(PointerEventType.Press, x, y); run(3); at(PointerEventType.Move, x, 700f); run(4); at(PointerEventType.Move, x, 800f); run(160); val held = ids(); at(PointerEventType.Release, x, 800f); run(20)

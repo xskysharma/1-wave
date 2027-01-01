@@ -56,17 +56,19 @@ data class Paint(
 ) { val warm get() = Brush.linearGradient(listOf(glow, second))
     /** The line round a card or a button. However faint [line] is, this one is seen against the page and against the card, in every set of colours made from this one. */
     val edge: Color = edgeOf(line, card, ground, dark)
+    /** The quiet line round a card that is only there to hold things together: seen when looked for, and never before what it holds. */
+    val calm: Color = edgeOf(line, card, ground, dark, if (dark) Apart.CALM_NIGHT else Apart.CALM_DAY, 1.1f)
     /** The round field behind a sign, plain or in the accent: always a step away from the card it lies on. */
     val disc: Color = tint(text, card, if (dark) 0.10f else 0.06f); val lit: Color = tint(fill, card, if (dark) 0.24f else 0.13f) }
 /** How far a surface has to stand from what it lies on: a card from the page, a sign's field from its card, and the line round them from both. The eye loses anything closer than this on a phone at low brightness. */
-object Apart { const val CARD = 1.22f; const val DISC = 1.28f; const val EDGE_NIGHT = 2.2f; const val EDGE_DAY = 1.38f }
+object Apart { const val CARD = 1.22f; const val DISC = 1.28f; const val EDGE_NIGHT = 2.2f; const val EDGE_DAY = 1.38f; const val CALM_NIGHT = 1.5f; const val CALM_DAY = 1.2f }
 /** The grey of cards on true black, as Alex chose it. */
 private val Night = Color(0xFF1B1C1F)
 /** Lifts a surface of a dark page until it stands off what lies beneath. Mixing goes by what the eye sees: a twelfth of white on true black is still black, so a fixed share does not do. */
 fun apart(c: Color, from: Color, ratio: Float): Color { var x = c; repeat(50) { if (x.luminance() > from.luminance() && contrast(x, from) >= ratio) return x; x = lerp(x, Color.White, 0.015f) }; return x }
 private fun tint(c: Color, on: Color, least: Float): Color { val base = on.copy(alpha = 1f); var a = least; while (a < 0.6f) { val x = c.copy(alpha = a).compositeOver(base); if (contrast(x, base) >= Apart.DISC) return x; a += 0.02f }; return c.copy(alpha = a).compositeOver(base) }
-private fun edgeOf(line: Color, card: Color, ground: Color, dark: Boolean): Color { val base = card.copy(alpha = 1f); val least = if (dark) Apart.EDGE_NIGHT else Apart.EDGE_DAY; var a = line.alpha
-    while (a < 0.6f) { val x = line.copy(alpha = a).compositeOver(base); if (contrast(x, ground) >= least && contrast(x, base) >= Apart.CARD) break; a += 0.01f }; return line.copy(alpha = a) }
+private fun edgeOf(line: Color, card: Color, ground: Color, dark: Boolean, least: Float = if (dark) Apart.EDGE_NIGHT else Apart.EDGE_DAY, off: Float = Apart.CARD): Color { val base = card.copy(alpha = 1f); var a = if (off < Apart.CARD) 0.02f else line.alpha
+    while (a < 0.6f) { val x = line.copy(alpha = a).compositeOver(base); if (contrast(x, ground) >= least && contrast(x, base) >= off) break; a += 0.01f }; return line.copy(alpha = a) }
 /** The colours the page wears now, for what lies outside of it: the title bar of the window. */
 object Chrome { var paint by mutableStateOf<Paint?>(null); var wash by mutableStateOf<Wash?>(null) }
 /** While the player fills the window, the title bar is as dark as the player. */

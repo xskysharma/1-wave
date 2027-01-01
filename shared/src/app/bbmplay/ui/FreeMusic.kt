@@ -24,7 +24,7 @@ fun RightsRow(r: Rights, modifier: Modifier = Modifier) { val app = LocalApp.cur
 
 /** The three kinds of free music that arrive without loss. */
 @Composable
-internal fun FreeParts(part: Int, go: (Int) -> Unit) = Segments(listOf("Concerts", "Albums", "Classical"), part, Modifier.padding(horizontal = side(), vertical = 8.dp).widthIn(max = 460.dp).fillMaxWidth(), onPick = go)
+internal fun FreeParts(part: Int, go: (Int) -> Unit) = PageTabs(listOf("Concerts", "Albums", "Classical"), part, Modifier.padding(horizontal = side(), vertical = 8.dp).widthIn(max = 460.dp).fillMaxWidth(), onPick = go)
 
 /** Albums from free labels, and recordings from Wikimedia Commons. Each shelf comes by itself: a source that is down takes nothing else along. */
 @Composable

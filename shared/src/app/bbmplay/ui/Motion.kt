@@ -89,6 +89,14 @@ class Stretch(private val a: State<Float>, private val b: State<Float>) { val fr
 }
 
 /** One of a few, side by side in a tray; a knob slides to the chosen one. */
+/** The parts of a page as plain words: the one that is open is bright, with a short line of light under it. A television keeps its panes. */
+@Composable fun PageTabs(items: List<String>, chosen: Int, modifier: Modifier = Modifier, height: Dp = 44.dp, onPick: (Int) -> Unit) { if (LocalForm.current == Form.Tv) return Segments(items, chosen, modifier, height, onPick); val app = LocalApp.current
+    // Long words in other languages take a second line; nothing here scrolls sideways, which would hold back a sweep to the next section.
+    FlowRow(modifier.focusGroup(), Arrangement.spacedBy(26.dp)) { items.forEachIndexed { i, name -> PageTab(name, i == chosen, height) { app.platform.tick(); onPick(i) } } } }
+@Composable internal fun PageTab(name: String, on: Boolean, height: Dp = 44.dp, pick: () -> Unit) { val p = paint; val g = rememberGlow()
+    Box(Modifier.height(height).tap(RoundedCornerShape(12.dp), role = Role.Tab, onClick = pick).semantics { selected = on; contentDescription = name }.drawBehind { if (on) { val w = 22.dp.toPx().coerceAtMost(size.width); val h = 3.dp.toPx(); val x = if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f; drawRoundRect(Brush.horizontalGradient(listOf(g.from, g.to), x, x + w), Offset(x, size.height - h - 3.dp.toPx()), Size(w, h), CornerRadius(h)) } }, contentAlignment = Alignment.CenterStart) {
+        T(name, Type.item.copy(fontSize = 17.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium), color = if (on) p.text else p.soft) } }
+
 @Composable fun Segments(items: List<String>, chosen: Int, modifier: Modifier = Modifier, height: Dp = 40.dp, onPick: (Int) -> Unit) { val p = paint
     Glider(items.size, chosen, modifier.height(height).clip(CircleShape).background(p.text.copy(if (p.dark) 0.08f else 0.07f)).padding(3.dp), radius = height * 0.5f - 3.dp, name = { items[it] }, onPick = onPick) { i, c -> T(items[i], Type.item.copy(fontSize = 13.5.sp), Modifier.padding(horizontal = 6.dp), c) } }
 
@@ -164,6 +172,8 @@ fun Modifier.sweep(steps: Boolean = true, go: (Int) -> Boolean): Modifier = comp
 @Composable fun Rolling(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) { val still = LocalStill.current; val st = style.copy(fontFeatureSettings = "tnum")
     Row(modifier.clearAndSetSemantics { contentDescription = text }) { text.forEachIndexed { i, c -> key(text.length - i) { if (still || !c.isDigit()) T(c.toString(), st, color = color) else AnimatedContent(c, Modifier.clipToBounds(), transitionSpec = { (slideInVertically(spring(0.9f, 420f)) { it * 2 / 3 } + fadeIn(tween(150))) togetherWith (slideOutVertically(tween(150)) { -it * 2 / 3 } + fadeOut(tween(110))) using null }, label = "digit") { T(it.toString(), st, color = color) } } } } }
 
+/** Songs of one column, one below the other. On a television they share a card, which says where the remote is going. */
+@Composable internal fun Stack(modifier: Modifier = Modifier, content: @Composable () -> Unit) = if (LocalForm.current == Form.Tv) Grouped(modifier, inset = 14.dp, radius = 26.dp, content = content) else Column(modifier.fillMaxWidth()) { content() }
 /** Rows that belong together on one card, with a hairline between each two. */
 @Composable fun Grouped(modifier: Modifier = Modifier, inset: Dp = 20.dp, radius: Dp = 28.dp, content: @Composable () -> Unit) { val p = paint; val seams = remember { mutableStateOf(emptyList<Int>()) }; val sh = RoundedCornerShape(radius)
     Layout({ CompositionLocalProvider(LocalInset provides inset, content) }, modifier.fillMaxWidth().raisedCard(sh).drawBehind { seams.value.forEach { y -> drawRect(p.line, Offset(inset.toPx(), y - 0.5f), Size(size.width - inset.toPx() * 2, 1f)) } }) { rows, room ->

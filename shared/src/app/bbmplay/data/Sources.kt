@@ -14,7 +14,7 @@ object Concerts {
         Classics("From the seventies", "collection:etree AND format:(Flac) AND year:[1968 TO 1979]", "downloads desc"),
         Rated("Highest rated", "collection:etree AND format:(24bit Flac) AND num_reviews:[5 TO 500]", "avg_rating desc"),
     }
-    suspend fun shelf(p: Pick, rows: Int = 24): Shelf = Shelf(p.label, find(p.query, p.sort, rows), strap = "LOSSLESS")
+    suspend fun shelf(p: Pick, rows: Int = 24): Shelf = Shelf(p.label, find(p.query, p.sort, rows))
     suspend fun search(text: String): List<Entry> { val t = words(text); return if (t.isEmpty()) emptyList() else find("collection:etree AND format:(Flac) AND (title:($t) OR creator:($t))", "downloads desc", 24) }
     /** Letters and digits only: other signs mean something to the search. In small letters, or "and" and "or" would too. */
     internal fun words(text: String) = text.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").lowercase().split(' ').filter { it.isNotEmpty() }.joinToString(" ")

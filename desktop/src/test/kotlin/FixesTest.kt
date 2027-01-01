@@ -63,9 +63,9 @@ class FixesTest {
     private fun Room.says(x: String) = sc.semanticsOwners.any { o -> all(o.unmergedRootSemanticsNode).any { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == x } == true } }
     private suspend fun Room.tap(n: SemanticsNode) { val at = n.boundsInRoot.center; for (k in listOf(PointerEventType.Move, PointerEventType.Press, PointerEventType.Release)) { sc.sendPointerEvent(k, at, button = if (k == PointerEventType.Move) null else PointerButton.Primary); pass(80) }; pass(600) }
     /** Issue 20: a song in the quick search could be played and nothing else. */
-    @Test fun aSongInTheQuickSearchHasItsOptions() { for ((form, w, h) in listOf(Triple(Form.Desk, 1320, 860), Triple(Form.Phone, 412, 915))) open(form, w, h) { a.nav.spot = true; pass(600)
+    @Test fun aSongInTheQuickSearchHasItsOptions() { for ((form, w, h) in listOf(Triple(Form.Desk, 1320, 860), Triple(Form.Phone, 412, 915))) open(form, w, h) { /* Home itself lists what was played last, each song with its own key. */ val onHome = named("More for Qvarn 3").size; a.nav.spot = true; pass(600)
         if (form == Form.Phone) { val f = named("Search").first { it.config.getOrNull(SemanticsActions.SetText) != null }; f.config[SemanticsActions.SetText].action!!(androidx.compose.ui.text.AnnotatedString("Qvarn")); pass(900) }
-        val more = named("More for Qvarn 3"); assertEquals("$form", 1, more.size); tap(more[0]); File(Shots.out, "quick-options-$form.png").writeBytes(sc.render(t).encodeToData()!!.bytes)
+        val more = named("More for Qvarn 3"); assertEquals("$form", onHome + 1, more.size); tap(more.last()); File(Shots.out, "quick-options-$form.png").writeBytes(sc.render(t).encodeToData()!!.bytes)
         assertNull("$form: the song itself was not touched", a.player.queue.value.current); assertTrue("$form", says("Play next")) } }
     /** AltGr comes as Ctrl and Alt together. With S it writes the Polish letter and must not shuffle. */
     @Test fun lettersWrittenWithAltGrAreNotShortcuts() = library { a ->

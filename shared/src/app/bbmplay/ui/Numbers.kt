@@ -165,7 +165,7 @@ fun LookBack() { val app = LocalApp.current; val h by app.library.history.collec
     val wide = LocalWide.current; val body = Modifier.graphicsLayer { translationX = slide.value * 72.dp.toPx(); alpha = 1f - abs(slide.value).coerceAtMost(1f) * 0.75f }.fillMaxWidth().padding(horizontal = side()).widthIn(max = 1240.dp)
     val card = Modifier.fillMaxWidth().raisedCard(RoundedCornerShape(28.dp)).padding(18.dp); val c = got
     Rows(Modifier.fillMaxSize().sweep { step -> val to = span + step; if (to in Spans.indices) { span = to; true } else if (step < 0) app.nav.back() else false }, contentPadding = pads(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { PageTop("In numbers", sub = "Counted on this device, seen by nobody else"); Spacer(Modifier.height(8.dp)); Segments(Spans, span, Modifier.padding(horizontal = side()).widthIn(max = 460.dp).fillMaxWidth(), 44.dp) { span = it } }
+        item { PageTop("In numbers", sub = "Counted on this device, seen by nobody else"); Spacer(Modifier.height(8.dp)); PageTabs(Spans, span, Modifier.padding(horizontal = side()).widthIn(max = 460.dp).fillMaxWidth(), 44.dp) { span = it } }
         if (c == null) return@Rows
         val l = c.n.look; val s = c.span
         if (l.plays == 0) { item { Box(body) { Sorry(if (h.isEmpty()) "Play some music, and your story begins here" else listOf("Nothing played in the last 7 days", "Nothing played in the last 30 days", "Nothing played in the last 12 months", "Nothing played yet")[s], Icons.Rounded.Insights, null) } }; return@Rows }
@@ -193,7 +193,7 @@ fun LookBack() { val app = LocalApp.current; val h by app.library.history.collec
         else if (stars.isNotEmpty()) item { Box(body) { artists(Modifier.fillMaxWidth()) } }
         if (c.n.albums.isNotEmpty()) item { AlbumRow(c.n.albums.take(15)) }
         if (!wide) { item { Box(body) { clock(Modifier.fillMaxWidth()) } }; if (s > 0) item { Box(body) { carpet(Modifier.fillMaxWidth()) } } }
-        val songs = c.n.songs; item { Heading("Your songs") }; items(if (allSongs) songs.size else min(10, songs.size)) { i -> val x = l.songs[i]; SongRow(songs[i], number = i + 1, gap = 0.dp, sub = (if (x.plays == 1) "1 play" else "${x.plays} plays").let { n -> if (LocalForm.current == Form.Phone && !wide) listOf(n, songs[i].artist) else listOf(songs[i].artist, n, playedFor(x.seconds)) }.filter { it.isNotEmpty() }.joinToString(" • ")) { app.player.play(songs, i, "Your songs") } }
+        val songs = c.n.songs; item { Heading("Your songs") }; items(if (allSongs) songs.size else min(10, songs.size)) { i -> val x = l.songs[i]; SongRow(songs[i], number = i + 1, sub = (if (x.plays == 1) "1 play" else "${x.plays} plays").let { n -> if (LocalForm.current == Form.Phone && !wide) listOf(n, songs[i].artist) else listOf(songs[i].artist, n, playedFor(x.seconds)) }.filter { it.isNotEmpty() }.joinToString(" • ")) { app.player.play(songs, i, "Your songs") } }
         if (songs.size > 10) item { Box(Modifier.padding(horizontal = side(), vertical = 6.dp)) { Pill(if (allSongs) "Show fewer" else "Show ${songs.size}") { allSongs = !allSongs } } } }
 }
 

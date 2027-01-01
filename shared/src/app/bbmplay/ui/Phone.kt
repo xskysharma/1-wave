@@ -30,7 +30,7 @@ private suspend fun playCard(app: Bbm, c: Card) {
 }
 
 /** Play, in the accent. The field that answers is never smaller than a finger. */
-@Composable private fun PlayDisc(c: Card, size: Dp, modifier: Modifier = Modifier, /** It lies on the dark foot of a picture. */ dark: Boolean = false) {
+@Composable internal fun PlayDisc(c: Card, size: Dp, modifier: Modifier = Modifier, /** It lies on the dark foot of a picture. */ dark: Boolean = false) {
     val app = LocalApp.current; val p = paint.let { if (dark && contrast(it.fill, Color(0xFF26262A)) < 2f) it.copy(fill = Color.White, onFill = Color.Black) else it }; val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }
     Box(modifier.size(size.coerceAtLeast(48.dp)).tap(CircleShape, sink = 0.88f, label = "Play ${c.title}") { if (!busy) { busy = true; scope.launch { try { playCard(app, c) } finally { busy = false } } } }, contentAlignment = Alignment.Center) {
         val soft = softKeys(); val g = rememberGlow(); val ink = if (soft) g.ink else p.onFill
@@ -88,35 +88,31 @@ private val CoverLeast = 104.dp
 
 /** A large picture with its name on its foot. */
 @Composable private fun BigCard(c: Card, w: Dp) { val app = LocalApp.current; val menu = LocalMenu.current; val shape = RoundedCornerShape(24.dp)
-    Box(Modifier.size(w).raisedCard(shape).tap(shape, sink = 0.98f, hold = { menu(Menu.ForCard(c)) }, label = "Open ${c.title}") { app.open(c) }) {
+    Box(Modifier.size(w)) { if (!app.light) Halo(c.art); Box(Modifier.size(w).raisedCard(shape).tap(shape, sink = 0.98f, hold = { menu(Menu.ForCard(c)) }, label = "Open ${c.title}") { app.open(c) }) {
         // As square as the pictures are: nothing in them is cut, neither a headline nor the round badge of a ready-made list.
         Art(c.art, Modifier.fillMaxSize(), shape, 720, icon(c.kind)); CoverVeil(c.art, shape, 0.50f)
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 13.dp, end = 7.dp, bottom = 9.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f).padding(end = 4.dp, bottom = 3.dp)) { T(c.title, Type.item.copy(fontSize = 15.5.sp, lineHeight = 19.sp), color = Color.White, lines = 2); T(c.subtitle.ifBlank { c.kind.name }, Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 2.dp), Color.White.copy(.90f)) }
             PlayDisc(c, 38.dp, dark = true)
         }
-    }
+    } }
 }
 
 /** A sign in a soft field of the accent. */
 @Composable private fun Sign(i: ImageVector, size: Dp = 42.dp) { val p = paint; Box(Modifier.size(size).background(p.lit, CircleShape), contentAlignment = Alignment.Center) { Ic(i, size * 0.52f, readable(p.accent, p.lit, 3.5f)) } }
 
-/** What is one's own: each with its sign, the newest picture in it and how much there is. */
-@Composable internal fun PhoneQuick(d: LibraryData) {
-    val app = LocalApp.current; val shape = RoundedCornerShape(24.dp); val low = LocalLow.current
-    class Own(val name: String, val icon: ImageVector, val page: String, val count: Int, val art: String?)
-    val downloaded = remember(d.downloads) { d.downloads.values.maxByOrNull { it.at }?.track?.art }
-    Room { room -> val tight = room < 370.dp
-        Row(Modifier.padding(horizontal = side()).widthIn(max = 840.dp).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(if (tight) 10.dp else 14.dp)) {
-            for (o in listOf(Own("Liked", Icons.Rounded.Favorite, "liked", d.liked.size, d.liked.firstOrNull()?.art), Own("Queued", Icons.AutoMirrored.Rounded.QueueMusic, "queued", d.queuedSongs.size, d.queuedSongs.firstOrNull()?.art), Own("Downloads", Icons.Rounded.DownloadDone, "downloads", d.downloads.size, downloaded)))
-                Column(Modifier.weight(1f).fillMaxHeight().raisedCard(shape).tap(shape, label = "${o.name} songs, ${o.count}") { app.nav.go(Page.Mine2(o.page)) }.padding(horizontal = if (tight) 9.dp else 11.dp, vertical = if (low) 10.dp else 13.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Sign(o.icon, 36.dp); Spacer(Modifier.weight(1f)); if (o.art != null) Art(o.art, Modifier.size(if (tight) 34.dp else 36.dp), RoundedCornerShape(11.dp), 160) }
-                    T(o.name, Type.item.copy(fontSize = 14.5.sp), Modifier.padding(top = if (low) 7.dp else 12.dp))
-                    T(if (o.count == 0) if (tight) "No songs" else "No songs yet" else if (o.count == 1) "1 song" else "${o.count} songs", Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 1.dp), color = paint.soft)
-                }
-        }
-    }
-}
+/** One way in: a raised round key with its name below it, and no box around the two. */
+internal class Door(val name: String, val sub: String, val icon: ImageVector, val label: String = name, val go: () -> Unit)
+@Composable internal fun Doors(l: List<Door>, size: Dp = 58.dp) { val p = paint
+    Row(Modifier.padding(horizontal = side() - 6.dp).widthIn(max = 460.dp).fillMaxWidth().focusGroup()) { l.forEach { o ->
+        Column(Modifier.weight(1f).tap(RoundedCornerShape(20.dp), label = o.label, onClick = o.go).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(size).raised(), contentAlignment = Alignment.Center) { Ic(o.icon, size * 0.43f, p.accent) }
+            T(o.name, Type.item.copy(fontSize = 14.sp, lineHeight = 18.sp), Modifier.padding(top = 9.dp), lines = 2, align = TextAlign.Center); if (o.sub.isNotEmpty()) T(o.sub, Type.small.copy(fontSize = 12.5.sp, lineHeight = 16.sp), color = p.soft, align = TextAlign.Center) } } } }
+
+/** The three lists of one's own, small and round, right under the player. */
+@Composable internal fun PhoneQuick(d: LibraryData) { val app = LocalApp.current
+    fun door(name: String, icon: ImageVector, page: String, n: Int) = Door(name, if (n == 1) "1 song" else "$n songs", icon, "$name songs, $n") { app.nav.go(Page.Mine2(page)) }
+    Doors(listOf(door("Downloads", Icons.Rounded.DownloadDone, "downloads", d.downloads.size), door("Liked", Icons.Rounded.Favorite, "liked", d.liked.size), door("Queued", Icons.AutoMirrored.Rounded.QueueMusic, "queued", d.queuedSongs.size)), if (LocalLow.current) 48.dp else 54.dp) }
 
 private val TileShape = RoundedCornerShape(20.dp)
 /** A picture and its name below it: nothing lies on the picture. A longer press offers all the rest, playing it at once too. */
@@ -184,10 +180,8 @@ private val TileShape = RoundedCornerShape(20.dp)
 
 /** The ways out of Explore. */
 @Composable internal fun PhoneDoors() {
-    val app = LocalApp.current; val shape = RoundedCornerShape(24.dp)
-    val doors = listOf(Triple("New releases", Icons.Rounded.NewReleases, Page.Listing("New releases", More("FEmusic_new_releases_albums"))), Triple("Radio", Icons.Rounded.Radio, Page.RadioPage), Triple("Free FLAC music", Icons.Rounded.Stadium, Page.ConcertsPage), Triple("Studio", Icons.Rounded.Tune, Page.Studio))
-    Room { room -> Column(Modifier.padding(horizontal = side()), verticalArrangement = Arrangement.spacedBy(10.dp)) { doors.chunked(if (room > 680.dp) 4 else 2).forEach { r -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) { r.forEach { (name, icon, to) ->
-        Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = 68.dp).raisedCard(shape).tap(shape, label = name) { app.nav.go(to) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Sign(icon); T(name, Type.item.copy(fontSize = 15.sp), Modifier.padding(start = 11.dp), lines = 2) } } } } } }
+    val nav = LocalApp.current.nav
+    Doors(listOf(Door("New releases", "", Icons.Rounded.NewReleases) { nav.go(Page.Listing("New releases", More("FEmusic_new_releases_albums"))) }, Door("Radio", "", Icons.Rounded.Radio) { nav.go(Page.RadioPage) }, Door("Free FLAC", "", Icons.Rounded.Stadium, "Free FLAC music") { nav.go(Page.ConcertsPage) }, Door("Studio", "", Icons.Rounded.Tune) { nav.go(Page.Studio) }))
 }
 
 /** Moods and genres, each on its own colour. */

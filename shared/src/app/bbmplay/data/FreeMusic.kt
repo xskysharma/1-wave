@@ -49,7 +49,7 @@ object FreeAlbums {
         Classical("Classical and piano", " AND subject:(classical OR piano OR orchestral)", "downloads desc"),
         Rock("Rock and indie", " AND subject:(rock OR indie OR punk)", "downloads desc"),
     }
-    suspend fun shelf(p: Pick, rows: Int = 24) = Shelf(p.label, find(OPEN + p.more, p.sort, rows), strap = "FREE TO KEEP")
+    suspend fun shelf(p: Pick, rows: Int = 24) = Shelf(p.label, find(OPEN + p.more, p.sort, rows))
     suspend fun search(text: String): List<Entry> { val t = Concerts.words(text); return if (t.isEmpty()) emptyList() else find("$OPEN AND (title:($t) OR creator:($t) OR subject:($t))", "downloads desc", 36) }
     private suspend fun find(q: String, sort: String, rows: Int): List<Entry> = entries(Concerts.ask(q, sort, rows, "licenseurl"))
     internal fun entries(d: JsonElement?): List<Entry> = d.at("response", "docs").list.mapNotNull { x ->

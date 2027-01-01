@@ -94,7 +94,7 @@ fun StudioView(modifier: Modifier = Modifier, padding: PaddingValues = PaddingVa
             2 -> MoodTab(s, side, ::set, ::slide, ::done)
             else -> PlayTab(s, side, ::set, ::slide, ::done) } } } } }
         val foot = @Composable { Row(Modifier.fillMaxWidth().padding(20.dp), Arrangement.Center, Alignment.CenterVertically) { if (!tv) { Compare(s.on) { app.library.sound { x -> x.copy(on = it) } }; Spacer(Modifier.width(10.dp)) }; Pill("Reset everything", Icons.Rounded.RestartAlt) { set { SoundSettings() } } } }
-        val tabs = @Composable { Segments(listOf("Sound", "Equaliser", "Moods", "Playback"), tab, Modifier.padding(horizontal = side, vertical = 10.dp).fillMaxWidth(), 44.dp) { tab = it } }
+        val tabs = @Composable { PageTabs(listOf("Sound", "Equaliser", "Moods", "Playback"), tab, Modifier.padding(horizontal = side, vertical = 10.dp).fillMaxWidth(), 44.dp) { tab = it } }
         if (wide) Column(Modifier.padding(top = padding.calculateTopPadding())) { head(); Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1.12f).roll().padding(bottom = padding.calculateBottomPadding())) { Box(Modifier.padding(start = side, end = 4.dp, top = 4.dp)) { scope1(if (tall < 640.dp) 210.dp else 290.dp, true) }; eq(); foot() }
             Column(Modifier.weight(1f).roll().padding(bottom = padding.calculateBottomPadding())) { tabs(); body(); Spacer(Modifier.height(20.dp)) } } }
