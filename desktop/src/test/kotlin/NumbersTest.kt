@@ -35,7 +35,7 @@ class NumbersTest {
     @Test fun barsAreSeenInEveryTheme() { val wrong = ArrayList<String>(); for (l in Look.entries) for (night in listOf(false, true)) for (tv in listOf(false, true)) for (a in listOf(null, MONO) + Accents.map { it.key }) { val p = themePaint(l, l.night(night), tv, a); val card = p.card.copy(alpha = 1f); val g = glowFor(a, p); val q = hushed(g.to, card)
         if (contrast(q, card) < 1.8f || contrast(g.to, card) < 3f || contrast(g.to, q) < 1.25f) wrong += "$l $tv $a: ${contrast(q, card)} ${contrast(g.to, card)} ${contrast(g.to, q)}" }; assertTrue(wrong.joinToString("\n"), wrong.isEmpty()) }
 
-    @Test fun peakGoesOverMidnight() { assertEquals("11 pm to 2 am", peak(List(24) { if (it == 23 || it == 0 || it == 1) 9 else 0 })); assertEquals("50% more than", change(150, 100)); assertEquals("25% less than", change(75, 100)); assertNull(change(75, 0)) }
+    @Test fun peakGoesOverMidnight() { assertEquals("11 pm to 2 am", peak(List(24) { if (it == 23 || it == 0 || it == 1) 9 else 0 })); assertEquals("50% more than the 7 days before", change(150, 100, 0)); assertEquals("25% less than the 7 days before", change(75, 100, 0)); assertNull(change(75, 0, 0)) }
 
     @Test fun albumsWeekAndTheTimeBefore() {
         fun play(back: Long, id: String, s: Int, al: String? = null, ad: String? = null, h: Int = 12) = Play(ms(today.minusDays(back), h), s, id, "Song $id", "Singer", null, null, 200, al, ad)

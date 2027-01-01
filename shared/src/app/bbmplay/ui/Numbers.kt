@@ -82,7 +82,7 @@ private fun Bars(title: String, bars: List<Stave>, tall: Dp, every: Int = 0, hea
     val lines = remember(bars) { rungs(bars.maxOf { it.seconds }) }; val pen = rememberTextMeasurer(); val st = Type.small.copy(fontSize = if (tv) 13.sp else 12.sp, lineHeight = 15.sp, fontFamily = LocalAppFont.current, color = p.soft)
     val sides = remember(lines, st) { lines.map { pen.measure(rung(it), st) } }; val feet = remember(bars, st) { bars.map { pen.measure(it.label, st) } }
     val quiet = remember(g, p.card) { hushed(g.to, p.card.copy(alpha = 1f)) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(here.name, Type.small, color = p.soft); T(if (here.seconds == 0) tr("No music") else playedFor(here.seconds), Type.item.copy(fontSize = 17.sp, lineHeight = 23.sp)) }; if (tv && on) { Hint(tr("OK"), if (inside) tr("Done") else tr("Look closer")); Spacer(Modifier.width(10.dp)) }; head?.invoke() }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(here.name, Type.small, color = p.soft); T(if (here.seconds == 0) tr("No music") else playedFor(here.seconds), Type.item.copy(fontSize = 17.sp, lineHeight = 23.sp)) }; if (tv && on) { Hint("OK", if (inside) tr("Done") else tr("Look closer")); Spacer(Modifier.width(10.dp)) }; head?.invoke() }
     Spacer(Modifier.height(12.dp))
     val gap = 8.dp
     fun Density.left() = sides.maxOf { it.size.width } + gap.toPx()

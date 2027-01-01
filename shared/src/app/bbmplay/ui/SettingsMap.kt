@@ -45,12 +45,12 @@ internal enum class Subject(val id: String, private val named: String, val icon:
     /** What is chosen there now, in a word or two. */
     fun now(app: Bbm, s: Settings) = when (this) {
         Look -> Looks[s.look.ordinal]
-        Player -> tr(if (s.stage == Stage.Vinyl) word("Record") else s.stage.name)
+        Player -> tr(s.stage.label)
         Sound -> tr(s.quality.label)
         Car -> if (app.car) tr("Connected") else ""
         Music -> regionName(s.region ?: app.platform.country)
         Downloads -> tr(s.downloads.label)
-        Network -> (if (s.dns == DnsMode.System) tr(s.dns.name) else s.dns.name)
+        Network -> (if (s.dns == DnsMode.System) tr(s.dns.label) else s.dns.name)
         App -> app.updates.found?.version ?: app.platform.version
         else -> ""
     }
@@ -66,6 +66,7 @@ internal fun allSettings(app: Bbm, form: Form): List<Setting> = buildList {
     fun card(subject: Subject, name: String, words: String = "") { add(Setting(name, subject, words, group = true)) }
     fun studio(tab: Int, name: String, words: String = "", here: Boolean = true) { if (here) add(Setting(name, Subject.Sound, words + " studio", at = tr("Studio")) { it.nav.studio = tab; it.nav.go(Page.Studio) }) }
 
+    put(Subject.Look, tr("App language"), "language translate translation " + Speech.entries.joinToString(" ") { it.label + " " + it.name })
     card(Subject.Look, tr("Theme"), "light dark black amoled system night mode look")
     card(Subject.Look, tr("Font"), "typeface typography letters text family figtree inter serif sans monospace")
     card(Subject.Look, tr("Accent colour"), "accent color tint monochrome")
@@ -139,7 +140,7 @@ internal fun allSettings(app: Bbm, form: Form): List<Setting> = buildList {
     put(Subject.Downloads, tr("Playback cache size"), "storage memory space offline")
     put(Subject.Downloads, tr("Clear playback cache"), "storage memory space free empty delete")
 
-    put(Subject.Network, tr("DNS"), "resolver https doh private hostname connection " + DnsMode.entries.joinToString(" ") { it.label })
+    put(Subject.Network, "DNS", "resolver https doh private hostname connection " + DnsMode.entries.joinToString(" ") { it.label })
     put(Subject.Network, tr("Proxy"), "socks http connection vpn")
 
     put(Subject.Backup, tr("Clear listening history"), "forget delete reset recommendations statistics privacy")

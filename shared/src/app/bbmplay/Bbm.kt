@@ -541,9 +541,9 @@ class Downloads(private val app: Bbm) {
         val busy get() = at == At.Finding || at == At.Loading || at == At.Writing; val open get() = at != At.Failed && at != At.Paused
         /** "3.1 of 8.4 MB • 1.2 MB/s • 5 s" */
         val words: String get() = when (at) { At.Waiting -> tr("Waiting"); At.Finding -> tr("Looking for the best sound"); At.Writing -> tr("Writing names and cover • {0}", mb(total)); At.Failed -> why ?: tr("Didn't work"); At.Paused -> if (total > 0) tr("Paused • {0} of {1}", mb(got), mb(total)) else tr("Paused")
-            At.Loading -> listOfNotNull(if (total > 0) tr("{0} of {1}", mb(got, false), mb(total)) else null, if (speed > 0) "${mb(speed)}/s" else null, seconds.takeIf { it >= 0 }?.let { if (it < 60) "$it s" else tr("{0} min", it / 60) }).joinToString(" • ") }
+            At.Loading -> listOfNotNull(if (total > 0) tr("{0} of {1}", mb(got, false), mb(total)) else null, if (speed > 0) "${mb(speed)}/s" else null, seconds.takeIf { it >= 0 }?.let { if (it < 60) tr("{0} s", it) else tr("{0} min", it / 60) }).joinToString(" • ") }
     }
-    companion object { fun mb(b: Long, unit: Boolean = true): String = when { b >= 1L shl 30 -> "%.1f".format(java.util.Locale.ROOT, b / 1073741824.0) + if (unit) tr(" GB") else ""; b >= 100L shl 20 -> "${b shr 20}" + if (unit) tr(" MB") else ""; b >= 100 shl 10 || !unit -> "%.1f".format(java.util.Locale.ROOT, b / 1048576.0) + if (unit) tr(" MB") else ""; else -> tr("{0} KB", b shr 10) } }
+    companion object { fun mb(b: Long, unit: Boolean = true): String = when { b >= 1L shl 30 -> "%.1f".format(java.util.Locale.ROOT, b / 1073741824.0).let { if (unit) tr("{0} GB", it) else it }; b >= 100L shl 20 -> "${b shr 20}".let { if (unit) tr("{0} MB", it) else it }; b >= 100 shl 10 || !unit -> "%.1f".format(java.util.Locale.ROOT, b / 1048576.0).let { if (unit) tr("{0} MB", it) else it }; else -> tr("{0} KB", b shr 10) } }
     val jobs = mutableStateListOf<Job>()
     /** What has arrived since the app was opened, the newest first. */
     val fresh = mutableStateListOf<String>()

@@ -123,7 +123,7 @@ object YtMusic {
         val seen = mutableSetOf<String>()
         val shelves = results.mapIndexedNotNull { index, shows ->
             val picks = shows.asSequence().filter { it.card.kind == Kind.Podcast && seen.add(it.key) }.take(10).toList()
-            if (picks.isEmpty()) null else Shelf(markets[index].second, picks, strap = "PODCASTS AROUND THE WORLD")
+            if (picks.isEmpty()) null else Shelf(markets[index].second, picks, strap = tr("PODCASTS AROUND THE WORLD"))
         }
         if (shelves.isEmpty()) throw java.io.IOException(tr("No international shows available right now"))
         shelves
@@ -321,7 +321,7 @@ object YtMusic {
         val h = d.first("musicImmersiveHeaderRenderer") ?: d.first("musicVisualHeaderRenderer") ?: d.first("musicHeaderRenderer")
         val sections = d.first("sectionListRenderer")["contents"].list
         val top = sections.firstNotNullOfOrNull { it["musicShelfRenderer"] }
-        val name = h["title"].text ?: d.at("microformat", "microformatDataRenderer", "title").str ?: "Artist"
+        val name = h["title"].text ?: d.at("microformat", "microformatDataRenderer", "title").str ?: tr("Artist")
         return Artist(
             Card(Kind.Artist, id, name, "", art(h["thumbnail"] ?: h["foregroundThumbnail"], 1200)),
             h["monthlyListenerCount"].text ?: h.first("subscriberCountText").text?.let { tr("{0} subscribers", it) },

@@ -23,8 +23,8 @@ object Licences {
         val m = Regex("^https?://(?:www\\.)?creativecommons\\.org/(licenses|publicdomain|licences)/([a-z+-]+)(?:/(\\d\\.\\d))?(?:/|$)", RegexOption.IGNORE_CASE).find(url?.trim() ?: return null) ?: return null
         val kind = m.groupValues[2].lowercase(); val v = m.groupValues[3].let { if (it.isEmpty()) "" else " $it" }
         return when {
-            m.groupValues[1].equals("publicdomain", true) -> when (kind) { "zero" -> "CC0$v"; "mark" -> tr("Public domain"); else -> null }
-            kind == "publicdomain" -> tr("Public domain")
+            m.groupValues[1].equals("publicdomain", true) -> when (kind) { "zero" -> "CC0$v"; "mark" -> tr(tr(tr("Public domain"))); else -> null }
+            kind == "publicdomain" -> tr(tr(tr("Public domain")))
             kind in setOf("by", "by-sa", "by-nc", "by-nd", "by-nc-sa", "by-nc-nd", "by-nd-nc") -> "CC " + kind.uppercase() + v
             else -> null
         }
@@ -49,7 +49,7 @@ object FreeAlbums {
         Classical(word("Classical and piano"), " AND subject:(classical OR piano OR orchestral)", "downloads desc"),
         Rock(word("Rock and indie"), " AND subject:(rock OR indie OR punk)", "downloads desc"),
     }
-    suspend fun shelf(p: Pick, rows: Int = 24) = Shelf(tr(p.label), find(OPEN + p.more, p.sort, rows), strap = "FREE TO KEEP")
+    suspend fun shelf(p: Pick, rows: Int = 24) = Shelf(tr(p.label), find(OPEN + p.more, p.sort, rows), strap = tr("FREE TO KEEP"))
     suspend fun search(text: String): List<Entry> { val t = Concerts.words(text); return if (t.isEmpty()) emptyList() else find("$OPEN AND (title:($t) OR creator:($t) OR subject:($t))", "downloads desc", 36) }
     private suspend fun find(q: String, sort: String, rows: Int): List<Entry> = entries(Concerts.ask(q, sort, rows, "licenseurl"))
     internal fun entries(d: JsonElement?): List<Entry> = d.at("response", "docs").list.mapNotNull { x ->

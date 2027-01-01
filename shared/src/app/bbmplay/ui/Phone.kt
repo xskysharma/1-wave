@@ -92,7 +92,7 @@ private val CoverLeast = 104.dp
         // As square as the pictures are: nothing in them is cut, neither a headline nor the round badge of a ready-made list.
         Art(c.art, Modifier.fillMaxSize(), shape, 720, icon(c.kind)); CoverVeil(c.art, shape, 0.50f)
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 13.dp, end = 7.dp, bottom = 9.dp), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f).padding(end = 4.dp, bottom = 3.dp)) { T(c.title, Type.item.copy(fontSize = 15.5.sp, lineHeight = 19.sp), color = Color.White, lines = 2); T(c.subtitle.ifBlank { tr(c.kind.name) }, Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 2.dp), Color.White.copy(.90f)) }
+            Column(Modifier.weight(1f).padding(end = 4.dp, bottom = 3.dp)) { T(c.title, Type.item.copy(fontSize = 15.5.sp, lineHeight = 19.sp), color = Color.White, lines = 2); T(kindly(c), Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 2.dp), Color.White.copy(.90f)) }
             PlayDisc(c, 38.dp, dark = true)
         }
     }
@@ -112,7 +112,7 @@ private val CoverLeast = 104.dp
                 Column(Modifier.weight(1f).fillMaxHeight().raisedCard(shape).tap(shape, label = tr(o.name) + ", ${o.count}") { app.nav.go(Page.Mine2(o.page)) }.padding(horizontal = if (tight) 9.dp else 11.dp, vertical = if (low) 10.dp else 13.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Sign(o.icon, 36.dp); Spacer(Modifier.weight(1f)); if (o.art != null) Art(o.art, Modifier.size(if (tight) 34.dp else 36.dp), RoundedCornerShape(11.dp), 160) }
                     T(tr(o.name), Type.item.copy(fontSize = 14.5.sp), Modifier.padding(top = if (low) 7.dp else 12.dp))
-                    T(if (o.count == 0) if (tight) tr("No songs") else tr("No songs yet") else if (o.count == 1) "1 song" else tr("{0} songs", o.count), Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 1.dp), color = paint.soft)
+                    T(if (o.count == 0) if (tight) tr("No songs") else tr("No songs yet") else if (o.count == 1) tr("1 song") else tr("{0} songs", o.count), Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 1.dp), color = paint.soft)
                 }
         }
     }
@@ -215,7 +215,7 @@ internal fun moodGround(c: Color, dark: Boolean): Pair<Color, Color> = if (dark)
                 r.forEach { a -> val on = a?.key == chosen?.key; val p = remember(look, base.dark, a) { themePaint(look, base.dark, tv, if (a == null) MONO else a.key.takeIf { a !== Signature }) }
                     Column(Modifier.weight(1f).tap(RoundedCornerShape(16.dp), role = Role.RadioButton, label = tr(a?.name ?: word("Monochrome"))) { pick(if (a == null) MONO else a.key.takeIf { a !== Signature }) }.semantics { selected = on }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(48.dp).border(2.5.dp, if (on) p.accent else Color.Transparent, CircleShape).padding(5.dp).background(if (a == null) Brush.linearGradient(listOf(Color.White, Color.DarkGray, Color.Black)) else if (a === Signature) glowOf(Color(0xFFFF4A98), p.card).let { Brush.linearGradient(listOf(it.from, it.to)) } else SolidColor(p.fill), CircleShape).border(1.dp, base.edge, CircleShape), contentAlignment = Alignment.Center) { if (on) Ic(Icons.Rounded.Check, 20.dp, if (a == null) Color.White else p.onFill) }
-                        T(tr(a?.name ?: word("Mono")), Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 4.dp), if (on) base.text else base.soft) } }
+                        T(tr(a?.name ?: word("Mono¦colour")), Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 4.dp), if (on) base.text else base.soft) } }
                 repeat(n - r.size) { Spacer(Modifier.weight(1f)) } } } } }
     }
 }

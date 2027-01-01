@@ -89,7 +89,7 @@ private val TvBar = 196.dp
 @Composable private fun Notice(text: String, sub: String?, yes: String, run: () -> Unit, no: String? = null, away: () -> Unit = {}) = Row(Modifier.padding(horizontal = side(), vertical = 6.dp).widthIn(max = 760.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(paint.text.copy(.07f)).padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f).padding(end = 8.dp)) { T(text, Type.item, lines = 2); if (sub != null) T(sub, Type.small, color = paint.soft, lines = 2) }
     Pill(yes, onClick = run); if (no != null) { Spacer(Modifier.width(6.dp)); Pill(no, filled = true, onClick = away) } }
-internal fun playTime(l: List<Track>): String { val m = l.sumOf { it.seconds.toLong() } / 60; return when { m <= 0 -> ""; m < 60 -> tr("{0} min", m); else -> "${m / 60} h ${m % 60} min" } }
+internal fun playTime(l: List<Track>): String { val m = l.sumOf { it.seconds.toLong() } / 60; return when { m <= 0 -> ""; m < 60 -> tr("{0} min", m); else -> tr("{0} h {1} min", m / 60, m % 60) } }
 internal fun span(l: List<Track>): String = listOf(songCount(l.size), playTime(l)).filter { it.isNotEmpty() }.joinToString(" • ")
 
 // ---- playlists
@@ -109,7 +109,7 @@ private val listSorts get() = listOf(tr("Newest first"), tr("Name"), tr("Most so
 private fun listed(d: LibraryData): List<Listed> {
     val names = playlistTitles(d.playlists)
     val l = d.playlists.map { Listed(it.id, names.getValue(it.id), songCount(it.tracks.size), it, null, it.tracks.size) } +
-        d.saved.filter { it.kind == Kind.Playlist || it.kind == Kind.Podcast }.map { Listed(it.id, it.title, it.subtitle.ifEmpty { tr(it.kind.name) }, null, it, -1) }
+        d.saved.filter { it.kind == Kind.Playlist || it.kind == Kind.Podcast }.map { Listed(it.id, it.title, kindly(it), null, it, -1) }
     return when (d.playlistSort) { 1 -> l.sortedBy { it.name.lowercase() }; 2 -> l.sortedByDescending { it.size }; else -> l }
 }
 
@@ -140,19 +140,19 @@ private fun listed(d: LibraryData): List<Listed> {
             Lens(Icons.AutoMirrored.Rounded.QueueMusic, 46.dp); Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { T(tr(QUEUED), Type.item); T(if (d.queuedSongs.isEmpty()) tr("Nothing queued yet") else songCount(d.queuedSongs.size), Type.small, color = p.soft) }
             Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 22.dp, p.faint) } }
         if (d.combined.isNotEmpty()) item(key = "combined") { val n = d.combined.sumOf { it.originals.size - 1 }
-            Notice(if (n == 1) tr("A duplicate playlist was combined") else tr("{0} duplicate playlists were combined", n), tr("Every song was kept"), tr("Undo"), { app.library.separateCombined() }, tr("OK")) { app.library.keepCombined() } }
+            Notice(if (n == 1) tr("A duplicate playlist was combined") else tr("{0} duplicate playlists were combined", n), tr("Every song was kept"), tr("Undo"), { app.library.separateCombined() }, "OK") { app.library.keepCombined() } }
         if (asks) item(key = "playlists find") { Field(find, tr("Find a playlist"), Modifier.fillMaxWidth().widthIn(max = 760.dp).padding(horizontal = sd, vertical = 6.dp)) { find = it } }
         if (part.isNotEmpty()) item(key = "playlists head") { Room { w -> SideEffect { if (room != w) room = w }
             Row(Modifier.fillMaxWidth().padding(start = sd + 2.dp, end = sd - 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                T(if (all.size == 1) "1 playlist" else tr("{0} playlists", all.size), Type.item, Modifier.weight(1f), p.soft)
+                T(if (all.size == 1) tr("1 playlist") else tr("{0} playlists", all.size), Type.item, Modifier.weight(1f), p.soft)
                 Stands { RoundB(Icons.Rounded.Sort, tr("Sort playlists: {0}", listSorts[d.playlistSort.coerceIn(0, 2)]), 44.dp, 21.dp) { menu(Menu.Pick(tr("Sort playlists"), listSorts, d.playlistSort) { app.library.arrangePlaylists(sort = it) }) }
                 RoundB(if (d.playlistGrid) Icons.Rounded.ViewList else Icons.Rounded.GridView, if (d.playlistGrid) tr("Show as list") else tr("Show as grid"), 44.dp, 21.dp) { app.library.arrangePlaylists(grid = !d.playlistGrid) }
                 RoundB(Icons.Rounded.Checklist, tr("Select playlists"), 44.dp, 21.dp) { if (picks.active) picks.clear() else picks.active = true } }
             } }
             if (kinds.size > 1) Chips(listOf(tr("All")) + kinds.map { it.first }, kinds.indexOfFirst { it.first == kind } + 1, Modifier.padding(bottom = 8.dp)) { picks.clear(); kind = if (it == 0) "" else kinds[it - 1].first } }
         if (all.isEmpty() && part.isNotEmpty()) item(key = "playlists none") { Sorry(tr("No playlist with this name"), Icons.Rounded.SearchOff, null) }
-        if (d.playlistGrid) items((all.size + shelf.columns - 1) / shelf.columns, { tr("playlists ") + all[it * shelf.columns].id }) { r -> FolderRow(shelf, r * shelf.columns, all.size) { i -> val x = all[i]; PlaylistTile(x, shelf.width, if (picks.active) x.id in picks.ids else null, { hold(x) }, { more(x) }) { open(x) } } }
-        else items(all.size, { tr("playlist ") + all[it].id }) { i -> val x = all[i]; val on = picks.active && x.id in picks.ids; val sh = RoundedCornerShape(18.dp)
+        if (d.playlistGrid) items((all.size + shelf.columns - 1) / shelf.columns, { "playlists " + all[it * shelf.columns].id }) { r -> FolderRow(shelf, r * shelf.columns, all.size) { i -> val x = all[i]; PlaylistTile(x, shelf.width, if (picks.active) x.id in picks.ids else null, { hold(x) }, { more(x) }) { open(x) } } }
+        else items(all.size, { "playlist " + all[it].id }) { i -> val x = all[i]; val on = picks.active && x.id in picks.ids; val sh = RoundedCornerShape(18.dp)
             Row(Modifier.fillMaxWidth().padding(horizontal = sd - 10.dp).tap(sh, sink = .985f, hold = { hold(x) }) { open(x) }.semantics { if (picks.active) selected = on }.clip(sh).background(if (on) p.text.copy(.12f) else Color.Transparent).padding(start = 10.dp, end = 2.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Picture(x, 60.dp, RoundedCornerShape(13.dp)); Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { T(x.name, Type.item.copy(fontSize = 16.sp)); T(x.sub, Type.small, color = p.soft) }
                 if (picks.active) Box(Modifier.padding(end = 12.dp)) { Mark(on) } else if (!tv) RoundB(Icons.Rounded.MoreHoriz, tr("Options for {0}", x.name), 44.dp, 23.dp, p.soft) { more(x) } } }
@@ -289,7 +289,7 @@ internal fun findQueued(songs: List<Track>, q: String): List<Int> { val s = q.tr
                 if (l.size > 1) SongSort("liked", datedOrders, sort, Modifier.padding(horizontal = side() - 10.dp))
                 if (l.isNotEmpty()) TongueChips(l, tongue, Modifier.padding(top = 4.dp, bottom = Air.head)) { tongue = it }
                 if (finding && l.isNotEmpty()) Field(find, tr("Find"), Modifier.fillMaxWidth().widthIn(max = 760.dp).padding(horizontal = side(), vertical = 6.dp)) { find = it }
-                before?.let { b -> Notice(tr("{0} unliked", songCount(gone)), null, tr("Undo"), { app.library.relike(b); before = null }, tr("OK")) { before = null } }
+                before?.let { b -> Notice(tr("{0} unliked", songCount(gone)), null, tr("Undo"), { app.library.relike(b); before = null }, "OK") { before = null } }
             } }
             items(shown.size, { "liked:" + shown[it].id }) { i -> val t = shown[i]
                 QuietRow(t, picked = if (picks.active) t.id in picks.chosen else null, hold = { if (tv) menu(Menu.ForSong(t)) else { picks.active = true; picks.chosen[t.id] = t } }, end = if (tv) null else ({ RoundB(Icons.Rounded.MoreHoriz, tr("More for {0}", t.title), 44.dp, 23.dp, p.soft) { menu(Menu.ForSong(t)) } })) { if (picks.active) picks.toggle(t) else app.player.play(shown, i, name) } }

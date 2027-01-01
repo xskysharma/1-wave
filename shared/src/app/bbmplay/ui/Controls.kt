@@ -60,7 +60,7 @@ internal fun AppVolume(modifier: Modifier = Modifier) {
     val soft = softKeys()
     @Composable fun Key(symbol: String, label: String, by: Int) = Box(Modifier.size(48.dp).tap(CircleShape, label = label) { set((app.player.volume * 100).roundToInt() + by) }.semantics { contentDescription = label }.then(if (soft) Modifier.raised() else Modifier.clip(CircleShape).background(p.text.copy(0.08f))), contentAlignment = Alignment.Center) { T(symbol, Type.title.copy(fontSize = 24.sp, lineHeight = 28.sp, letterSpacing = 0.sp), Modifier.clearAndSetSemantics { }) }
     val by = if (LocalForm.current == Form.Tv) 5 else 1; val much = by
-    val device = when (LocalForm.current) { Form.Tv -> tr("TV"); Form.Desk -> "computer"; else -> "device" }
+    val device = when (LocalForm.current) { Form.Tv -> "TV"; Form.Desk -> "computer"; else -> "device" }
     Column(modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column { T(tr("Volume"), Type.item)
             T(if (away != null) (if (app.cast.fixed) tr("Set the volume on {0} itself.", away.name) else tr("The volume of {0}.", away.name)) else if (data.sound.exact) tr("Exact USB output is on. Set the volume on your DAC.") else when (LocalForm.current) { Form.Tv -> tr("Changes 1-wave only. Your TV volume stays the same."); Form.Desk -> tr("Changes 1-wave only. Your computer volume stays the same."); else -> tr("Changes 1-wave only. Your phone volume stays the same.") }, Type.small.copy(fontSize = 12.5.sp, lineHeight = 16.sp), color = p.soft, lines = 3) }

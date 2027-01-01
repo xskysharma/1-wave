@@ -30,7 +30,7 @@ private val Kinds by lazy { listOf(
     RadioKind("rock", tr("Rock"), Icons.Rounded.Guitar, Color(0xFFD0342C)), RadioKind("jazz", tr("Jazz"), Icons.Rounded.Album, Color(0xFF9A7400)), RadioKind("lofi", tr("Lo-fi"), Icons.Rounded.Headphones, Color(0xFF5B6CFF)),
     RadioKind("electronic", tr("Electronic"), Icons.Rounded.GraphicEq, Color(0xFF0B8FC4)), RadioKind("chillout", tr("Chill"), Icons.Rounded.Bedtime, Color(0xFF4B5FA8)), RadioKind("oldies", tr("Oldies"), Icons.Rounded.Radio, Color(0xFF2E8B57))) }
 /** All words the filter offers; the ones above come first. */
-private val radioTags get() = Kinds.map { it.tag to it.name } + listOf("hiphop" to tr("Hip-hop"), "metal" to tr("Metal"), "ambient" to tr("Ambient"), "country" to tr("Country"), "blues" to tr("Blues"), "reggae" to tr("Reggae"))
+private val radioTags get() = Kinds.map { it.tag to it.name } + listOf("hiphop" to tr("Hip-hop"), "metal" to tr("Metal"), "ambient" to tr("Ambient"), "country" to tr("Country¦music"), "blues" to tr("Blues"), "reggae" to tr("Reggae"))
 private val radioLanguages = listOf(word("Any language"), word("Hindi"), word("English"), word("Punjabi"), word("Urdu"), word("Bengali"), word("Tamil"), word("Telugu"), word("Marathi"), word("Gujarati"), word("Kannada"), word("Malayalam"), word("Nepali"), word("Arabic"), word("French"), word("Spanish"), word("German"), word("Italian"), word("Portuguese"), word("Russian"), word("Japanese"), word("Korean"), word("Chinese"), word("Turkish"), word("Dutch"), word("Indonesian"))
 private val radioSorts get() = listOf(tr("Clicks"), tr("Trend"), tr("Votes"), tr("Name"))
 private val radioCountries: List<Pair<String, String>> get() { named?.let { (s, l) -> if (s == Words.speech) return l }

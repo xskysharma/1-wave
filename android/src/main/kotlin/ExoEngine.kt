@@ -163,7 +163,7 @@ class ExoEngine(private val c: Context, private val cache: SongCache, private va
     override val durationMs get() = deck.exo.duration.takeIf { it != C.TIME_UNSET && now?.track?.live != true } ?: 0
     override val bufferedMs get() = deck.exo.bufferedPosition
     override val format: String? get() { val f = deck.exo.audioFormat ?: return null; val kind = f.sampleMimeType.orEmpty().substringAfter('/').removePrefix("x-").let { when { "mp4a" in it -> "AAC"; it == "mpeg" -> "MP3"; else -> it.uppercase() } }
-        val out = if (deck.pure) exact.to?.let { "exact to $it" } ?: "untouched" else if (sound.flat) "flat" else "studio on"; return listOfNotNull(kind, "${f.sampleRate / 1000.0} kHz".replace(".0 ", " "), now?.track?.quality?.let { Regex("\\d+-bit").find(it)?.value }, out).joinToString(" • ") }
+        val out = if (deck.pure) exact.to?.let { tr("exact to {0}", it) } ?: tr("untouched") else if (sound.flat) tr("flat") else tr("studio on"); return listOfNotNull(kind, "${f.sampleRate / 1000.0} kHz".replace(".0 ", " "), now?.track?.quality?.let { Regex("\\d+-bit").find(it)?.value }, out).joinToString(" • ") }
 
     override fun load(p: Playable?, startMs: Long, play: Boolean) {
         val same = p != null && deck.next?.let { it.track.id == p.track.id && it.stream == p.stream } == true

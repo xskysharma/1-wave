@@ -306,9 +306,9 @@ private fun TvShell(app: Bbm) {
         if (q.current != null) { var fresh by remember { mutableStateOf(true) }; LaunchedEffect(Unit) { delay(6_000); fresh = false }
             // Under a player or a sheet there is nothing to say.
             if (!nav.open && !nav.menu && !nav.spot) AnimatedVisibility(nav.inBar || nav.railed || fresh, Modifier.align(Alignment.BottomStart).padding(start = 159.dp, bottom = 111.dp), enter = fadeIn(), exit = fadeOut()) {
-                Row(Modifier.clip(RoundedCornerShape(12.dp)).background(p.ground.copy(.90f)).padding(5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { val on = if (nav.deeper) tr("previous page") else "menu"
-                    if (nav.inBar) { Hint(tr("Up"), "browse"); Hint(tr("Menu"), tr("song options")); Hint(tr("Back"), on) }
-                    else if (nav.railed) { Hint(tr("Right"), "browse"); Hint(tr("Down"), tr("mini player from last tab")) }
+                Row(Modifier.clip(RoundedCornerShape(12.dp)).background(p.ground.copy(.90f)).padding(5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { val on = if (nav.deeper) tr("previous page") else tr("menu")
+                    if (nav.inBar) { Hint(tr("Up"), tr(tr(tr("browse")))); Hint(tr("Menu"), tr("song options")); Hint(tr("Back"), on) }
+                    else if (nav.railed) { Hint(tr("Right"), tr(tr(tr("browse")))); Hint(tr("Down"), tr("mini player from last tab")) }
                     else Hint(tr("Back"), if (nav.inner.isNotEmpty()) tr("one step") else if (nav.leaving) on else tr("mini player")) } } }
 } }
 @Composable private fun TvShade(app: Bbm) { val p = paint

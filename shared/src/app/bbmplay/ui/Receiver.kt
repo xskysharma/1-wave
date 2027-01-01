@@ -85,7 +85,7 @@ private fun shortName(t: Track): String = Radio.frequency(t.title)?.first ?: t.t
                     Column(Modifier.weight(1f).fillMaxHeight().focusGroup(), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) {
                         if (side) screen(Modifier.fillMaxWidth(), 40f)
                         scale(Modifier.fillMaxWidth()); hands(false); if (!side) keys(Modifier.fillMaxWidth())
-                        Row(verticalAlignment = Alignment.CenterVertically) { Pill(if (side) tr("Receiver") else tr("Stations"), if (side) Icons.Rounded.Radio else Icons.AutoMirrored.Rounded.QueueMusic) { nav.side = if (side) "cover" else "queue" }; Spacer(Modifier.width(12.dp)); Hint(tr("Back"), if (!side || nav.leads) tr("mini player") else "receiver") } } } } }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Pill(if (side) tr("Receiver") else tr("Stations"), if (side) Icons.Rounded.Radio else Icons.AutoMirrored.Rounded.QueueMusic) { nav.side = if (side) "cover" else "queue" }; Spacer(Modifier.width(12.dp)); Hint(tr("Back"), if (!side || nav.leads) tr("mini player") else tr("receiver")) } } } } }
             else if (bend == null && w > 600.dp && w > h * .92f) { val low = h < 520.dp; val touch = form == Form.Phone; val pad = if (w > 900.dp) 44.dp else 22.dp
                 Column(Modifier.padding(horizontal = pad).padding(top = if (touch) 14.dp else 8.dp, bottom = 10.dp)) { if (!low) top(Modifier)
                     Row(Modifier.weight(1f).padding(vertical = 8.dp), Arrangement.spacedBy(if (w > 900.dp) 48.dp else 24.dp), Alignment.CenterVertically) {

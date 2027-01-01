@@ -75,7 +75,7 @@ interface CarOptions {
 /** A font shown in its own letters. */
 @Composable private fun FontCard(app: Bbm, family: AppFont, on: Boolean, modifier: Modifier, pick: () -> Unit) { val p = paint; val sh = RoundedCornerShape(18.dp); val face = appTypeface(app, family)
     Column(modifier.tap(sh, sink = 0.97f, role = Role.RadioButton, label = tr(family.label), onClick = pick).semantics { selected = on }.clip(sh).background(p.text.copy(if (on) 0.13f else 0.055f)).border(if (on) 2.dp else 1.dp, if (on) p.accent else p.line, sh).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { T(tr("Aa"), Type.title.copy(fontFamily = face, letterSpacing = 0.sp), Modifier.weight(1f)); if (on) Ic(Icons.Rounded.Check, 20.dp, p.accent) }
+        Row(verticalAlignment = Alignment.CenterVertically) { T("Aa", Type.title.copy(fontFamily = face, letterSpacing = 0.sp), Modifier.weight(1f)); if (on) Ic(Icons.Rounded.Check, 20.dp, p.accent) }
         Spacer(Modifier.height(4.dp)); T(tr(family.label), Type.item.copy(fontFamily = face, fontSize = 15.sp), lines = 2)
         T(tr(family.about), Type.small.copy(fontFamily = face, fontSize = 12.5.sp, lineHeight = 16.sp), color = p.soft, lines = 2)
     } }
@@ -96,6 +96,8 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
     @Composable fun Body(part: String) { key(part) {
             @Composable fun item(what: @Composable () -> Unit) = what()
             if (part == "Look") {
+                // Every language stands under its own name, so that it is found by those who can't read the present one.
+                item { Group(tr("App language")) { Choice(tr("App language"), listOf(tr("Same as this device")) + Speech.entries.map { it.label }, Speech.of(s.language)?.let { it.ordinal + 1 } ?: 0, tr("For menus and buttons. The languages of your songs stay as they are"), listOf(emptyList<String>()) + Speech.entries.map { listOf(it.name, it.code) }) { i -> set { it.copy(language = Speech.entries.getOrNull(i - 1)?.code) }; forgetPages(); app.market() } } }
                 item { Group(tr("Theme")) { Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) { BoxWithConstraints { val n = if (maxWidth > 520.dp) 6 else 3; Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { listOf(Look.System, Look.Light, Look.Cream, Look.Mist, Look.Dark, Look.Black).chunked(n).forEach { r -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { r.forEach { l -> LookCard(l, Looks[l.ordinal], s.look == l, s.accent, Modifier.weight(1f)) { set { it.copy(look = l) } } } } } } }
                     if (s.look == Look.Black) T(tr("Dark pixels are switched off on an AMOLED screen"), Type.small, Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally), p.soft) } } }
                 item {
@@ -117,7 +119,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                     Toggle(tr("Compact sidebar"), tr("Only the icons, so that the music has more room"), s.slimSidebar) { set { it.copy(slimSidebar = !it.slimSidebar) } }
                     Go(tr("Keyboard shortcuts"), tr("Everything the keys can do. Ctrl and / opens it anywhere"), Icons.Rounded.Keyboard) { menu(KeysSheet) }
                 } }
-                item { Group(tr("Effects")) { if (form != Form.Tv) Toggle(tr("Frosted glass"), tr("Blur behind sheets and panels"), s.glass) { set { it.copy(glass = !it.glass) } }; if (form != Form.Tv) Toggle(tr("Navigation glass"), tr("Clear glass for the bottom bar and mini-player in every theme. Its icons turn black or white to suit what is behind. Off makes it solid"), s.navigationGlass) { set { it.copy(navigationGlass = !it.navigationGlass) } }; if (form != Form.Tv) Toggle("3D touch", tr("Buttons, cards and covers tilt under your touch"), s.touch3d) { set { it.copy(touch3d = !it.touch3d) } }; Toggle(tr("Animated reactions"), tr("A face when you like, unlike or dislike a song, and the greeting in the search"), s.kiss) { set { it.copy(kiss = !it.kiss) } } } }
+                item { Group(tr("Effects")) { if (form != Form.Tv) Toggle(tr("Frosted glass"), tr("Blur behind sheets and panels"), s.glass) { set { it.copy(glass = !it.glass) } }; if (form != Form.Tv) Toggle(tr("Navigation glass"), tr("Clear glass for the bottom bar and mini-player in every theme. Its icons turn black or white to suit what is behind. Off makes it solid"), s.navigationGlass) { set { it.copy(navigationGlass = !it.navigationGlass) } }; if (form != Form.Tv) Toggle(tr("3D touch"), tr("Buttons, cards and covers tilt under your touch"), s.touch3d) { set { it.copy(touch3d = !it.touch3d) } }; Toggle(tr("Animated reactions"), tr("A face when you like, unlike or dislike a song, and the greeting in the search"), s.kiss) { set { it.copy(kiss = !it.kiss) } } } }
             }
             if (part == "Player") {
                 item { Group(tr("Player")) {
@@ -210,7 +212,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
             if (part == "Network") {
                 item {
                     Group(tr("Name resolution")) {
-                        Choice(tr("DNS"), DnsMode.entries.map { tr(it.label) }, s.dns.ordinal) { i ->
+                        Choice("DNS", DnsMode.entries.map { tr(it.label) }, s.dns.ordinal) { i ->
                             app.library.settings { it.copy(dns = DnsMode.entries[i]) }
                         }
                         T(tr("Applies to new app lookups. HTTPS shares public hostnames with the selected provider. Local names use device DNS."),

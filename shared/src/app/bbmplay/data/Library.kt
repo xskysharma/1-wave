@@ -17,16 +17,16 @@ import java.time.*
     fun night(system: Boolean) = when (this) { System -> system; Dark, Black -> true; Light, Cream, Mist -> false } }
 /** [file] begins the names of the five weights that travel with the app; without one the device's own font is used. The names are kept in the library file. */
 @Serializable enum class AppFont(val label: String, val about: String, val file: String? = null) {
-    Wave("Figtree", "1-wave's own", "figtree"), Jakarta("Plus Jakarta Sans", "Modern and open", "plusjakartasans"),
-    Manrope("Manrope", "Clean and even", "manrope"), DmSans("DM Sans", "Soft and round", "dmsans"),
-    Outfit("Outfit", "Bold shapes", "outfit"), Poppins("Poppins", "Hindi letters too", "poppins"),
-    Inter("Inter", "Made for screens"), Serif("Literata", "Serif, like a book", "literata"),
-    Mono("JetBrains Mono", "Every letter as wide", "jetbrainsmono"), Sans("Device font", "As in your settings")
+    Wave("Figtree", word("1-wave's own"), "figtree"), Jakarta("Plus Jakarta Sans", word("Modern and open"), "plusjakartasans"),
+    Manrope("Manrope", word("Clean and even"), "manrope"), DmSans("DM Sans", word("Soft and round"), "dmsans"),
+    Outfit("Outfit", word("Bold shapes"), "outfit"), Poppins("Poppins", word("Hindi letters too"), "poppins"),
+    Inter("Inter", word("Made for screens")), Serif("Literata", word("Serif, like a book"), "literata"),
+    Mono("JetBrains Mono", word("Every letter as wide"), "jetbrainsmono"), Sans(word("Device font"), word("As in your settings"))
 }
-@Serializable enum class Stage { Cover, Vinyl, Orbit }
-@Serializable enum class Quality(val label: String) { Best("Best"), Balanced("Balanced"), Saver("Data saver") }
+@Serializable enum class Stage(val label: String) { Cover(word("Cover")), Vinyl(word("Record")), Orbit(word("Orbit")) }
+@Serializable enum class Quality(val label: String) { Best(word("Best")), Balanced(word("Balanced")), Saver(word("Data saver")) }
 @Serializable enum class DnsMode(val label: String) {
-    System("System"), Cloudflare("Cloudflare (HTTPS)"), Google("Google (HTTPS)")
+    System(word("System")), Cloudflare("Cloudflare (HTTPS)"), Google("Google (HTTPS)")
 }
 @Serializable
 data class Settings(

@@ -106,7 +106,7 @@ data class Track(
     companion object { val LOSSLESS = listOf("FLAC", "ALAC", "WAV", "AIFF", "Lossless", "APE", "TTA", "TAK", "SHORTEN", "TRUEHD", "MLP", "DTS-HD MA", "DSD") }
 }
 
-@Serializable enum class Kind { Album, Artist, Playlist, Concert, Podcast }
+@Serializable enum class Kind(val label: String) { Album(word("Album")), Artist(word("Artist")), Playlist(word("Playlist")), Concert(word("Concert")), Podcast(word("Podcast")) }
 
 @Serializable
 data class Card(val kind: Kind, val id: String, val title: String, val subtitle: String = "", val art: String? = null, val params: String? = null)

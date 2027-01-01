@@ -61,8 +61,8 @@ class Named(val text: String, val at: LayoutCoordinates)
     else T(a.name, Type.small, Modifier.tap(RoundedCornerShape(6.dp), label = tr("Open album {0}", a.name)) { app.open(Card(if (t.source == Source.Archive) Kind.Concert else Kind.Album, id, a.name, t.artist, t.art)) }, paint.soft) } } }
 
 /** What the keyboard can do. */
-data object KeysSheet : OwnSheet { private val all get() = listOf(tr("Play or pause") to tr("Space"), tr("Next or previous song") to tr("Ctrl  →  ←"), tr("Louder or quieter") to tr("Ctrl  ↑  ↓"), tr("Shuffle") to tr("Ctrl  S"), tr("Repeat") to tr("Ctrl  R"), tr("Lyrics") to tr("Ctrl  L"), tr("Up next") to tr("Ctrl  U"),
-        tr("Search") to tr("Ctrl  F"), tr("Go back") to tr("Alt  ←"), tr("Go forward") to tr("Alt  →"), tr("Move around the page") to "↑  ↓  ←  →", tr("Turn a page") to tr("Page ↑  ↓"), tr("Home to Settings") to tr("Ctrl  1 – 6"), tr("Compact sidebar") to tr("Ctrl  B"), tr("Take back a removal") to tr("Ctrl  Z"), tr("This list") to tr("Ctrl  /"))
+data object KeysSheet : OwnSheet { private val all get() = listOf(tr("Play or pause") to tr("Space"), tr("Next or previous song") to "Ctrl  →  ←", tr("Louder or quieter") to "Ctrl  ↑  ↓", tr("Shuffle") to "Ctrl  S", tr("Repeat") to "Ctrl  R", tr("Lyrics") to "Ctrl  L", tr("Up next") to "Ctrl  U",
+        tr("Search") to "Ctrl  F", tr("Go back") to "Alt  ←", tr("Go forward") to "Alt  →", tr("Move around the page") to "↑  ↓  ←  →", tr("Turn a page") to "Page ↑  ↓", tr("Home to Settings") to "Ctrl  1 – 6", tr("Compact sidebar") to "Ctrl  B", tr("Take back a removal") to "Ctrl  Z", tr("This list") to "Ctrl  /")
     @Composable override fun ColumnScope.Body(close: () -> Unit) { val p = paint
         Column(Modifier.weight(1f, false).roll().padding(horizontal = 24.dp).padding(bottom = 22.dp)) { T(tr("Keyboard shortcuts"), Type.head, Modifier.padding(top = 8.dp, bottom = 10.dp))
             all.forEach { (what, keys) -> Row(Modifier.fillMaxWidth().height(38.dp).semantics(true) { }, verticalAlignment = Alignment.CenterVertically) { T(what, Type.item.copy(fontWeight = FontWeight.Medium), Modifier.weight(1f))

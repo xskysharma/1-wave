@@ -60,7 +60,7 @@ class FfmpegEngine(private val ffmpeg: String, private val cache: SongCache, pri
     override val positionMs get() = now?.let { v -> (v.positionMs - (runCatching { out?.delayFrames }.getOrNull() ?: 0) * 1000L / rate * v.speed).toLong().coerceAtLeast(v.startMs) } ?: broke
     override val durationMs get() = now?.lengthMs ?: 0
     override val bufferedMs get() = now?.let { v -> v.entry?.let { e -> if (e.length > 0 && v.lengthMs > 0) (e.readyFrom((v.positionMs.toDouble() / v.lengthMs * e.length).toLong()).toDouble() / e.length * v.lengthMs).toLong() else 0L } ?: v.lengthMs } ?: 0
-    override val format get() = now?.let { v -> listOfNotNull(v.sourceFormat, out?.let { "output %s kHz %d-bit".format((rate / 1000.0).toString().removeSuffix(".0"), it.bits) }).joinToString(" • ") }
+    override val format get() = now?.let { v -> listOfNotNull(v.sourceFormat, out?.let { tr("output {0} kHz {1}-bit", (rate / 1000.0).toString().removeSuffix(".0"), it.bits) }).joinToString(" • ") }
 
     /** One song being decoded. */
     private inner class Voice(val p: Playable, val startMs: Long, val s: SoundSettings) {
