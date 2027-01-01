@@ -102,7 +102,7 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
     Room { room -> val tight = room < 370.dp
         Row(Modifier.padding(horizontal = side()).widthIn(max = 840.dp).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(if (tight) 10.dp else 14.dp)) {
             for (o in listOf(Own("Liked", Icons.Rounded.Favorite, "liked", d.liked.size, d.liked.firstOrNull()?.art), Own("Queued", Icons.AutoMirrored.Rounded.QueueMusic, "queued", d.queuedSongs.size, d.queuedSongs.firstOrNull()?.art), Own("Downloads", Icons.Rounded.DownloadDone, "downloads", d.downloads.size, downloaded)))
-                Column(Modifier.weight(1f).fillMaxHeight().raisedCard(shape).tap(shape, label = "${o.name} songs, ${o.count}") { app.nav.go(Page.Mine2(o.page)) }.padding(horizontal = if (tight) 9.dp else 11.dp, vertical = if (low) 10.dp else 13.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight().raisedCard(shape, crisp = true).tap(shape, label = "${o.name} songs, ${o.count}") { app.nav.go(Page.Mine2(o.page)) }.padding(horizontal = if (tight) 9.dp else 11.dp, vertical = if (low) 10.dp else 13.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Sign(o.icon, 36.dp); Spacer(Modifier.weight(1f)); if (o.art != null) Art(o.art, Modifier.size(if (tight) 34.dp else 36.dp), RoundedCornerShape(11.dp), 160) }
                     T(o.name, Type.item.copy(fontSize = 14.5.sp), Modifier.padding(top = if (low) 7.dp else 12.dp))
                     T(if (o.count == 0) if (tight) "No songs" else "No songs yet" else if (o.count == 1) "1 song" else "${o.count} songs", Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 1.dp), color = paint.soft)

@@ -164,6 +164,8 @@ fun Modifier.sweep(steps: Boolean = true, go: (Int) -> Boolean): Modifier = comp
 @Composable fun Rolling(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) { val still = LocalStill.current; val st = style.copy(fontFeatureSettings = "tnum")
     Row(modifier.clearAndSetSemantics { contentDescription = text }) { text.forEachIndexed { i, c -> key(text.length - i) { if (still || !c.isDigit()) T(c.toString(), st, color = color) else AnimatedContent(c, Modifier.clipToBounds(), transitionSpec = { (slideInVertically(spring(0.9f, 420f)) { it * 2 / 3 } + fadeIn(tween(150))) togetherWith (slideOutVertically(tween(150)) { -it * 2 / 3 } + fadeOut(tween(110))) using null }, label = "digit") { T(it.toString(), st, color = color) } } } } }
 
+/** Songs of one column, one below the other. On a television they share a card, which says where the remote is going. */
+@Composable internal fun Stack(modifier: Modifier = Modifier, content: @Composable () -> Unit) = if (LocalForm.current == Form.Tv) Grouped(modifier, inset = 14.dp, radius = 26.dp, content = content) else Column(modifier.fillMaxWidth()) { content() }
 /** Rows that belong together on one card, with a hairline between each two. */
 @Composable fun Grouped(modifier: Modifier = Modifier, inset: Dp = 20.dp, radius: Dp = 28.dp, content: @Composable () -> Unit) { val p = paint; val seams = remember { mutableStateOf(emptyList<Int>()) }; val sh = RoundedCornerShape(radius)
     Layout({ CompositionLocalProvider(LocalInset provides inset, content) }, modifier.fillMaxWidth().raisedCard(sh).drawBehind { seams.value.forEach { y -> drawRect(p.line, Offset(inset.toPx(), y - 0.5f), Size(size.width - inset.toPx() * 2, 1f)) } }) { rows, room ->

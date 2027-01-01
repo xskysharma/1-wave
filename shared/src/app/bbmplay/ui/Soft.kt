@@ -110,17 +110,20 @@ private class Resized(from: DrawScope, override val size: Size) : DrawScope by f
 /** The radius of a shape with four like corners. */
 private fun CacheDrawScope.rounding(shape: Shape): Float? = (shape.createOutline(size, layoutDirection, this) as? Outline.Rounded)?.roundRect?.let { it.topLeftCornerRadius.x.takeIf { x -> it.isSimple && x > 0f } }
 /** A card that stands out of the page: light on its upper edge, shade beneath. [on]: it holds what plays, and takes a breath of the glow. */
-@Composable internal fun Modifier.softCard(shape: Shape, on: Boolean = false, /** What it holds is cut to its shape; a row, in which nothing reaches the corners, says no. */ cut: Boolean = true): Modifier { val p = paint; val app = LocalApp.current
+@Composable internal fun Modifier.softCard(shape: Shape, on: Boolean = false, /** What it holds is cut to its shape; a row, in which nothing reaches the corners, says no. */ cut: Boolean = true, crisp: Boolean = false): Modifier { val p = paint; val app = LocalApp.current
     if (LocalForm.current == Form.Tv) return drawWithCache { val round = rounding(shape); moulded(app, { w, h -> Mould(4, w, h, density, p.card, p.edge to round, true) }, 0, if (round != null) ceil(round + 1).toInt() else 0) { val o = shape.createOutline(size, layoutDirection, this); drawOutline(o, p.card); val w = ceil(1.dp.toPx())
             if (round != null) drawRoundRect(p.edge, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(round - w / 2), style = Stroke(w)) else clipPath(Path().apply { addOutline(o) }) { drawOutline(o, p.edge, style = Stroke(2 * w)) } } }.then(if (cut) Modifier.clip(shape) else Modifier)
     val flat = app.light; val g = if (on) rememberGlow() else null; val card = p.card
     val top = (if (p.dark) lerp(card, Color.White, 0.055f) else lerp(card, Color.White, 0.6f)).let { if (g != null) lerp(it, g.to, if (p.dark) 0.20f else 0.13f) else it }; val low = (if (p.dark) card else lerp(card, p.text, 0.025f)).let { if (g != null) lerp(it, g.from, if (p.dark) 0.16f else 0.09f) else it }
-    val shade = if (p.dark) Color.Black.copy(0.55f) else p.text.copy(0.16f); val edge = if (g != null) g.to.copy(0.75f) else p.edge
-    val rim = if (p.dark && g == null) lerp(edge, Color.White, 0.22f) else edge
+    val shade = if (p.dark) Color.Black.copy(0.55f) else p.text.copy(0.16f); val edge = if (g != null) g.to.copy(0.75f) else if (crisp) p.edge else p.calm
+    val rim = if (p.dark && g == null) lerp(edge, Color.White, if (crisp) 0.22f else 0.10f) else edge
     return drawWithCache { val round = rounding(shape); val reach = 7.dp.toPx(); val down = 3.dp.toPx()
         moulded(app, { w, h -> Mould(3, w, h, density, listOf(top, low, shade, rim, edge), round, flat) }, (reach + down + 1).toInt(), if (round != null) ceil(round + 1).toInt() else 0) { val o = shape.createOutline(size, layoutDirection, this)
             if (!flat) halo(shade, reach, Offset(0f, down), -1f, round ?: 0f); drawOutline(o, Brush.verticalGradient(listOf(top, low))); val w = 1.dp.toPx(); val line = Brush.verticalGradient(listOf(rim, edge))
             if (round != null) drawRoundRect(line, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(round - w / 2), style = Stroke(w)) else clipPath(Path().apply { addOutline(o) }) { drawOutline(o, line, style = Stroke(2 * w)) } } }.then(if (cut) Modifier.clip(shape) else Modifier) }
+
+/** A song lies on the page itself; only the one that is on has a field behind it, in a breath of the glow. */
+@Composable internal fun Modifier.songField(on: Boolean, shape: Shape = Air.row): Modifier { if (!on) return this; val p = paint; val g = rememberGlow(); val c = lerp(g.to, g.from, 0.4f).copy(if (p.dark) 0.20f else 0.12f); return drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), c) } }
 
 /** The knob of the timeline. */
 internal fun DrawScope.knob(p: Paint, at: Offset, r: Float, flat: Boolean) { val top = if (p.dark) Color(0xFF6A6D78) else Color.White; val bottom = if (p.dark) Color(0xFF2A2C32) else lerp(p.card, p.text, 0.12f)
@@ -136,10 +139,9 @@ internal fun DrawScope.knob(p: Paint, at: Offset, r: Float, flat: Boolean) { val
     Box((if (focus != null) Modifier.focusRequester(focus) else Modifier).size(size).tap(CircleShape, sink = 0.90f, hold = { menu(Menu.Controls) }) { app.platform.tick(); app.player.toggle() }.semantics { contentDescription = if (s.playing) "Pause" else "Play" }.glowing(g), contentAlignment = Alignment.Center) {
         if (s.waiting && s.playing) CircularProgressIndicator(Modifier.size(size * 0.46f), g.ink, strokeWidth = 3.dp) else Morph(s.playing, size * 0.46f, g.ink) } }
 
-/** The key at the end of a song's row: raised, and glowing on the song that is on. On a narrow phone only that song has it: a touch of any other row plays it, and its name has the room. */
-@Composable internal fun RowPlay(t: Track, now: Boolean, play: () -> Unit) { val app = LocalApp.current
-    // A touch of the row may open the player as well. This key only plays, and leaves the list in sight.
-    if (!now && LocalForm.current == Form.Phone && !LocalWide.current) return
-    if (!now) SoftB(Icons.Rounded.PlayArrow, "Play ${t.title}", 36.dp, 18.dp) { val nav = app.nav; val was = nav.open; val spot = nav.spot; play(); if (!was) nav.open = false; nav.spot = spot }
-    else { val on by remember { app.player.state.map { it.playing }.distinctUntilChanged() }.collectAsState(app.player.state.value.playing); val g = rememberGlow()
+/** The key at the end of a song's row: raised, and glowing on the song that is on. Only that song has it: a touch of any other row plays it, and a list stays calm. */
+@Composable internal fun RowPlay(t: Track, now: Boolean) { val app = LocalApp.current
+    // In columns the room is kept, so that they stay in line.
+    if (!now) { if (wideRow()) Spacer(Modifier.width(36.dp)); return }
+    run { val on by remember { app.player.state.map { it.playing }.distinctUntilChanged() }.collectAsState(app.player.state.value.playing); val g = rememberGlow()
         Box(Modifier.size(36.dp).tap(CircleShape, sink = 0.90f) { app.platform.tick(); app.player.toggle() }.semantics { contentDescription = if (on) "Pause ${t.title}" else "Play ${t.title}" }.glowing(g), contentAlignment = Alignment.Center) { Morph(on, 17.dp, g.ink) } } }

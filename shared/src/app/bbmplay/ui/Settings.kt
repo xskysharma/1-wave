@@ -90,7 +90,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
     val sc = rememberCoroutineScope(); val both = LocalWide.current
     val subjects = Subject.entries.filter { it.here(form) }; val outer = LocalSeek.current; val seek = remember { outer ?: Seek() }
     var open by app.nav::part; val here = subjects.firstOrNull { it.id == open } ?: if (both) subjects[0] else null
-    @Composable fun Group(title: String, foot: String? = null, body: @Composable () -> Unit) { Column(Modifier.widthIn(max = 980.dp + side() * 2).fillMaxWidth().padding(horizontal = side(), vertical = 10.dp).found(title, group = true)) { T(title, Type.small.copy(fontWeight = FontWeight.SemiBold), Modifier.padding(start = 18.dp, bottom = 8.dp).semantics { heading() }, p.soft); Grouped(Modifier, radius = 24.dp) { body() }; if (foot != null) T(foot, Type.small, Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp), p.soft, 2) } }
+    @Composable fun Group(title: String, foot: String? = null, body: @Composable () -> Unit) { Column(Modifier.widthIn(max = 980.dp + side() * 2).fillMaxWidth().padding(horizontal = side(), vertical = 10.dp).found(title, group = true)) { T(title, Type.small.copy(fontWeight = FontWeight.SemiBold), Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() }, p.soft); Grouped(Modifier, radius = 24.dp) { body() }; if (foot != null) T(foot, Type.small, Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp), p.soft, 2) } }
     @Composable fun Go(name: String, about: String?, i: ImageVector, f: () -> Unit) = Row(Modifier.fillMaxWidth().found(name).tap(RoundedCornerShape(16.dp), sink = 0.985f, onClick = f).padding(vertical = 14.dp, horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) { Lens(i, 36.dp); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { T(name, Type.item); if (about != null) T(about, Type.small, color = p.soft, lines = 3) }; Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 22.dp, p.faint) }
     // One subject: nothing to wade through.
     @Composable fun Body(part: String) { key(part) {
@@ -406,7 +406,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                     }
                 }
                 Spacer(Modifier.width(14.dp))
-                T(here?.title ?: "Settings", Type.head.copy(fontSize = 23.sp, lineHeight = 28.sp), Modifier.weight(1f).padding(vertical = 4.dp).semantics { heading() }, lines = 2)
+                T(here?.title ?: "Settings", Type.title, Modifier.weight(1f).padding(vertical = 4.dp).semantics { heading() }, lines = 2)
                 if (here != null) Stands { RoundB(Icons.Rounded.Search, "Find a setting", 48.dp, 23.dp, color = p.text) {
                     open = ""
                     find = true

@@ -227,7 +227,7 @@ private fun WideShell(app: Bbm) {
                 if (q.current != null) Box(Modifier.fillMaxWidth().height(tall)) {
                     OnSmoke({ fold.stirs }) { PlayerBar(app, whole - m * 2, whole >= 1180.dp) }
                 }
-            } else FootBar(app, fold, list, Modifier.widthIn(max = if (flat) 1560.dp else 820.dp).fillMaxWidth(), tall = if (low) Bar.Tall else Bar.Wide, song = tall, each = if (low) 56.dp else if (flat) 60.dp else 74.dp, flat = flat) { _, w -> PlayerBar(app, w, whole >= 1180.dp) } } } }
+            } else FootBar(app, fold, list, Modifier.widthIn(max = if (flat) 1560.dp else 820.dp).fillMaxWidth(), tall = if (low) Bar.Tall else Bar.Wide, song = tall, each = if (low) 56.dp else if (flat) 60.dp else 1000.dp, flat = flat) { _, w -> PlayerBar(app, w, whole >= 1180.dp) } } } }
 }
 @Composable
 private fun PlayerBar(app: Bbm, w: Dp, panel: Boolean) {

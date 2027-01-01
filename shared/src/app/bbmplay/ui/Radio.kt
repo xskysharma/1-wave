@@ -73,7 +73,7 @@ fun RadioView() {
 
     val listTitle = listOfNotNull(when (pick) { MINE -> "Your stations"; NEAR -> if (query == near && top.size > 3) "More near you" else "Near you"; LOSSLESS -> "Lossless stations"; else -> radioCountries[country].second.takeIf { country > 0 } ?: "Around the world" }, radioTags.getOrNull(tag - 1)?.second?.takeIf { pick != MINE }).joinToString(" · ")
     // On a phone the search and its filters lie at the bottom, right above the bars, where the thumb is.
-    val low = form == Form.Phone; val field = remember { FocusRequester() }; val typed = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val low = form == Form.Phone && !LocalLow.current; val field = remember { FocusRequester() }; val typed = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     LaunchedEffect(stationSought) { if (stationSought) { delay(350); if (form != Form.Tv) runCatching { field.requestFocus() }; stationSought = false } }
     LaunchedEffect(ask) { if (low && ask.isNotEmpty()) st.scrollToItem(0) }
     val tuning = @Composable { by: Dp -> RoundB(Icons.Rounded.Tune, "Station filters", by, by / 2, fill = if (filters) paint.fill else paint.high, color = if (filters) paint.onFill else paint.text) { filters = !filters; if (filters && pick == MINE) pick = NEAR; if (low && filters) sc.launch { st.animateScrollToItem(if (searching) 1 else 4) } } }
@@ -121,7 +121,7 @@ fun RadioView() {
             stationRows(shown, tuned?.id, saved) { t -> play(t, shown, listTitle) } }
         item("source") { T("Stations and play counts come from Radio Browser, a public register. The list kept for bad days is from Verified Radio Streams.", Type.small, Modifier.padding(horizontal = side(), vertical = 16.dp), paint.soft, 2) }
     }
-    if (low) Field(q, "Search stations", Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(LocalFoot.current, typed) + 8.dp).padding(horizontal = 14.dp).widthIn(max = 620.dp).fillMaxWidth().background(paint.ground, RoundedCornerShape(28.dp)), focus = field, end = { adding(42.dp); Spacer(Modifier.width(6.dp)); tuning(42.dp) }) { q = it }
+    if (low) Field(q, "Search stations", Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(LocalFoot.current, typed) + 8.dp).padding(horizontal = side()).widthIn(max = 620.dp).fillMaxWidth().background(paint.ground, RoundedCornerShape(28.dp)), focus = field, end = { adding(42.dp); Spacer(Modifier.width(6.dp)); tuning(42.dp) }) { q = it }
     }
 }
 
@@ -144,8 +144,8 @@ private fun LazyListScope.stationRows(l: List<Station>, now: String?, saved: Lis
     // On a narrow phone the place says more than the country, and the sound's format is found in the player.
     val wide = LocalWide.current || LocalForm.current == Form.Tv; val near = listOfNotNull(s.place, s.language, s.kind)
     val about = if (wide || near.isEmpty()) listOfNotNull(t.artist.ifEmpty { null }, t.quality?.takeIf { !t.lossless }).joinToString(" • ") else near.joinToString(" • ")
-    Row(modifier.fillMaxWidth().then(if (tv) Modifier.padding(vertical = 3.dp).clip(sh).background(if (now) p.text.copy(.09f) else Color.Transparent) else Modifier.padding(vertical = Air.seam / 2).softCard(sh, now, cut = false)), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).tap(sh, sink = .985f, label = "Play ${t.title}", hold = { menu(Menu.ForSong(t)) }, onClick = play).padding(start = if (tv) 8.dp else Air.inner, top = if (tv) 8.dp else Air.inner, bottom = if (tv) 8.dp else Air.inner, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().then(if (tv) Modifier.padding(vertical = 3.dp).clip(sh).background(if (now) p.text.copy(.09f) else Color.Transparent) else Modifier.songField(now)), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).tap(sh, sink = .985f, label = "Play ${t.title}", hold = { menu(Menu.ForSong(t)) }, onClick = play).padding(start = if (tv) 8.dp else Air.inner, top = if (tv) 8.dp else Air.line, bottom = if (tv) 8.dp else Air.line, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             PlaySign(now, 40.dp, first = true) { StationLogo(t, if (tv) 54.dp else Air.cover, CircleShape) }
             Column(Modifier.weight(1f).padding(start = Air.text)) {
                 T(t.title, rowName(), color = if (now) p.accent else p.text)
@@ -154,7 +154,7 @@ private fun LazyListScope.stationRows(l: List<Station>, now: String?, saved: Lis
             if (s.plays > 0 && LocalWide.current) Plays(s.plays, p.soft, Modifier.padding(start = 10.dp))
         }
         RoundB(if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (kept) "Remove from your stations" else "Keep this station", 42.dp, 21.dp, if (kept) starred(p) else p.soft) { keepStation(app, t, menu) }
-        if (!tv && (now || LocalForm.current == Form.Desk || LocalWide.current)) Box(Modifier.padding(start = 2.dp, end = 10.dp).tap(CircleShape, sink = .88f, onClick = play).semantics { contentDescription = if (now) "Play or pause ${t.title}" else "Start ${t.title}" }) { PlaySign(now, 40.dp) }
+        if (!tv && now) Box(Modifier.padding(start = 2.dp, end = 10.dp).tap(CircleShape, sink = .88f, onClick = play).semantics { contentDescription = if (now) "Play or pause ${t.title}" else "Start ${t.title}" }) { PlaySign(now, 40.dp) }
         else Spacer(Modifier.width(if (tv) 8.dp else 4.dp))
     }
 }

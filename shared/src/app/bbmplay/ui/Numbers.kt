@@ -193,7 +193,7 @@ fun LookBack() { val app = LocalApp.current; val h by app.library.history.collec
         else if (stars.isNotEmpty()) item { Box(body) { artists(Modifier.fillMaxWidth()) } }
         if (c.n.albums.isNotEmpty()) item { AlbumRow(c.n.albums.take(15)) }
         if (!wide) { item { Box(body) { clock(Modifier.fillMaxWidth()) } }; if (s > 0) item { Box(body) { carpet(Modifier.fillMaxWidth()) } } }
-        val songs = c.n.songs; item { Heading("Your songs") }; items(if (allSongs) songs.size else min(10, songs.size)) { i -> val x = l.songs[i]; SongRow(songs[i], number = i + 1, gap = 0.dp, sub = (if (x.plays == 1) "1 play" else "${x.plays} plays").let { n -> if (LocalForm.current == Form.Phone && !wide) listOf(n, songs[i].artist) else listOf(songs[i].artist, n, playedFor(x.seconds)) }.filter { it.isNotEmpty() }.joinToString(" • ")) { app.player.play(songs, i, "Your songs") } }
+        val songs = c.n.songs; item { Heading("Your songs") }; items(if (allSongs) songs.size else min(10, songs.size)) { i -> val x = l.songs[i]; SongRow(songs[i], number = i + 1, sub = (if (x.plays == 1) "1 play" else "${x.plays} plays").let { n -> if (LocalForm.current == Form.Phone && !wide) listOf(n, songs[i].artist) else listOf(songs[i].artist, n, playedFor(x.seconds)) }.filter { it.isNotEmpty() }.joinToString(" • ")) { app.player.play(songs, i, "Your songs") } }
         if (songs.size > 10) item { Box(Modifier.padding(horizontal = side(), vertical = 6.dp)) { Pill(if (allSongs) "Show fewer" else "Show ${songs.size}") { allSongs = !allSongs } } } }
 }
 
