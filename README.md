@@ -2,20 +2,20 @@
 
 <p align="center"><strong>All your music in one app, without ads and without an account.</strong><br>
 Android phones and tablets · Android TV · Windows 10 and 11 · Linux<br>
-Version 2.0.27 · Developed by Aakash Sharma</p>
+Version 2.0.25 · Developed by Aakash Sharma</p>
 
-## Download 1-wave 2.0.27
+## Download 1-wave 2.0.25
 
 | Device | File |
 | --- | --- |
-| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.27-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Android.apk) |
-| Android TV, Google TV, Fire TV | [1-wave-2.0.27-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Android-TV.apk) |
-| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.27-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Windows-x64-Setup.exe) |
-| Windows 11 on Snapdragon | [1-wave-2.0.27-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Windows-ARM64-Setup.exe) |
-| Windows 10 and 11 (Intel, AMD), no install | [1-wave-2.0.27-Windows-x64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Windows-x64-Portable.zip) | 
-| Windows 11 on Snapdragon, no install | [1-wave-2.0.27-Windows-ARM64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Windows-ARM64-Portable.zip) |
-| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.27-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Linux-x86_64.deb) |
-| Any other Linux | [1-wave-2.0.27-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.27/1-wave-2.0.27-Linux-x86_64.AppImage) |
+| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.25-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Android.apk) |
+| Android TV, Google TV, Fire TV | [1-wave-2.0.25-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Android-TV.apk) |
+| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.25-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-x64-Setup.exe) |
+| Windows 11 on Snapdragon | [1-wave-2.0.25-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-ARM64-Setup.exe) |
+| Windows 10 and 11 (Intel, AMD), no install | [1-wave-2.0.25-Windows-x64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-x64-Portable.zip) | 
+| Windows 11 on Snapdragon, no install | [1-wave-2.0.25-Windows-ARM64-Portable.zip](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Windows-ARM64-Portable.zip) |
+| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.25-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Linux-x86_64.deb) |
+| Any other Linux | [1-wave-2.0.25-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.25/1-wave-2.0.25-Linux-x86_64.AppImage) |
 
 All releases: https://github.com/xskysharma/1-wave/releases
 
@@ -83,7 +83,7 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 </tr>
 </table>
 
-## What's new in 2.0.27
+## Coming next: 2.0.27
 
 - **Phones.** Swiping back goes page by page and asks before it closes the app. Sideways swipes turn the sections more easily.
 - **A calmer Home.** On phones your playlists, artists and new releases stand in clean rows.
