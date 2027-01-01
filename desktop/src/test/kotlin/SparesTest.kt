@@ -46,6 +46,9 @@ class SparesTest {
     private fun j(s: String) = json.parseToJsonElement(s)
     @Test fun onlyConfirmedArtistsOnAudius() { fun x(v: Boolean, more: String = "") = """{"id":"$v${more.length}","title":"Hello","duration":200,"user":{"name":"Adele","is_verified":$v}$more}"""
         val l = Audius.read(j("""{"data":[${x(false)},${x(true)},${x(true, ""","is_streamable":false""")},${x(true, ""","access":{"stream":false}""")}]}""")); assertEquals(1, l.size); assertTrue(Same.recording(t("Hello"), l[0])); assertTrue(Audius.read(j("{}")).isEmpty()) }
+    /** As real answers look: the singer stands in front of the title too. Another name in front tells of a remix, and stays. */
+    @Test fun namesInFrontOfATitleOnAudius() { assertEquals("Nextra", Same.bare("Deadmau5 - Nextra", "deadmau5")); assertEquals("Love To The World", Same.bare("Diplo & Wax Motif - Love To The World", "Wax Motif"))
+        for ((x, by) in listOf("Skrillex - Kliptown Empyrean [Pauline Herr flip]" to "Pauline Herr", "Kliptown Empyrean" to "Skrillex", "Deadmau5 - " to "deadmau5")) assertEquals(x, Same.bare(x, by)) }
     @Test fun theArchiveHasMoreThanOneDoor() = assertEquals(listOf("https://dn1.ca.archive.org/0/items/a", "https://ia1.us.archive.org/5/items/a"), Concerts.places(j("""{"dir":"/5/items/a","d1":"ia1.us.archive.org","d2":"evil.example","alternate_locations":{"workable":[{"server":"dn1.ca.archive.org","dir":"/0/items/a"}]}}""")))
 
     // ---- pages
