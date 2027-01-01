@@ -150,7 +150,8 @@ class Bbm(val platform: Platform) {
     /** Sends the music to televisions and speakers at home. */
     val cast = app.bbmplay.cast.Cast(platform.engine(songs, streams::key), platform, songs, streams::key, scope) { t -> t.art?.let { a -> if (a.startsWith("http")) app.bbmplay.ui.resolveArt(this, a, 1000) else a } ?: app.bbmplay.ui.resolveArt(this, t.art, 1000) }
     val engine: Engine = cast
-    val player = Player(engine, scope, library, streams::of).also { cast.mover = it::move; cast.say = ::say }
+    val player = Player(engine, scope, library, streams::of).also { cast.mover = it::move; cast.say = ::say
+        cast.touched = { t -> when (t) { app.bbmplay.cast.Touch.Play -> if (!it.state.value.playing) it.resume(); app.bbmplay.cast.Touch.Pause -> it.pause(); app.bbmplay.cast.Touch.Toggle -> it.toggle(); app.bbmplay.cast.Touch.Next -> it.next(); app.bbmplay.cast.Touch.Previous -> it.previous() } } }
     val covers = KeptCovers(File(platform.dir, "covers"))
     val downloads = Downloads(this)
     val cinema = Cinema(this)

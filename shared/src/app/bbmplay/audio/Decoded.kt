@@ -62,6 +62,12 @@ class Decoded(private val tool: Tool, private val input: () -> File?, private va
     val length: Long get() = HEAD + (facts.ms * facts.rate / 1000 + facts.rate / 20) * frame
     private fun drain(p: Process) = Thread({ runCatching { p.errorStream.use { s -> val b = ByteArray(4096); while (s.read(b) >= 0) { /* nothing to keep */ } } } }, "ffmpeg-says").apply { isDaemon = true; start() }
     private fun head(): ByteArray { val f = facts; val b = java.nio.ByteBuffer.allocate(HEAD).order(java.nio.ByteOrder.LITTLE_ENDIAN); val n = (length - HEAD).coerceAtMost(0xFFFFFF00L); b.put("RIFF".toByteArray()).putInt((n + 36).toInt()).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(2).putInt(f.rate).putInt(f.rate * frame).putShort(frame.toShort()).putShort(f.bits.toShort()).put("data".toByteArray()).putInt(n.toInt()); return b.array() }
+    /** The sound alone from [ms] on, in two channels of 16 bits at [hz], for whoever sends it on as it comes. [speed] leaves the pitch as it is; [before] are FFmpeg's words about the address; [said] hears how long the song is. */
+    fun run(ms: Long, hz: Int, speed: Float = 1f, before: List<String> = emptyList(), said: (Long) -> Unit = {}): Process {
+        val f = ArrayList<String>(); var t = speed; while (t < 0.5f) { f += "atempo=0.5"; t /= 0.5f }; if (kotlin.math.abs(t - 1f) > 0.002f) f += "atempo=%.4f".format(java.util.Locale.ROOT, t); f += "aresample=$hz:osf=s16:dither_method=triangular"
+        val p = tool(listOf("-hide_banner", "-nostdin", "-nostats", "-loglevel", "info") + (if (ms > 0) listOf("-ss", "%d.%03d".format(java.util.Locale.ROOT, ms / 1000, ms % 1000)) else emptyList()) + before + from() + listOf("-map", "0:a:0", "-vn", "-sn", "-af", f.joinToString(","), "-ac", "2", "-ar", "$hz", "-c:a", "pcm_s16le", "-f", "s16le", "-"), input())
+        Thread({ runCatching { p.errorStream.bufferedReader().forEachLine { l -> if ("Duration:" in l) Regex("Duration: (\\d+):(\\d+):([\\d.]+)").find(l)?.destructured?.let { (h, m, s) -> said((h.toLong() * 60 + m.toLong()) * 60_000 + (s.toDouble() * 1000).toLong()) } } } }, "ffmpeg-says").apply { isDaemon = true; start() }
+        return p }
     /** Everything from byte [at] on. */
     fun open(at: Long): InputStream {
         if (at < HEAD) return SequenceInputStream(ByteArrayInputStream(head(), at.toInt(), HEAD - at.toInt()), open(HEAD.toLong()))

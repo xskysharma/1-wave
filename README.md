@@ -157,6 +157,7 @@ A new look on every device, player buttons within thumb reach, tidier playlists,
 - Lyrics that follow the voice, with a search for every line
 - Endless stations, sleep timer, downloads with cover and lyrics inside the file
 - Google Cast to Chromecast, Google TV and Nest speakers on the same Wi-Fi, from Android, Windows and Linux, with no Google services needed
+- AirPlay 2 to speakers like the HomePod on the same network. The speaker has to let in everyone on the network (Home app > Home Settings > Speakers & TV), and it asks this device for the time: with a firewall on, let UDP port 6002 in from your home network
 - Android Auto, widget, small floating player, voice search
 - Automix that joins songs beat on beat, and a part of a song repeated for practice
 - Lyrics translated line by line, in Latin letters for many scripts, or shared as a picture
