@@ -133,7 +133,7 @@ fun RadioView() {
 private fun LazyListScope.stationRows(l: List<Station>, now: String?, saved: List<Track>, play: (Track) -> Unit) {
     items((l.size + 1) / 2, { "s:" + l[it * 2].track.id }, { "station" }) { i -> Room { room ->
         val pair = l.subList(i * 2, minOf(i * 2 + 2, l.size)); val row = @Composable { s: Station, m: Modifier -> StationRow(s, s.track.id == now, saved.any { it.id == s.track.id }, m) { play(s.track) } }
-        val rim = side() - if (LocalForm.current == Form.Tv) 8.dp else 0.dp
+        val rim = side()
         if (room > 740.dp) Row(Modifier.padding(horizontal = rim), Arrangement.spacedBy(if (LocalForm.current == Form.Tv) 20.dp else 14.dp)) { pair.forEach { row(it, Modifier.weight(1f)) }; if (pair.size == 1) Spacer(Modifier.weight(1f)) }
         else Column(Modifier.padding(horizontal = rim)) { pair.forEach { row(it, Modifier) } } } }
 }

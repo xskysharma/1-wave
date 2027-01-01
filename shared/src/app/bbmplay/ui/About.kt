@@ -54,7 +54,7 @@ fun AboutView() { val app = LocalApp.current; val p = paint; val haze = remember
     // Each part rises into place, one after the other.
     val rise = remember { List(4) { Animatable(if (still) 1f else 0f) } }; LaunchedEffect(Unit) { rise.forEachIndexed { i, a -> launch { delay(70L * i); a.animateTo(1f, spring(0.82f, 190f)) } } }
     fun Modifier.rises(i: Int) = graphicsLayer { val v = rise[i].value; alpha = v.coerceIn(0f, 1f); translationY = (1 - v) * 46.dp.toPx(); val s = 0.965f + 0.035f * v; scaleX = s; scaleY = s }
-    Box(Modifier.fillMaxSize()) { Lights(Modifier.fillMaxSize().hazeSource(haze))
+    Box(Modifier.fillMaxSize()) { /* A television keeps the ground that runs on under its menu: a second one would end there in a hard edge. */ if (LocalForm.current != Form.Tv) Lights(Modifier.fillMaxSize().hazeSource(haze))
         CompositionLocalProvider(LocalHaze provides haze) {
             val tv = LocalForm.current == Form.Tv; val wide = Modifier.padding(horizontal = side()).widthIn(max = 560.dp).fillMaxWidth()
             @Composable fun sign(outer: Modifier) { val sh = RoundedCornerShape(34.dp); val m = outer.rises(0).glass(sh)
@@ -75,11 +75,11 @@ fun AboutView() { val app = LocalApp.current; val p = paint; val haze = remember
                         card(Modifier.weight(1f).focusRequester(first), "GitHub", "github.com", GITHUB, Brush.linearGradient(listOf(Color(0xFF7A3BF0), Color(0xFF3A2A78), Color(0xFF1C1B2E))), Color.White) { GitMark(30.dp, Color.White) }
                         card(Modifier.weight(1f), "X", "x.com", HANDLE, SolidColor(if (p.dark) Color(0xFFF7F5FA) else Color(0xFF101014)), ink) { Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { XMark(25.dp, ink) } } } } }
             @Composable fun links(outer: Modifier) { val sh = RoundedCornerShape(28.dp); Column(outer.rises(2).glass(sh).padding(vertical = 7.dp)) {
-                    @Composable fun row(name: String, sub: String, i: androidx.compose.ui.graphics.vector.ImageVector, f: () -> Unit) = Row(Modifier.padding(horizontal = 7.dp).fillMaxWidth().tap(RoundedCornerShape(21.dp), sink = 0.985f, onClick = f).padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Ic(i, 23.dp, p.accent); Spacer(Modifier.width(16.dp)); Column(Modifier.weight(1f)) { T(name, Type.item); T(sub, Type.small, color = p.soft, lines = 2) }; Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 22.dp, p.faint) }
+                    @Composable fun row(name: String, sub: String, i: androidx.compose.ui.graphics.vector.ImageVector, f: () -> Unit) = Row(Modifier.padding(horizontal = 7.dp).fillMaxWidth().tap(RoundedCornerShape(21.dp), sink = 0.985f, onClick = f).padding(horizontal = 13.dp, vertical = if (tv) 9.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) { Ic(i, 23.dp, p.accent); Spacer(Modifier.width(16.dp)); Column(Modifier.weight(1f)) { T(name, Type.item); T(sub, Type.small, color = p.soft, lines = 2) }; Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 22.dp, p.faint) }
                     row("Look for a new version", u.note ?: "You have ${app.platform.version}", Icons.Rounded.SystemUpdateAlt) { sc.launch { u.look(false) } }
                     Box(Modifier.padding(start = 59.dp, end = 20.dp).fillMaxWidth().height(1.dp).background(p.line))
                     row("Open-source licences", "For the building blocks of the app", Icons.Rounded.Description) { app.nav.go(Page.Licences) } } }
-            Rows(Modifier.fillMaxSize(), contentPadding = pads(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Rows(Modifier.fillMaxSize(), contentPadding = /* All of it fits on one television screen. */ if (tv) PaddingValues(top = LocalHead.current + 4.dp, bottom = 4.dp) else pads(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { PageTop("About") }
                 // On a television everything stands on one screen, side by side.
                 if (tv) item { Row(Modifier.padding(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) { sign(Modifier.weight(1f)); Column(Modifier.weight(1.15f), verticalArrangement = Arrangement.spacedBy(14.dp)) { maker(Modifier.fillMaxWidth()); links(Modifier.fillMaxWidth()) } } }

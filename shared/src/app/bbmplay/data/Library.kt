@@ -42,6 +42,8 @@ data class Settings(
     /** In the car: a sound of its own (the name of a preset or of an own sound), music that goes on by itself, and what the sound was before. */
     val carSound: String = "", val carPlay: Boolean = false, val homeSound: SoundSettings? = null, val learns: Boolean = true, val kiss: Boolean = true,
     val appFont: AppFont = AppFont.Wave,
+    /** How often a television has said where the keys of the remote lead. After a few times it is known, and nothing lies over the page any more. */
+    val remoteTold: Int = 0,
     val dns: DnsMode = DnsMode.System,
     /** Liked songs are downloaded by themselves; the screen stays on while words run; lyrics also in another language, and in which (empty: the device's); a server of one's own for the listening diary. */
     val keepLiked: Boolean = false, val lyricsAwake: Boolean = true, val translate: Boolean = false, val translateTo: String = "", val translateOnly: Boolean = false, val listenHost: String = "",

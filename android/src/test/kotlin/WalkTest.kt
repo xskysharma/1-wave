@@ -149,12 +149,11 @@ class WalkTest {
         rule.runOnUiThread { app.nav.go(Page.Explore) }; pass(1500); rule.runOnUiThread { app.nav.back() }; pass(2500); assertEquals(Page.Home, app.nav.current.page)
         rule.runOnUiThread { app.player.play((1..5).map { Track("id$it", "Song $it", listOf(Ref("Singer")), seconds = 200) }, 1) }; pass(1500); println("home: ${on()}"); snap("tv-home")
         fun step(k: Int): String { key(k); pass(500); return on().also { println("$k: $it") } }
-        repeat(3) { if (!onStage()) key(KeyEvent.KEYCODE_DPAD_UP); pass(300) }
-        if (!onStage()) key(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertTrue("the large album: ${on()}", onStage())
-        assertEquals("Album 2", step(KeyEvent.KEYCODE_DPAD_DOWN)); assertEquals("Album 3", step(KeyEvent.KEYCODE_DPAD_RIGHT))
-        key(KeyEvent.KEYCODE_DPAD_LEFT); pass(300); key(KeyEvent.KEYCODE_DPAD_LEFT); pass(500); assertTrue(app.nav.railed); assertEquals("Home", on()); assertEquals("Album 2", step(KeyEvent.KEYCODE_DPAD_RIGHT)); assertFalse(app.nav.railed)
-        val row = step(KeyEvent.KEYCODE_DPAD_DOWN); assertTrue("the shortcuts: $row", row.isNotEmpty() && !row.startsWith("Album")); snap("tv-home-row")
+        repeat(3) { if (!on().startsWith("Liked songs")) key(KeyEvent.KEYCODE_DPAD_UP); pass(300) }
+        assertTrue("one's own music comes first: ${on()}", on().startsWith("Liked songs"))
+        assertEquals("Album 1", step(KeyEvent.KEYCODE_DPAD_DOWN)); assertEquals("Album 2", step(KeyEvent.KEYCODE_DPAD_RIGHT))
+        key(KeyEvent.KEYCODE_DPAD_LEFT); pass(300); key(KeyEvent.KEYCODE_DPAD_LEFT); pass(500); assertTrue(app.nav.railed); assertEquals("Home", on()); assertEquals("Album 1", step(KeyEvent.KEYCODE_DPAD_RIGHT)); assertFalse(app.nav.railed)
+        val row = step(KeyEvent.KEYCODE_DPAD_DOWN); assertTrue("the next row: $row", row.isNotEmpty()); snap("tv-home-row")
         var n = 0; while (!app.nav.inBar && n++ < 14) step(KeyEvent.KEYCODE_DPAD_DOWN); assertTrue("down leads to the song at last", app.nav.inBar); step(KeyEvent.KEYCODE_DPAD_UP); assertFalse(app.nav.inBar)
     }
     /** On a television OK steps into a graph, Left and Right walk along it, and Back steps out of it and not off the page. */
@@ -223,7 +222,6 @@ class WalkTest {
         key(KeyEvent.KEYCODE_DPAD_DOWN); val held = node()?.let { named(it) }; key(KeyEvent.KEYCODE_MENU); pass(1200); assertTrue("the sheet of $held", nav.menu); roam("sheet") { nav.menu }; key(KeyEvent.KEYCODE_BACK); pass(1500); assertFalse(nav.menu); assertEquals("back on the song", held, node()?.let { named(it) })
         println("ROAMED " + wrong.size + "\n" + wrong.distinct().joinToString("\n")); assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
-    private fun onStage() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().lastOrNull()?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label?.startsWith("Open Album 1") == true
 
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi-keyshidden-dpad") fun theSongAtTheFoot() {
         Assume.assumeTrue(app.platform.form == Form.Tv); app.library.settings { it.copy(glass = false, navigationGlass = false, welcomed = true, updates = false) }; pass(2500)

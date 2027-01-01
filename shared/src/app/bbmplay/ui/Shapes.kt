@@ -23,6 +23,8 @@ fun RoundedCornerShape(size: Dp): RoundedCornerShape = RoundedCornerShape(Corner
 
 /** A card: one flat colour and a hairline. No shadow, no sheen; its colour and its line are measured against the page, so that it stands out in every theme. */
 @Composable internal fun Modifier.raisedCard(shape: Shape): Modifier = softCard(shape)
+/** A card that is a key. On a television the ring of the remote lies around it and is not cut off by it. */
+@Composable internal fun Modifier.keyCard(shape: Shape, grow: Float = 1f, label: String? = null, go: () -> Unit): Modifier = if (LocalForm.current == app.bbmplay.Form.Tv) tap(shape, grow = grow, label = label, onClick = go).raisedCard(shape) else raisedCard(shape).tap(shape, grow = grow, label = label, onClick = go)
 
 /** Depth, only where it says "press here": the button that starts the music. One soft shadow and light on its upper half; none on a slow device or on true black. */
 @Composable internal fun Modifier.lifted(shape: Shape = CircleShape): Modifier = if (LocalApp.current.light || paint.pure) this else shadow(6.dp, shape, clip = false).drawWithCache {
