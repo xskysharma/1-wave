@@ -181,10 +181,12 @@ fun Pill(text: String, icon: ImageVector? = null, filled: Boolean = false, big: 
 }
 /** A choice among several, side by side; the chosen one is lit. */
 @Composable
-fun Chips(items: List<String>, chosen: Int, modifier: Modifier = Modifier, pad: Dp = side(), onPick: (Int) -> Unit) { val st = androidx.compose.foundation.lazy.rememberLazyListState()
+fun Chips(items: List<String>, chosen: Int, modifier: Modifier = Modifier, pad: Dp = side(), onPick: (Int) -> Unit) { if (LocalForm.current == Form.Phone) { val menu = LocalMenu.current
+        return FitLine(items.size, chosen, 2, modifier, pad, { Chip("More", false) { menu(Menu.Pick("Choose", items, chosen, run = onPick)) } }) { i -> Chip(items[i], i == chosen) { onPick(i) } } }
+    val st = androidx.compose.foundation.lazy.rememberLazyListState()
     // The chosen one is always seen whole.
     LaunchedEffect(chosen) { if (chosen < 0) return@LaunchedEffect; val l = st.layoutInfo; val v = l.visibleItemsInfo.firstOrNull { it.index == chosen }; val over = v?.let { it.offset + it.size - (l.viewportEndOffset - l.afterContentPadding) }; if (v == null) st.scrollToItem(chosen) else if (v.offset < 0) st.animateScrollBy(v.offset.toFloat()) else if (over!! > 0) st.animateScrollBy(over.toFloat()) }
-    LazyRow(modifier.then(if (LocalForm.current == Form.Tv) Modifier.lane().focusRestorer() else Modifier.focusGroup()).grab(st, true), st, contentPadding = PaddingValues(horizontal = pad), /* The shade of one pill ends before the next begins. */ horizontalArrangement = Arrangement.spacedBy(if (LocalForm.current == Form.Phone) 14.dp else 8.dp)) {
+    LazyRow(modifier.then(if (LocalForm.current == Form.Tv) Modifier.lane().focusRestorer() else Modifier.focusGroup()).grab(st, true), st, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     items(items.size) { i -> Chip(items[i], i == chosen) { onPick(i) } }
 } }
 @Composable internal fun Chip(text: String, on: Boolean, onClick: () -> Unit) { val p = paint; val soft = softKeys(); val g = if (soft && on) rememberGlow(true) else null; val c by animateColorAsState(if (on) p.fill else p.card, label = "chip")
@@ -274,7 +276,7 @@ fun Heading(text: String, strap: String? = null, modifier: Modifier = Modifier, 
 
 /** A shelf: songs stand in stacks of four, everything else in one row. */
 @Composable
-fun ShelfView(s: Shelf, tile: Dp = tile(), poster: Boolean = false, more: (() -> Unit)? = null) { val app = LocalApp.current; val form = LocalForm.current
+fun ShelfView(s: Shelf, tile: Dp = tile(), poster: Boolean = false, more: (() -> Unit)? = null) { val app = LocalApp.current; val form = LocalForm.current; if (form == Form.Phone) return PhoneShelf(s, more = more)
     val songs = remember(s.entries) { s.entries.filterIsInstance<Song>().map { it.track } }
     val st = shelfState()
     Column(Modifier.fillMaxWidth()) {

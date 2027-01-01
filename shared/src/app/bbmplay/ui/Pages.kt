@@ -681,7 +681,7 @@ fun MineList(what: String) { if (what == "own") { DeviceLibrary(); return }; if 
         else -> l
     }, tongue, d) }
     val shown = remember(filtered, sort, q, plays) { (if (q.isBlank()) filtered else filtered.filter { it.title.contains(q, true) || it.artist.contains(q, true) || it.album?.name.orEmpty().contains(q, true) }).let { ordered(it, sort, plays) } }
-    Box(Modifier.fillMaxSize()) { Rows(Modifier.fillMaxSize().sweep { step -> if (step < 0 && !picks.active) app.nav.back() else false }, contentPadding = roomy(picks.active)) { item { val sz = if (what == "downloads") remember(d.downloads) { d.downloads.values.sumOf { it.size } } else 0L; PageTop(title, sub = songCount(l.size) + if (what == "downloads" && sz > 0) " • ${sz shr 20} MB" else "") { if (shown.isNotEmpty() && LocalForm.current != Form.Tv) RoundB(Icons.Rounded.IosShare, "Export playlist", 44.dp, 23.dp) { export(exportMenu(app, title, shown)) } }
+    Box(Modifier.fillMaxSize()) { Rows(Modifier.fillMaxSize().sweep { step -> !picks.active && app.nav.step(step) }, contentPadding = roomy(picks.active)) { item { val sz = if (what == "downloads") remember(d.downloads) { d.downloads.values.sumOf { it.size } } else 0L; PageTop(title, sub = songCount(l.size) + if (what == "downloads" && sz > 0) " • ${sz shr 20} MB" else "") { if (shown.isNotEmpty() && LocalForm.current != Form.Tv) RoundB(Icons.Rounded.IosShare, "Export playlist", 44.dp, 23.dp) { export(exportMenu(app, title, shown)) } }
             if (l.isNotEmpty()) {
         if (what == "downloads") {
             Chips(listOf("All · " + l.size, "Lossless · " + remember(l) { l.count { it.lossless } }, "FLAC · " + remember(l) { l.count { it.flac } }), format) { format = it }
@@ -843,9 +843,8 @@ private fun ArtistPicker(saved: List<Card>, options: List<Card>, region: String,
         Field(query, "Find an artist", Modifier.fillMaxWidth(), end = {
             if (query.isNotEmpty()) RoundB(Icons.Rounded.Close, "Clear search", 40.dp, 18.dp) { query = "" }
         }) { query = it }
-        if (picks.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(picks.size) { i ->
-                val a = picks[i]
+        if (picks.isNotEmpty()) Wrap(gap = 6.dp) {
+            picks.forEach { a ->
                 Row(Modifier.height(42.dp).raisedCard(CircleShape).tap(CircleShape, label = "Remove " + a.title) { picks = picks - a }
                     .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     T(a.title, Type.small, Modifier.widthIn(max = 145.dp))
@@ -858,16 +857,13 @@ private fun ArtistPicker(saved: List<Card>, options: List<Card>, region: String,
         else if (results?.state?.value is Load.Failed) Pill("Retry search") { results?.again() }
         else if (choices.isEmpty()) T("No artists found. Try another name.", Type.small)
         key(term) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            fun press(a: Card) { val existing = picks.firstOrNull { it.title.equals(a.title, true) }; if (existing != null) picks = picks - existing else if (picks.size < 10) picks = picks + a else app.say("Remove an artist to choose another") }
+            if (LocalForm.current == Form.Phone) OwnRoom { PhoneGrid(choices.size, 84.dp, 3, rows = 3, gap = 0.dp, edge = 0.dp) { i, w -> val a = choices[i]; ArtistCircle(a, picks.any { it.title.equals(a.title, true) }, (w - 16.dp).coerceAtMost(84.dp)) { press(a) } } }
+            else LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val columns = choices.chunked(if (choices.size > 5) 2 else 1)
                 items(columns.size) { i ->
                     Column { columns[i].forEach { a ->
-                        val existing = picks.firstOrNull { it.title.equals(a.title, true) }
-                        ArtistCircle(a, existing != null) {
-                            if (existing != null) picks = picks - existing
-                            else if (picks.size < 10) picks = picks + a
-                            else app.say("Remove an artist to choose another")
-                        }
+                        ArtistCircle(a, picks.any { it.title.equals(a.title, true) }) { press(a) }
                     } }
                 }
             }
@@ -1046,7 +1042,7 @@ internal fun deviceView(platform: Platform, all: List<Track>, tab: Int, selected
                 }
                 if (group != null) Pill(title.take(24), Icons.AutoMirrored.Rounded.ArrowBack) { group = null; query = "" }
                 if (!tv) Field(query, "Search songs, artists and albums", Modifier.fillMaxWidth()) { query = it }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Wrap {
                     listOf("All", "Lossless", "FLAC", "Hi-res").forEachIndexed { i, label ->
                         Pill(label, filled = format == i) { format = i }
                     }
@@ -1058,8 +1054,7 @@ internal fun deviceView(platform: Platform, all: List<Track>, tab: Int, selected
             Column(Modifier.padding(horizontal = side(), vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (tracks.isNotEmpty() && !picks.active) BigPlay(tracks, title)
             if (!browsing) SelectionBar(picks, tracks, title, 0.dp)
-            Row(Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Wrap(gap = 10.dp) {
                 if (!app.scanning && library.settings.findCovers) {
                     val progress = app.lookupProgress
                     Pill(if (progress == null) "Find missing details online" else "Stop · " + progress, Icons.Rounded.Search) { app.toggleLookup() }
@@ -1110,8 +1105,7 @@ internal class SongPicks {
 @Composable private fun SelectionBar(picks: SongPicks, songs: List<Track>, title: String, pad: Dp = side()) {
     val app = LocalApp.current
     val menu = LocalMenu.current
-    Row(Modifier.padding(horizontal = pad, vertical = 4.dp).horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Wrap(Modifier.padding(horizontal = pad, vertical = 4.dp)) {
         if (!picks.active) Pill("Select songs", Icons.Rounded.Check) { picks.active = true }
         else {
             Pill("Cancel", Icons.Rounded.Close) { picks.clear() }

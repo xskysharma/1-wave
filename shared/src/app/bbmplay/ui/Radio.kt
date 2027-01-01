@@ -240,13 +240,14 @@ private fun plate(t: Track) = plates[(t.title.hashCode() and 0x7fffffff) % plate
 /** The stations started most often in this country, as the register counts them. */
 @Composable private fun Popular(l: List<Station>, title: String, now: String?, play: (Track) -> Unit) {
     val st = rememberLazyListState(); val form = LocalForm.current; val lead = remember { FocusRequester() }
+    if (form == Form.Phone) return PhoneRow(title, l.size, 146.dp, 2) { i, w -> StationCard(l[i], l[i].track.id == now, Modifier, w) { play(l[i].track) } }
     Column { Steps(st, form == Form.Desk && LocalWide.current, false) { Heading(title, if (l.any { it.plays > 0 }) "Most played in the last 24 hours" else null) }
         LazyRow((if (form == Form.Tv) Modifier.lane().focusRestorer(lead) else Modifier.focusGroup()).grab(st, true), st, PaddingValues(horizontal = side(), vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(l.size, { l[it].track.id }) { i -> StationCard(l[i], l[i].track.id == now, if (i == 0) Modifier.focusRequester(lead) else Modifier) { play(l[i].track) } } } }
 }
-@Composable private fun StationCard(s: Station, now: Boolean, modifier: Modifier, play: () -> Unit) {
+@Composable private fun StationCard(s: Station, now: Boolean, modifier: Modifier, w: Dp = 164.dp, play: () -> Unit) {
     val p = paint; val menu = LocalMenu.current; val t = s.track; val sh = RoundedCornerShape(24.dp); val (a, _) = moodGround(plate(t), p.dark)
-    Column(modifier.width(164.dp).tap(sh, grow = 1.04f, label = "Play ${t.title}", hold = { menu(Menu.ForSong(t)) }, onClick = play).raisedCard(sh)) {
+    Column(modifier.width(w).tap(sh, grow = 1.04f, label = "Play ${t.title}", hold = { menu(Menu.ForSong(t)) }, onClick = play).raisedCard(sh)) {
         Box(Modifier.fillMaxWidth().height(124.dp).background(a)) {
             Box(Modifier.align(Alignment.Center).offset(y = if (s.plays > 0) 12.dp else 0.dp)) { StationLogo(t, 66.dp, RoundedCornerShape(20.dp)) }
             if (s.plays > 0) Plays(s.plays, Color.White, Modifier.align(Alignment.TopStart).padding(9.dp).clip(CircleShape).background(Color.Black.copy(.62f)).padding(horizontal = 8.dp, vertical = 3.dp))
@@ -261,12 +262,14 @@ private fun plate(t: Track) = plates[(t.title.hashCode() and 0x7fffffff) % plate
 /** What one may be in the mood for; pressed again it is let go. */
 @Composable private fun KindRow(chosen: Int, pick: (Int) -> Unit) {
     val st = rememberLazyListState(); val form = LocalForm.current; val lead = remember { FocusRequester() }; val p = paint; val sh = RoundedCornerShape(24.dp)
+    val tile = @Composable { i: Int, w: Dp, m: Modifier -> val k = Kinds[i]; val on = chosen == i + 1; val c = calm(k.color, .17f)
+        Column(m.width(w).tap(sh, grow = 1.04f, role = androidx.compose.ui.semantics.Role.Tab, label = k.name) { pick(i + 1) }.semantics { selected = on }.raisedCard(sh).then(if (on) Modifier.border(2.dp, p.accent, sh) else Modifier).padding(horizontal = 6.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(c), contentAlignment = Alignment.Center) { Ic(if (on) Icons.Rounded.Check else k.icon, 25.dp, Color.White) }
+            T(k.name, Type.item.copy(fontSize = 14.sp), Modifier.padding(top = 10.dp), align = TextAlign.Center) } }
+    if (form == Form.Phone) return PhoneRow("What are you in the mood for?", Kinds.size, 94.dp, 3, 1, chosen - 1) { i, w -> tile(i, w, Modifier) }
     Column(Modifier.padding(top = 8.dp)) { Steps(st, form == Form.Desk && LocalWide.current, false) { Heading("What are you in the mood for?") }
         LazyRow((if (form == Form.Tv) Modifier.lane().focusRestorer(lead) else Modifier.focusGroup()).grab(st, true), st, PaddingValues(horizontal = side(), vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(Kinds.size) { i -> val k = Kinds[i]; val on = chosen == i + 1; val c = calm(k.color, .17f)
-                Column((if (i == 0) Modifier.focusRequester(lead) else Modifier).width(108.dp).tap(sh, grow = 1.04f, role = androidx.compose.ui.semantics.Role.Tab, label = k.name) { pick(i + 1) }.semantics { selected = on }.raisedCard(sh).then(if (on) Modifier.border(2.dp, p.accent, sh) else Modifier).padding(horizontal = 8.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(52.dp).clip(CircleShape).background(c), contentAlignment = Alignment.Center) { Ic(if (on) Icons.Rounded.Check else k.icon, 25.dp, Color.White) }
-                    T(k.name, Type.item.copy(fontSize = 14.sp), Modifier.padding(top = 10.dp), align = TextAlign.Center) } } } }
+            items(Kinds.size) { i -> tile(i, 108.dp, if (i == 0) Modifier.focusRequester(lead) else Modifier) } } }
 }
 
 /** Keeps a station, or lets go of it. One that was typed in stands in no register, so it can be brought back; a television asks first. */

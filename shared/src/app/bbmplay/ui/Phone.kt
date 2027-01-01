@@ -18,8 +18,8 @@ import app.bbmplay.data.*
 import app.bbmplay.data.Card
 import kotlinx.coroutines.*
 
-/** Home and Explore as they stand on a phone, upright, sideways or unfolded. What is so wide that the library stands beside the page, televisions and computers have a layout of their own. */
-@Composable internal fun phoneLook() = LocalForm.current == Form.Phone && !(LocalWide.current && LocalLibraryRail.current)
+/** Home and Explore as they stand under a hand: phones, upright, sideways or unfolded, and tablets. Televisions and computers have a layout of their own. */
+@Composable internal fun phoneLook() = LocalForm.current == Form.Phone
 
 /** Starts an album or a playlist without opening it first. */
 private suspend fun playCard(app: Bbm, c: Card) {
@@ -63,26 +63,42 @@ private suspend fun playCard(app: Bbm, c: Card) {
 }
 
 /** As many things as stand side by side, each at least [least] wide and never fewer than [few] across. Nothing here moves sideways: a hand that sweeps over it turns the section. [open] shows all of them, row below row. */
-@Composable private fun Still(count: Int, least: Dp, few: Int, open: Boolean, gap: Dp = 14.dp, edge: Dp = side(), /** Rows while it is closed. */ rows: Int = 1, tile: @Composable (Int, Dp) -> Unit) = Room { room ->
+@Composable internal fun Still(count: Int, least: Dp, few: Int, open: Boolean, gap: Dp = 14.dp, edge: Dp = side(), /** Rows while it is closed. */ rows: Int = 1, seam: Dp = 18.dp, tile: @Composable (Int, Dp) -> Unit) = Room { room ->
     val n = across(room, least, few, gap, edge); val w = (room - edge * 2 - gap * (n - 1)) / n
-    Column(Modifier.fillMaxWidth().padding(horizontal = edge), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = edge), verticalArrangement = Arrangement.spacedBy(seam)) {
         for (r in 0 until ((count + n - 1) / n).coerceAtMost(if (open) Int.MAX_VALUE else rows)) Row(horizontalArrangement = Arrangement.spacedBy(gap)) { for (i in r * n until minOf((r + 1) * n, count)) key(i) { tile(i, w) } }
     } }
 private fun across(room: Dp, least: Dp, few: Int, gap: Dp, edge: Dp) = ((room - edge * 2 + gap) / (least + gap)).toInt().coerceAtLeast(few)
 private val CoverLeast = 104.dp
 
-/** The moods that fit in one line, the chosen one always among them, and a key that shows them all. */
-@Composable internal fun PhoneMoodLine(moods: List<Mood>, chosen: Int, pick: (Int?) -> Unit) {
-    val menu = LocalMenu.current; val names = moods.map { it.title }
-    androidx.compose.ui.layout.Layout({ names.forEachIndexed { i, n -> key(n) { Chip(n, i == chosen) { pick(if (i == chosen) null else i) } } }
-        Chip("More", false) { menu(Menu.Pick("What are you in the mood for?", listOf("Everything") + names, chosen + 1) { pick((it - 1).takeIf { i -> i >= 0 }) }) } }, Modifier.fillMaxWidth().padding(horizontal = side()).focusGroup()) { parts, room ->
-        val gap = 10.dp.roundToPx(); val l = parts.map { it.measure(room.copy(minWidth = 0, minHeight = 0)) }; val more = l.last(); val pills = l.dropLast(1)
-        fun fit(first: Int?, width: Int): List<Int> { var left = width; val take = mutableListOf<Int>(); for (i in listOfNotNull(first) + pills.indices.filter { it != first }) { left -= pills[i].width; if (left < 0) break; take += i; left -= gap }; return take }
-        val all = fit(null, room.maxWidth).size == pills.size; var show = if (all) pills.indices.toList() else fit(null, room.maxWidth - more.width - gap)
-        if (!all && chosen in pills.indices && chosen !in show) show = fit(chosen, room.maxWidth - more.width - gap)
-        layout(room.maxWidth, l.maxOf { it.height }) { var x = 0; for (i in show) { pills[i].placeRelative(x, 0); x += pills[i].width + gap }; if (!all) more.placeRelative(x, 0) }
+/** A heading and what stands below it, as much as fits in [rows] lines; the arrow opens the rest. What is [chosen] is never hidden. */
+@Composable internal fun PhoneRow(title: String, count: Int, least: Dp, few: Int, rows: Int = 1, chosen: Int = -1, tile: @Composable (Int, Dp) -> Unit) = Room { room ->
+    val fits = across(room, least, few, 14.dp, side()) * rows; var open by rememberSaveable { mutableStateOf(chosen >= fits) }
+    Column(Modifier.fillMaxWidth()) { PhoneHeading(title, if (count > fits) ({ open = !open }) else null, "Show all", open); Still(count, least, few, open, rows = rows, tile = tile) } }
+/** The same without a heading: a key below it opens the rest. */
+@Composable internal fun PhoneGrid(count: Int, least: Dp, few: Int, modifier: Modifier = Modifier, rows: Int = 1, chosen: Int = -1, gap: Dp = 14.dp, edge: Dp = side(), tile: @Composable (Int, Dp) -> Unit) = Room { room ->
+    val fits = across(room, least, few, gap, edge) * rows; var open by rememberSaveable { mutableStateOf(chosen >= fits) }
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Still(count, least, few, open, gap, edge, rows, gap, tile); if (count > fits) Pill(if (open) "Show less" else "Show all", if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, modifier = Modifier.padding(top = 14.dp)) { open = !open } } }
+
+/** Keys side by side, in as many lines as [lines] allows. Those that find no room wait behind [more]; the [chosen] one always shows. */
+@Composable internal fun FitLine(count: Int, chosen: Int, lines: Int, modifier: Modifier = Modifier, pad: Dp = side(), more: @Composable () -> Unit = {}, item: @Composable (Int) -> Unit) =
+    androidx.compose.ui.layout.Layout({ for (i in 0 until count) key(i) { Box { item(i) } }; Box { more() } }, modifier.fillMaxWidth().padding(horizontal = pad).focusGroup()) { parts, room ->
+        val gap = 10.dp.roundToPx(); val l = parts.map { it.measure(Constraints(maxWidth = room.maxWidth)) }; val tall = l.maxOf { it.height }
+        /** Where each of them would stand, or null if that takes too many lines. */
+        fun lay(s: List<Int>): List<IntOffset>? { var x = 0; var y = 0; return s.map { i -> if (x > 0 && x + l[i].width > room.maxWidth) { x = 0; y++ }; if (y >= lines) return null; IntOffset(x, y * (tall + gap)).also { x += l[i].width + gap } } }
+        val all = (0 until count).toList(); var show = all; var at = lay(all); var n = count
+        while (at == null && n-- > 0) { show = (if (chosen in n until count) listOf(chosen) + all.take((n - 1).coerceAtLeast(0)) else all.take(n)) + count; at = lay(show) }
+        layout(room.maxWidth, (at?.maxOfOrNull { it.y } ?: 0) + tall) { at?.forEachIndexed { k, o -> l[show[k]].placeRelative(o) } }
     }
-}
+
+/** The moods that fit in one line, the chosen one always among them, and a key that shows them all. */
+@Composable internal fun PhoneMoodLine(moods: List<Mood>, chosen: Int, pick: (Int?) -> Unit) { val menu = LocalMenu.current
+    FitLine(moods.size, chosen, 1, more = { Chip("More", false) { menu(Menu.Pick("What are you in the mood for?", listOf("Everything") + moods.map { it.title }, chosen + 1) { pick((it - 1).takeIf { i -> i >= 0 }) }) } }) { i -> Chip(moods[i].title, i == chosen) { pick(if (i == chosen) null else i) } } }
+/** Keys in one line that scrolls; under a hand they take as many lines as they need instead. */
+@OptIn(ExperimentalLayoutApi::class) @Composable internal fun Wrap(modifier: Modifier = Modifier, gap: Dp = 8.dp, content: @Composable () -> Unit) {
+    if (LocalForm.current == Form.Phone) FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap), itemVerticalAlignment = Alignment.CenterVertically) { content() }
+    else Row(modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(gap), Alignment.CenterVertically) { content() } }
+
 @Composable internal fun shelfMore(s: Shelf): (() -> Unit)? { val nav = LocalApp.current.nav
     return s.more?.let { m -> { nav.go(if (m.browse.startsWith("UC")) Page.ArtistPage(m.browse, s.title) else if (m.browse.startsWith("VL")) Page.Opened(Card(Kind.Playlist, m.browse, s.title, params = m.params)) else Page.Listing(s.title, m)) } } }
 
@@ -163,9 +179,9 @@ private val TileShape = RoundedCornerShape(20.dp)
 }
 
 /** A shelf: songs as soft rows, four of them; singers round; albums and lists as covers in one line, or [big] with their names on them. The arrow leads to all of it. */
-@Composable internal fun PhoneShelf(s: Shelf, big: Boolean = false) {
+@Composable internal fun PhoneShelf(s: Shelf, big: Boolean = false, more: (() -> Unit)? = null) {
     val app = LocalApp.current; if (s.entries.isEmpty()) return
-    val songs = remember(s.entries) { s.entries.filterIsInstance<Song>() }; var open by rememberSaveable(s.title) { mutableStateOf(false) }; val away = shelfMore(s)
+    val songs = remember(s.entries) { s.entries.filterIsInstance<Song>() }; var open by rememberSaveable(s.title) { mutableStateOf(false) }; val away = more ?: shelfMore(s)
     val list = songs.size > s.entries.size / 2 && songs.size > 3 && (songs.size >= 24 || songs.none { it.track.video && it.track.art.orEmpty().contains("ytimg") })
     val faces = s.entries.all { it is Tile && it.card.kind == Kind.Artist }; val least = if (list) 320.dp else if (big || songs.isNotEmpty()) 146.dp else if (faces) 84.dp else CoverLeast; val few = if (list) 1 else if (big || songs.isNotEmpty()) 2 else 3; val rows = if (list) 4 else 1
     Room { room -> val gap = if (list) 12.dp else 14.dp; val edge = if (list) side() - 6.dp else side(); val n = across(room, least, few, gap, edge); val rest = s.entries.size > n * rows

@@ -71,7 +71,7 @@ class WalkTest {
         pass(900)
         // The order of a list is remembered, so a sweep doesn't change it by accident: it is chosen from a list.
         rule.onNodeWithText("Newest", useUnmergedTree = true).performClick(); pass(900); rule.onNodeWithText("Title", useUnmergedTree = true).performClick(); pass(900)
-        assertEquals("Title", app.library.data.value.orders["liked"]); page(true, 0.55f); assertEquals("Title", app.library.data.value.orders["liked"]); assertEquals(Page.Mine2("liked"), app.nav.current.page)
+        assertEquals("Title", app.library.data.value.orders["liked"]); page(true, 0.55f); assertEquals("Title", app.library.data.value.orders["liked"]); assertEquals("on to the next section", Page.Explore, app.nav.current.page); page(false, 0.11f); assertEquals("and the list waited", Page.Mine2("liked"), app.nav.current.page)
         page(false, 0.55f)
         assertEquals(Page.Home, app.nav.current.page)
         rule.runOnUiThread { app.nav.go(Page.Studio) }; pass(900); val was = app.nav.studio; page(true, 0.25f); assertEquals(was + 1, app.nav.studio); page(false, 0.09f); assertEquals(was, app.nav.studio) }

@@ -280,7 +280,7 @@ internal fun findQueued(songs: List<Track>, q: String): List<Int> { val s = q.tr
         if (l.all { it.id in d.downloads }) null else QuickAct(Icons.Rounded.Download, "Download all") { app.downloads.add(l) }, if (tv) null else QuickAct(Icons.Rounded.IosShare, "Export playlist", stays = true) { menu(exportMenu(app, name, shown)) },
         QuickAct(Icons.Rounded.FavoriteBorder, "Unlike all songs", stays = true) { menu(Menu.Ask("Unlike all ${songCount(l.size)}?", "Liked songs will be empty. Your playlists and downloads stay as they are.", "Unlike all") { unlike(l.mapTo(HashSet()) { it.id }) }) }))
     Box(Modifier.fillMaxSize()) {
-        Rows(Modifier.fillMaxSize().sweep { step -> if (picks.active) false else if (step < 0) app.nav.back() else false }, contentPadding = roomy(picks.active)) {
+        Rows(Modifier.fillMaxSize().sweep { step -> !picks.active && app.nav.step(step) }, contentPadding = roomy(picks.active)) {
             item(key = "head") { Column {
                 PageTop(name, sub = if (l.isEmpty()) null else span(l)) { if (l.isNotEmpty()) RoundB(Icons.Rounded.MoreHoriz, "Options for liked songs", 44.dp, 24.dp) { menu(options()) } }
                 if (l.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = side(), end = side() - 6.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {

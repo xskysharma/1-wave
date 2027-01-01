@@ -101,6 +101,8 @@ val LocalPage = staticCompositionLocalOf { false }
 /** How wide the list is that this stands in. */
 private val LocalRoom = compositionLocalOf<State<Dp>?> { null }
 /** Hands the width to what is inside. In a list it is known before a row is built: asked for with BoxWithConstraints it would only come while the row is measured, and a whole shelf would then be built in one go within one picture. */
+/** For what stands in a card or a sheet of its own: [Room] means the width there, not that of the page. */
+@Composable internal fun OwnRoom(content: @Composable () -> Unit) = BoxWithConstraints { val w = maxWidth; val s = remember { mutableStateOf(w) }; if (s.value != w) SideEffect { s.value = w }; CompositionLocalProvider(LocalRoom provides s, content) }
 @Composable fun Room(content: @Composable (Dp) -> Unit) { val r = LocalRoom.current; if (r != null) content(r.value) else BoxWithConstraints { content(maxWidth) } }
 /** Whether a song in this list has room for columns. It is known once for the whole list, and a row hears of it only when it changes. */
 @Composable internal fun wideRow(): Boolean { if (LocalForm.current != Form.Desk || !LocalWide.current) return false; val r = LocalRoom.current ?: return false; return remember(r) { derivedStateOf { r.value >= 860.dp } }.value }
