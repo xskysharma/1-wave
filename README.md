@@ -85,7 +85,8 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 
 ## What's new in 2.0.27
 
-- **Home on phones.** Shorter and calmer, in clean rows. Swipe anywhere on Home or Explore to change the section: the rows no longer catch your finger. Swiping back goes page by page and asks before it closes the app.
+- **Swiping on phones.** It works in every section, wherever your finger starts: left for the next section, right to go back, page by page. Back asks before it closes the app.
+- **Home on phones.** Shorter and calmer, in clean rows.
 - **Song lists.** Longer names, even spacing in every section, and on phones the round play button only on the song that is playing.
 - **Music goes on.** Fewer pauses on weak connections, and if a song's source fails, 1-wave looks for the same recording elsewhere.
 - **Search in long lists.** Long lists of playlists, albums, artists, countries and languages have a search, and lists open at your choice.
