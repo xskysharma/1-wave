@@ -23,6 +23,11 @@ object Same {
     /** "Taylor's Version", "2011 Remaster", "Live in Paris": another recording, or another master. */
     private fun version(title: String) = parts.findAll(title).map { m -> m.groupValues.drop(1).first { it.isNotEmpty() || m.groupValues.drop(1).all(String::isEmpty) } }.filterNot { harmless.matches(it) }.map(Match::plain).filter { it.isNotEmpty() }.toSet()
     private fun names(t: Track) = t.artists.flatMap { a -> val n = a.name.removeSuffix(" - Topic"); people.split(n.lowercase()) + n }.map(Match::plain).filter { it.isNotEmpty() }.toSet()
+    /** "Diplo & Wax Motif - Love To The World", as musicians name their own uploads: without the names in front, if [by] is one of them. Anyone else's name stays, as it tells of a remix. */
+    fun bare(title: String, by: String): String {
+        val front = title.substringBefore(" - ", ""); val rest = title.substringAfter(" - ").trim(); val me = Match.plain(by)
+        return if (rest.isNotEmpty() && me.isNotEmpty() && (people.split(front.lowercase()) + front).any { Match.plain(it) == me }) rest else title
+    }
 
     fun recording(a: Track, b: Track): Boolean {
         if (a.live || b.live || a.seconds < 20 || b.seconds < 20 || abs(a.seconds - b.seconds) > 3) return false
@@ -41,7 +46,8 @@ object Audius {
     internal fun read(d: JsonElement?): List<Track> = d["data"].list.mapNotNull { x ->
         val id = x["id"].str ?: return@mapNotNull null; val u = x["user"]
         if (u["is_verified"].str != "true" || x["is_streamable"].str == "false" || x["is_delete"].str == "true" || x["access"]["stream"].str == "false") return@mapNotNull null
-        Track("$HOST/tracks/${Net.enc(id)}/stream?app_name=${Net.APP}", x["title"].str ?: return@mapNotNull null, listOf(Ref(u["name"].str ?: return@mapNotNull null)), seconds = x["duration"].long?.toInt() ?: 0, source = Source.Archive, quality = "MP3")
+        val by = u["name"].str?.trim() ?: return@mapNotNull null
+        Track("$HOST/tracks/${Net.enc(id)}/stream?app_name=${Net.APP}", Same.bare(x["title"].str ?: return@mapNotNull null, by), listOf(Ref(by)), seconds = x["duration"].long?.toInt() ?: 0, source = Source.Archive, quality = "MP3")
     }
 }
 
