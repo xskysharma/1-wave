@@ -185,8 +185,10 @@ fun BbmTheme(app: Bbm, form: Form, wide: Boolean, tones: Tones?, still: Boolean 
             labelSmall = baseType.labelSmall.copy(fontFamily = fonts)
         )
     }
-    CompositionLocalProvider(LocalAppFont provides fonts, LocalApp provides app, LocalForm provides form, LocalWide provides wide, LocalLow provides low, LocalPaint provides p, LocalStill provides still, LocalDeep provides s.touch3d, LocalDensity provides Density(base.density * zoom, base.fontScale)) {
-        MaterialTheme(colorScheme = scheme, typography = type) { ProvideTextStyle(TextStyle(fontFamily = fonts, color = p.text)) { content() } }
+    // Arabic is read from the right: rows, lists and arrows turn round with it.
+    val way = if (Words.speech.rightToLeft) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+    CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides way, LocalAppFont provides fonts, LocalApp provides app, LocalForm provides form, LocalWide provides wide, LocalLow provides low, LocalPaint provides p, LocalStill provides still, LocalDeep provides s.touch3d, LocalDensity provides Density(base.density * zoom, base.fontScale)) {
+        MaterialTheme(colorScheme = scheme, typography = type) { ProvideTextStyle(TextStyle(fontFamily = fonts, color = p.text)) { key(Words.speech) { content() } } }
     }
 }
 
@@ -207,13 +209,13 @@ fun <T : Any> load(key: String, minutes: Int = 60, read: suspend () -> T): Loade
         s.value = try { Load.Done(withContext(Dispatchers.Default) { read() }.also { if (it !is java.util.Optional<*> || it.isPresent) synchronized(kept) { kept[key] = System.currentTimeMillis() to it } }) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (s.value is Load.Done) s.value else Load.Failed(plain(e)) } } }
     return Loader(s) { n++ }
 }
-const val OFFLINE = "No connection"
+val OFFLINE get() = tr("No connection")
 /** What went wrong, in words that say what to do. What the app itself has to say is left as it is; the words of the system and of the libraries are not for reading. */
-fun plain(e: Exception, other: String = "That didn't work. Try again in a moment"): String { val all = generateSequence<Throwable>(e) { it.cause }.take(8).toList(); val code = all.filterIsInstance<HttpError>().firstOrNull()?.code; val said = e.message.orEmpty()
-    return when { all.any { "ENOSPC" in it.message.orEmpty() || "No space left" in it.message.orEmpty() || "not enough space" in it.message.orEmpty() } -> "This device is full. Free some space, then try again"
-        code == 403 || code == 429 -> "The service is busy. Try again in a moment"; code != null && code >= 500 -> "The service has a problem right now ($code). Try again in a few minutes"; code != null -> "The service didn't accept this ($code). Try again in a moment"
+fun plain(e: Exception, other: String = tr("That didn't work. Try again in a moment")): String { val all = generateSequence<Throwable>(e) { it.cause }.take(8).toList(); val code = all.filterIsInstance<HttpError>().firstOrNull()?.code; val said = e.message.orEmpty()
+    return when { all.any { "ENOSPC" in it.message.orEmpty() || "No space left" in it.message.orEmpty() || "not enough space" in it.message.orEmpty() } -> tr("This device is full. Free some space, then try again")
+        code == 403 || code == 429 -> tr("The service is busy. Try again in a moment"); code != null && code >= 500 -> tr("The service has a problem right now ({0}). Try again in a few minutes", code); code != null -> tr("The service didn't accept this ({0}). Try again in a moment", code)
         app.bbmplay.data.Streams.offline(e) || "unexpected end of stream" in said || "Unable to resolve" in said -> OFFLINE
         // A network that lets nothing through, at work or at school.
-        "for CONNECT" in said -> "This network doesn't let 1-wave through. Try another one"
-        (e.javaClass == java.io.IOException::class.java || e.javaClass == IllegalStateException::class.java || e is Unplayable) && said.isNotBlank() && said.first().isUpperCase() -> said
+        "for CONNECT" in said -> tr("This network doesn't let 1-wave through. Try another one")
+        (e.javaClass == java.io.IOException::class.java || e.javaClass == IllegalStateException::class.java || e is Unplayable) && said.isNotBlank() && !said.first().isLowerCase() -> said
         else -> other } }

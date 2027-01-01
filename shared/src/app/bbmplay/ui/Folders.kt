@@ -73,12 +73,12 @@ private val stamps = listOf(Color(0xFFFFD9A0) to Color(0xFFB4470F), Color(0xFFA9
             .tap(RoundedCornerShape(w * .10f), sink = .98f, hold = hold, label = "$name, $sub") { if (still || picked != null) onOpen() else if (!opening) { opening = true; sc.launch { try { delay(150); onOpen(); delay(400) } finally { opening = false } } } }.semantics { if (picked != null) selected = picked }) {
             if (whole != null) Box(Modifier.size(w, w * .82f)) { val r = RoundedCornerShape(w * .10f); Art(whole, Modifier.fillMaxSize().border(1.dp, p.text.copy(.12f), r), r, 544)
                 if (mark != null) Box(Modifier.align(Alignment.BottomStart).padding(w * .055f)) { mark() }
-                if (play != null && mark == null && !tv) RoundB(Icons.Rounded.PlayArrow, "Play $name", (w * .23f).coerceIn(36.dp, 46.dp), (w * .12f).coerceIn(19.dp, 24.dp), p.ground, p.text.copy(.94f), Modifier.align(Alignment.BottomEnd).padding(w * .045f), onClick = play) }
+                if (play != null && mark == null && !tv) RoundB(Icons.Rounded.PlayArrow, tr("Play {0}", name), (w * .23f).coerceIn(36.dp, 46.dp), (w * .12f).coerceIn(19.dp, 24.dp), p.ground, p.text.copy(.94f), Modifier.align(Alignment.BottomEnd).padding(w * .045f), onClick = play) }
             // Closed, a folder needs less room above; the covers may reach over it.
             else Folder(covers, w, { v.value }, Modifier.layout { m, c -> val x = m.measure(c); val less = (w * .10f).roundToPx(); layout(x.width, x.height - less) { x.place(0, -less) } }, sign = sign, key = key, corner = mark ?: face?.let { a -> { Face(faceCard(a), Modifier.size((w * .21f).coerceIn(30.dp, 44.dp)).background(p.panel, CircleShape).border(2.dp, if (p.dark) Color.White.copy(.94f) else p.edge, CircleShape).padding(1.5.dp).clearAndSetSemantics { }, 120) } },
-                play = if (play != null && mark == null && !tv) ({ RoundB(Icons.Rounded.PlayArrow, "Play $name", (w * .23f).coerceIn(36.dp, 46.dp), (w * .12f).coerceIn(19.dp, 24.dp), p.ground, p.text.copy(.94f), onClick = play) }) else null) }
+                play = if (play != null && mark == null && !tv) ({ RoundB(Icons.Rounded.PlayArrow, tr("Play {0}", name), (w * .23f).coerceIn(36.dp, 46.dp), (w * .12f).coerceIn(19.dp, 24.dp), p.ground, p.text.copy(.94f), onClick = play) }) else null) }
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f).padding(vertical = 3.dp)) { T(name, Type.item.copy(fontSize = 15.5.sp)); T(sub, Type.small, color = p.soft) }
-            if (more != null && picked == null && !tv) RoundB(Icons.Rounded.MoreHoriz, "Options for $name", 40.dp, 21.dp, p.soft, onClick = more) }
+            if (more != null && picked == null && !tv) RoundB(Icons.Rounded.MoreHoriz, tr("Options for {0}", name), 40.dp, 21.dp, p.soft, onClick = more) }
     }
 }
 /** How many folders stand side by side, and how wide each is. */

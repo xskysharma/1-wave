@@ -27,7 +27,7 @@ class Extras(private val app: Bbm) {
         while (l.isNotEmpty()) { val at = app.player.positionMs; if (!app.player.state.value.playing || app.player.state.value.waiting) { delay(300); continue }
             val s = l.firstOrNull { at >= it.from - 60 && at < it.to - 400 }
             // Each part is skipped once: whoever goes back into it wants to hear it.
-            if (s != null) { l.remove(s); val end = app.player.durationMs; app.player.seek(if (end > 0) minOf(s.to, end - 300) else s.to); app.say("Skipped a part without music"); delay(400); continue }
+            if (s != null) { l.remove(s); val end = app.player.durationMs; app.player.seek(if (end > 0) minOf(s.to, end - 300) else s.to); app.say(tr("Skipped a part without music")); delay(400); continue }
             delay((l.filter { it.from > at }.minOfOrNull { it.from - at } ?: 500L).coerceIn(40, 500)) } }
 
     internal fun wanted(l: List<Track>) = l.filter { t -> !t.live && t.source != Source.File && !app.downloads.has(t.id) && app.downloads.jobs.none { it.track.id == t.id } }
@@ -44,7 +44,7 @@ class Extras(private val app: Bbm) {
 
     /** Connects the diary; throws when the token isn't valid. */
     suspend fun connect(host: String, token: String) { val name = Listens.check(host, token.trim()); app.library.settings { it.copy(listenHost = host.trim()) }
-        app.platform.secret("listenbrainz", token.trim()); app.platform.secret("listenbrainz.name", name.ifEmpty { "Connected" }); diary = name.ifEmpty { "Connected" }; trouble = null; flush() }
+        app.platform.secret("listenbrainz", token.trim()); app.platform.secret("listenbrainz.name", name.ifEmpty { tr("Connected") }); diary = name.ifEmpty { tr("Connected") }; trouble = null; flush() }
     suspend fun disconnect() { app.platform.secret("listenbrainz", null); app.platform.secret("listenbrainz.name", null); diary = null; trouble = null; listens.forget() }
 
     var proxy by mutableStateOf(Net.proxy); private set

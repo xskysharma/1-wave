@@ -33,6 +33,7 @@ android {
     }
     sourceSets["main"].kotlin.directories.add("../shared/src")
     sourceSets["main"].res.directories.add("../shared/res")
+    sourceSets["main"].resources.directories.add("../shared/words")
     sourceSets["main"].assets.directories.add("../licences")
     signingConfigs {
         create("release") {

@@ -7,6 +7,7 @@ plugins {
 
 sourceSets["main"].kotlin.srcDir("../shared/src")
 sourceSets["main"].resources.srcDir("../shared/res")
+sourceSets["main"].resources.srcDir("../shared/words")
 
 tasks.withType<Test> { testLogging { showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }; maxHeapSize = "2g" }
 

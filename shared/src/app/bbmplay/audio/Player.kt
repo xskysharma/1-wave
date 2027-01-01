@@ -79,7 +79,7 @@ data class PlayState(val playing: Boolean = false, val waiting: Boolean = false,
 /** What comes after the last song of what is played: nothing for a list that was chosen, similar songs for a single song or a row of suggestions if endless music is on, and always more for a station. */
 enum class After { List, Similar, Station }
 
-const val QUEUED = "Queued songs"
+const val QUEUED = /* word */ "Queued songs"
 /** Whether what plays is this very list of queued songs. A playing song that was taken off the list may still be in between. */
 fun QueueState.playsQueued(songs: List<Track>): Boolean {
     if (from != QUEUED || shuffled || index !in tracks.indices) return false
@@ -153,7 +153,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
             lastPosition = at
             if (stalled >= 30) {
                 stalled = 0
-                queue.value.current?.let { stopped(it, "Playback stalled. Press play to reconnect.", it.source != Source.File) }
+                queue.value.current?.let { stopped(it, tr("Playback stalled. Press play to reconnect."), it.source != Source.File) }
                 continue
             }
             if (engine.playing && !engine.waiting && !stuck) { heard += 1000; if (heard >= 10_000 && at > retryPoint + 8000L) { retried = null; tries = 0 }; count(); queue.value.current?.let { Heard.mark(it.id, positionMs, durationMs, Meter.take()) }; ahead() ; if (++n % 10 == 0) remember() } } }
@@ -171,7 +171,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
         start(0)
     }
     /** One song, and a station of songs like it behind. */
-    fun playRadio(t: Track, from: String = "Station") {
+    fun playRadio(t: Track, from: String = word("Station")) {
         play(listOf(t), 0, from, after = After.Station); root = t; if (t.source == Source.YouTube) grow(first = true)
     }
     /** One song that was picked by itself. Similar songs follow if endless music is on; otherwise it plays alone. */
@@ -204,7 +204,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
         _state.update { it.copy(waiting = play, error = null, stream = null, playing = play) }
         loading = scope.launch {
             try {
-                val s = prepared?.takeIf { it.first == t.id }?.second ?: withTimeoutOrNull(45_000L) { streams(t, retried == t.id) } ?: throw java.io.IOException("The connection timed out")
+                val s = prepared?.takeIf { it.first == t.id }?.second ?: withTimeoutOrNull(45_000L) { streams(t, retried == t.id) } ?: throw java.io.IOException(tr("The connection timed out"))
                 currentCoroutineContext().ensureActive()
                 prepared = null
                 engine.level(t, library.loudness(t.id))
@@ -212,7 +212,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
                 _state.update { it.copy(stream = s) }
                 sync(); remember()
                 if (_queue.value.upNext.isEmpty() && grows && t.source == Source.YouTube) grow()
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { currentCoroutineContext().ensureActive(); stopped(t, e.message ?: "This song can't be played", e !is Unplayable && t.source != Source.File) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { currentCoroutineContext().ensureActive(); stopped(t, e.message ?: tr("This song can't be played"), e !is Unplayable && t.source != Source.File) }
         }
     }
 
@@ -405,7 +405,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
         val at = positionMs
         _loop.value?.let { l -> if (l.b != null && l.id == current.id) { start(l.a); return@launch } }
         if (current.live || (current.interrupted(at, durationMs) && !library.data.value.sound.skipSilence)) {
-            stopped(current, "The stream ended early. Press play to reconnect.", current.live)
+            stopped(current, tr("The stream ended early. Press play to reconnect."), current.live)
             return@launch
         }
         over()
@@ -450,7 +450,7 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
             // A tunnel or a sleeping router: the song keeps its place and goes on by itself. Pause still ends the wait.
             if (tries == 0) downSince = System.nanoTime()
             val again = line && _state.value.playing && System.nanoTime() - downSince < 600_000_000_000L
-            _state.update { it.copy(error = if (track.live && !again) "This station is off the air right now" else message, playing = again, waiting = again) }
+            _state.update { it.copy(error = if (track.live && !again) tr("This station is off the air right now") else message, playing = again, waiting = again) }
             remember()
             if (again) { val ticket = generation; val pause = minOf(2000L shl tries.coerceAtMost(4), 20_000L); tries++
                 reconnect = scope.launch { delay(pause); if (ticket == generation && rest) start(resting) } }

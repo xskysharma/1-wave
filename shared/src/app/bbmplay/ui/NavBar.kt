@@ -45,8 +45,8 @@ import kotlinx.coroutines.flow.collectLatest
 import java.time.*
 import androidx.compose.ui.input.nestedscroll.*
 
-internal class Tab(val page: Page, val name: String, val icon: ImageVector)
-internal val tabs = listOf(Tab(Page.Home, "Home", Icons.Rounded.Home), Tab(Page.Explore, "Explore", Icons.Rounded.Explore), Tab(Page.Mine, "Library", Icons.Rounded.LibraryMusic))
+internal class Tab(val page: Page, private val named: String, val icon: ImageVector) { val name get() = tr(named) }
+internal val tabs = listOf(Tab(Page.Home, word("Home"), Icons.Rounded.Home), Tab(Page.Explore, word("Explore"), Icons.Rounded.Explore), Tab(Page.Mine, word("Library"), Icons.Rounded.LibraryMusic))
 
 /** The measures of the bar at the foot. They are the same on every page. */
 internal object Bar { val Tall = 50.dp; val Wide = 54.dp; /** A sign in it. */ val Sign = 25.dp; /** From the rim to the lit capsule. */ val Inset = 4.dp; val Song = 66.dp; val Gap = 8.dp; val Below = 8.dp; /** One sign, when song and signs share a line. */ val Close = 45.dp }
@@ -93,7 +93,7 @@ internal fun FootBar(app: Bbm, fold: Fold, l: List<Tab>, modifier: Modifier, tal
 private fun TabBar(app: Bbm, l: List<Tab>) { val menu = LocalMenu.current; val nav = app.nav
     val at = if (nav.spot) l.size else l.indexOfFirst { it.page == nav.current.page }.let { if (it >= 0) it else l.indexOfFirst { t -> t.page == nav.tab } }
     Box(Modifier.fillMaxSize()) { SmokePane()
-        Glider(l.size + 1, at, Modifier.fillMaxSize().padding(horizontal = Bar.Inset), glass = true, inset = Bar.Inset, name = { l.getOrNull(it)?.name ?: "Search" },
+        Glider(l.size + 1, at, Modifier.fillMaxSize().padding(horizontal = Bar.Inset), glass = true, inset = Bar.Inset, name = { l.getOrNull(it)?.name ?: tr("Search") },
             onPick = { i -> l.getOrNull(i)?.let { nav.go(it.page) } ?: run { nav.spot = true } },
             onHold = { i -> if (i == l.size) menu(searches(app)) else if (i < 3) menu(more(app, i, menu)) },
             lit = { i -> val t = l.getOrNull(i); val c = paint.text; if (t?.page == Page.SettingsPage) Sign(true, true, Bar.Sign, c) { Ic(t.icon, Bar.Sign, c) } else if (t == null) WaveRing(Bar.Sign + 1.dp) else Ic(BarIcons.lit(t.page), Bar.Sign, c) }) { i, c -> val t = l.getOrNull(i); if (t == null) WaveRing(Bar.Sign + 1.dp) else Sign(t.page == Page.SettingsPage, false, Bar.Sign, c) { Ic(t.icon, Bar.Sign, c) } } } }
@@ -108,12 +108,12 @@ private object BarIcons {
     private val studio by lazy { make("StudioLit", "M10 5H3M12 19H3M14 3v4M16 17v4M21 12h-9M21 19h-5M21 5h-7M8 10v4M8 12H3", false, 2.8f) }
     fun lit(p: Page): ImageVector = when (p) { Page.Home -> home; Page.Explore -> explore; Page.Mine -> library; Page.RadioPage -> radio; Page.Studio -> studio; else -> tabs.firstOrNull { it.page == p }?.icon ?: explore }
 }
-private fun searches(app: Bbm) = Menu.Quick("Search", acts = listOfNotNull(if (app.platform.hasVoice) QuickAct(Icons.Rounded.Mic, "Speak") { app.platform.listen { w -> app.nav.ask = w; app.nav.spot = true } } else null) + app.library.data.value.searches.take(4).map { w -> QuickAct(Icons.Rounded.History, w) { app.nav.ask = w; app.nav.spot = true } } + QuickAct(Icons.Rounded.Download, "Downloads") { app.nav.go(Page.Mine2("downloads")) })
+private fun searches(app: Bbm) = Menu.Quick(tr("Search"), acts = listOfNotNull(if (app.platform.hasVoice) QuickAct(Icons.Rounded.Mic, tr("Speak")) { app.platform.listen { w -> app.nav.ask = w; app.nav.spot = true } } else null) + app.library.data.value.searches.take(4).map { w -> QuickAct(Icons.Rounded.History, w) { app.nav.ask = w; app.nav.spot = true } } + QuickAct(Icons.Rounded.Download, tr("Downloads")) { app.nav.go(Page.Mine2("downloads")) })
 /** What a longer press on a tab offers. */
 internal fun more(app: Bbm, i: Int, menu: (Menu?) -> Unit): Menu { val d = app.library.data.value; fun go(p: Page): () -> Unit = { app.nav.go(p) }
-    return when (i) { 0 -> Menu.Quick("Start something", acts = listOfNotNull(if (d.recent.isEmpty() && app.player.queue.value.current == null) null else QuickAct(Icons.Rounded.PlayArrow, "Resume playback") { app.continueListening() }, if (d.liked.isEmpty()) null else QuickAct(Icons.Rounded.Shuffle, "Shuffle liked songs", songCount(d.liked.size)) { app.player.play(d.liked, 0, "Liked songs", shuffle = true) }, if (d.downloads.isEmpty()) null else QuickAct(Icons.Rounded.Download, "Shuffle downloads", "Plays without a network") { app.player.play(d.downloads.values.map { it.track }, 0, "Downloads", shuffle = true) }, QuickAct(Icons.Rounded.Insights, "In numbers", null, go = go(Page.Rotation)), QuickAct(Icons.Rounded.Tune, "Studio", go = go(Page.Studio)), QuickAct(Icons.Rounded.Settings, "Settings", go = go(Page.SettingsPage))))
-        1 -> Menu.Quick("Explore", acts = listOf(QuickAct(Icons.Rounded.Radio, "Radio", "Live from everywhere", go = go(Page.RadioPage)), QuickAct(Icons.Rounded.Stadium, "Free FLAC music", "Concerts and albums", go = go(Page.ConcertsPage)), QuickAct(Icons.Rounded.Search, "Search") { app.nav.spot = true }))
-        else -> Menu.Quick("Library", acts = listOf(QuickAct(Icons.Rounded.Favorite, "Liked songs", go = go(Page.Mine2("liked"))), QuickAct(Icons.Rounded.Download, "Downloads", go = go(Page.Mine2("downloads"))), QuickAct(Icons.Rounded.Folder, "On this device", go = go(Page.Mine2("own"))), QuickAct(Icons.Rounded.Add, "New playlist", stays = true) { menu(Menu.Name(null)) }, QuickAct(Icons.Rounded.FileDownload, "Bring playlists", "From Spotify, Apple Music, Deezer and others", go = go(Page.ImportPage())))) } }
+    return when (i) { 0 -> Menu.Quick(tr("Start something"), acts = listOfNotNull(if (d.recent.isEmpty() && app.player.queue.value.current == null) null else QuickAct(Icons.Rounded.PlayArrow, tr("Resume playback")) { app.continueListening() }, if (d.liked.isEmpty()) null else QuickAct(Icons.Rounded.Shuffle, tr("Shuffle liked songs"), songCount(d.liked.size)) { app.player.play(d.liked, 0, word("Liked songs"), shuffle = true) }, if (d.downloads.isEmpty()) null else QuickAct(Icons.Rounded.Download, tr("Shuffle downloads"), tr("Plays without a network")) { app.player.play(d.downloads.values.map { it.track }, 0, word("Downloads"), shuffle = true) }, QuickAct(Icons.Rounded.Insights, tr("In numbers"), null, go = go(Page.Rotation)), QuickAct(Icons.Rounded.Tune, tr("Studio"), go = go(Page.Studio)), QuickAct(Icons.Rounded.Settings, tr("Settings"), go = go(Page.SettingsPage))))
+        1 -> Menu.Quick(tr("Explore"), acts = listOf(QuickAct(Icons.Rounded.Radio, tr("Radio"), tr("Live from everywhere"), go = go(Page.RadioPage)), QuickAct(Icons.Rounded.Stadium, tr("Free FLAC music"), tr("Concerts and albums"), go = go(Page.ConcertsPage)), QuickAct(Icons.Rounded.Search, tr("Search")) { app.nav.spot = true }))
+        else -> Menu.Quick(tr("Library"), acts = listOf(QuickAct(Icons.Rounded.Favorite, tr("Liked songs"), go = go(Page.Mine2("liked"))), QuickAct(Icons.Rounded.Download, tr("Downloads"), go = go(Page.Mine2("downloads"))), QuickAct(Icons.Rounded.Folder, tr("On this device"), go = go(Page.Mine2("own"))), QuickAct(Icons.Rounded.Add, tr("New playlist"), stays = true) { menu(Menu.Name(null)) }, QuickAct(Icons.Rounded.FileDownload, tr("Bring playlists"), tr("From Spotify, Apple Music, Deezer and others"), go = go(Page.ImportPage())))) } }
 /** Gives its room away while the bar draws together. It gets smaller and fades as a whole: a layer as wide as the room that is left would cut the sign in two. */
 private fun Modifier.yields(k: State<Float>) = layout { m, c -> val p = m.measure(c); val w = (p.width * (1f - (k.value / 0.6f).coerceIn(0f, 1f))).roundToInt(); layout(w, p.height) { p.placeWithLayer((w - p.width) / 2, 0) { val x = (1f - k.value * 1.8f).coerceIn(0f, 1f); alpha = x; scaleX = 0.6f + 0.4f * x; scaleY = scaleX } } }
 /** Letters on a pane of fixed height grow with the system's only as far as two lines fit; the full player shows them as large as asked for. */
@@ -124,7 +124,7 @@ private fun Modifier.yields(k: State<Float>) = layout { m, c -> val p = m.measur
 internal fun MiniPlayer(app: Bbm, k: State<Float>) {
     val q by app.player.queue.collectAsState(); val s by app.player.state.collectAsState(); val t = q.current ?: return; val p = paint; val menu = LocalMenu.current; val pos = rememberPosition(500)
     val small by remember(k) { derivedStateOf { k.value > 0.62f } }
-    Box(Modifier.fillMaxSize().origin().seekSurface(t, "Open the player", hold = { menu(Menu.ForSong(t, playing = true)) }) { app.nav.show() }
+    Box(Modifier.fillMaxSize().origin().seekSurface(t, tr("Open the player"), hold = { menu(Menu.ForSong(t, playing = true)) }) { app.nav.show() }
         .pointerInput(t.id) {
             var rise = 0f
             detectVerticalDragGestures(onDragStart = { rise = 0f },
@@ -142,7 +142,7 @@ internal fun MiniPlayer(app: Bbm, k: State<Float>) {
                 // The song's way round its own picture.
                 Box(Modifier.size(40.dp).drawBehind { val w = 2.dp.toPx(); val dur = app.player.durationMs; val v = if (dur > 0) (pos.value.toFloat() / dur).coerceIn(0f, 1f) else 0f; val o = Offset(w / 2, w / 2); val z = Size(size.width - w, size.height - w); drawArc(p.text.copy(0.18f), 0f, 360f, false, o, z, style = Stroke(w)); drawArc(p.accent, -90f, 360f * v, false, o, z, style = Stroke(w, cap = StrokeCap.Round)) }, contentAlignment = Alignment.Center) { Art(t.art, Modifier.size(34.dp).origin(true), CircleShape, 320, if (t.live) Icons.Rounded.Radio else Icons.Rounded.MusicNote) }
                 Spacer(Modifier.width(9.dp)); Fitting { Column { T(t.title, Type.item.copy(fontSize = 14.5.sp, lineHeight = 18.sp)); val e = s.error; T(e ?: t.artist, Type.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = if (e != null) p.text else p.soft) } } }
-            if (!small) Box(Modifier.yields(k)) { Heart(t, 44.dp) }; PlayPause(44.dp, Color.Transparent, p.text); if (!small) Box(Modifier.yields(k)) { RoundB(Icons.Rounded.SkipNext, "Next", 44.dp, 24.dp) { app.player.next() } }
+            if (!small) Box(Modifier.yields(k)) { Heart(t, 44.dp) }; PlayPause(44.dp, Color.Transparent, p.text); if (!small) Box(Modifier.yields(k)) { RoundB(Icons.Rounded.SkipNext, tr("Next"), 44.dp, 24.dp) { app.player.next() } }
         }
     }
 }

@@ -63,7 +63,7 @@ internal class Ear(private val dir: File, private val lib: VoiceLibrary? = libra
 
     private fun text(p: Pointer?): String { if (p == null) return ""; try { return p.getString(0, "UTF-8") } finally { lib!!.wave_voice_text_free(p) } }
     private fun load(lib: VoiceLibrary): Pointer = model ?: run { val (a, v) = PARTS.map { p -> GZIPInputStream(file(p).inputStream().buffered()).use { it.readBytes() } }
-        (lib.wave_voice_open(a, a.size.toLong(), v, v.size.toLong(), (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)) ?: throw java.io.IOException("the voice pack can't be read")).also { model = it } }
+        (lib.wave_voice_open(a, a.size.toLong(), v, v.size.toLong(), (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)) ?: throw java.io.IOException(tr("the voice pack can't be read"))).also { model = it } }
 
     override suspend fun hear(draft: (String) -> Unit, loud: (Float) -> Unit): List<String> = withContext(Dispatchers.IO) { val job = currentCoroutineContext(); job.ensureActive(); stop = false; val lib = lib ?: throw Voice.Deaf("no engine")
         mic().use { from -> ears = from; try { synchronized(lock) { val m = load(lib); if (lib.wave_voice_start(m) != 1) return@withContext emptyList(); var heard = 0; var silent = true; var shown = ""

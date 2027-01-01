@@ -1,5 +1,6 @@
 package app.bbmplay
 
+import app.bbmplay.data.tr
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -182,7 +183,7 @@ fun main(args: Array<String>) {
                 if (System.getenv("BBMPLAY_TRY") != null) LaunchedEffect(Unit) { pace(File(desk.dir, "pace.txt"), window, app) }
             }
             if (small) Floating(app, title, { small = false; if (!shown && !isTraySupported) front() }) { front(); if (q.current != null) app.nav.show() } } }
-        if (isTraySupported) Tray(Mark, tray, title, onAction = { front() }) { Item("Open") { front() }; Item("Small window") { small = true }; Separator(); Item(if (playing) "Pause" else "Play") { app.player.toggle() }; Item("Next") { app.player.next() }; Item("Previous") { app.player.previous() }; Separator(); Item("Quit") { quit() } }
+        if (isTraySupported) Tray(Mark, tray, title, onAction = { front() }) { Item(tr("Open")) { front() }; Item(tr("Small window")) { small = true }; Separator(); Item(if (playing) tr("Pause") else tr("Play")) { app.player.toggle() }; Item(tr("Next")) { app.player.next() }; Item(tr("Previous")) { app.player.previous() }; Separator(); Item(tr("Quit")) { quit() } }
     }; break } catch (e: Throwable) { fault(desk, e); if (++ends > 3) break; runCatching { java.awt.EventQueue.invokeAndWait { java.awt.Window.getWindows().forEach { w -> runCatching { w.dispose() } }; runCatching { java.awt.SystemTray.getSystemTray().let { t -> t.trayIcons.forEach(t::remove) } }; desk.small = false; app.nav.fresh() } } }
     runCatching { app.library.save() }; kotlin.system.exitProcess(if (ends > 3) 1 else 0)
 }

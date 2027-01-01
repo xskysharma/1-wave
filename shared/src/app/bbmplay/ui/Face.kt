@@ -1,5 +1,8 @@
 package app.bbmplay.ui
 
+import app.bbmplay.data.kindless
+import app.bbmplay.data.tr
+import app.bbmplay.data.word
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -35,11 +38,11 @@ internal fun letters(name: String): String = name.split(' ', '-', '.', '&').mapN
     Column(modifier.width(w).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().tap(CircleShape, grow = 1.05f, hold = { menu(Menu.ForCard(c)) }) { onClick?.invoke() ?: app.open(c) }.semantics { contentDescription = c.title }) { Face(c, Modifier.fillMaxWidth(), ring = 3.dp) }
         Spacer(Modifier.height(10.dp)); T(c.title, Type.item.copy(fontSize = if (phone) 15.5.sp else 14.sp), lines = 2, align = TextAlign.Center)
-        val sub = c.subtitle.removePrefix("Artist • "); if (sub.isNotEmpty() && sub != "Artist") T(sub, Type.small.copy(fontSize = if (phone) 13.5.sp else 12.5.sp), Modifier.padding(top = 1.dp), paint.soft, align = TextAlign.Center)
+        val sub = kindless(c); if (sub.isNotEmpty()) T(sub, Type.small.copy(fontSize = if (phone) 13.5.sp else 12.5.sp), Modifier.padding(top = 1.dp), paint.soft, align = TextAlign.Center)
         below?.invoke()
     } }
 
 /** Follows a singer from where they stand, without opening their page. */
 @Composable internal fun FollowKey(c: Card) { val app = LocalApp.current; val d by app.library.data.collectAsState(); val p = paint; val on = d.saved.any { it.id == c.id }
-    Box(Modifier.height(48.dp).tap(CircleShape) { app.library.keep(c.copy(subtitle = "Artist")) }.clearAndSetSemantics { contentDescription = if (on) "Unfollow ${c.title}" else "Follow ${c.title}"; role = Role.Button; onClick { app.library.keep(c.copy(subtitle = "Artist")); true } }, contentAlignment = Alignment.Center) {
-        Box(Modifier.height(32.dp).background(if (on) p.text.copy(0.10f) else p.fill, CircleShape).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T(if (on) "Following" else "Follow", Type.item.copy(fontSize = 13.sp), color = if (on) p.soft else p.onFill) } } }
+    Box(Modifier.height(48.dp).tap(CircleShape) { app.library.keep(c.copy(subtitle = word("Artist"))) }.clearAndSetSemantics { contentDescription = if (on) tr("Unfollow {0}", c.title) else tr("Follow {0}", c.title); role = Role.Button; onClick { app.library.keep(c.copy(subtitle = word("Artist"))); true } }, contentAlignment = Alignment.Center) {
+        Box(Modifier.height(32.dp).background(if (on) p.text.copy(0.10f) else p.fill, CircleShape).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T(if (on) tr("Following") else tr("Follow"), Type.item.copy(fontSize = 13.sp), color = if (on) p.soft else p.onFill) } } }

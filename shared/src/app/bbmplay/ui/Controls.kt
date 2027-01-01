@@ -59,17 +59,17 @@ internal fun AppVolume(modifier: Modifier = Modifier) {
     fun set(n: Int) { val next = n.coerceIn(0, 100) / 100f; if (next != app.player.volume) app.player.volume(next) }
     val soft = softKeys()
     @Composable fun Key(symbol: String, label: String, by: Int) = Box(Modifier.size(48.dp).tap(CircleShape, label = label) { set((app.player.volume * 100).roundToInt() + by) }.semantics { contentDescription = label }.then(if (soft) Modifier.raised() else Modifier.clip(CircleShape).background(p.text.copy(0.08f))), contentAlignment = Alignment.Center) { T(symbol, Type.title.copy(fontSize = 24.sp, lineHeight = 28.sp, letterSpacing = 0.sp), Modifier.clearAndSetSemantics { }) }
-    val by = if (LocalForm.current == Form.Tv) 5 else 1; val much = if (by == 5) "five" else "one"
-    val device = when (LocalForm.current) { Form.Tv -> "TV"; Form.Desk -> "computer"; else -> "device" }
+    val by = if (LocalForm.current == Form.Tv) 5 else 1; val much = by
+    val device = when (LocalForm.current) { Form.Tv -> tr("TV"); Form.Desk -> "computer"; else -> "device" }
     Column(modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column { T("Volume", Type.item)
-            T(if (away != null) (if (app.cast.fixed) "Set the volume on ${away.name} itself." else "The volume of ${away.name}.") else if (data.sound.exact) "Exact USB output is on. Set the volume on your DAC." else "Changes 1-wave only. Your $device volume stays the same.", Type.small.copy(fontSize = 12.5.sp, lineHeight = 16.sp), color = p.soft, lines = 3) }
+        Column { T(tr("Volume"), Type.item)
+            T(if (away != null) (if (app.cast.fixed) tr("Set the volume on {0} itself.", away.name) else tr("The volume of {0}.", away.name)) else if (data.sound.exact) tr("Exact USB output is on. Set the volume on your DAC.") else when (LocalForm.current) { Form.Tv -> tr("Changes 1-wave only. Your TV volume stays the same."); Form.Desk -> tr("Changes 1-wave only. Your computer volume stays the same."); else -> tr("Changes 1-wave only. Your phone volume stays the same.") }, Type.small.copy(fontSize = 12.5.sp, lineHeight = 16.sp), color = p.soft, lines = 3) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Key("−", "Volume down $much percent", -by)
-            FatSlide(v, "1-wave volume", if (percent == 0) "Muted" else "$percent%", if (percent == 0) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, Modifier.weight(1f)) { set((it * 100).roundToInt()) }
-            Key("+", "Volume up $much percent", by)
+            Key("−", tr("Volume down {0} percent", much), -by)
+            FatSlide(v, tr("1-wave volume"), if (percent == 0) tr("Muted") else "$percent%", if (percent == 0) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, Modifier.weight(1f)) { set((it * 100).roundToInt()) }
+            Key("+", tr("Volume up {0} percent", much), by)
         }
-        if (!data.sound.exact || away != null) Presets(listOf((if (percent == 0) "Unmute" else "Mute") to (percent == 0), "Night" to (percent == 5), "Half" to (percent == 50), "Full" to (percent == 100))) { when (it) { 0 -> app.player.mute(); 1 -> set(5); 2 -> set(50); else -> set(100) } }
+        if (!data.sound.exact || away != null) Presets(listOf((if (percent == 0) tr("Unmute") else tr("Mute")) to (percent == 0), tr("Night") to (percent == 5), tr("Half") to (percent == 50), tr("Full") to (percent == 100))) { when (it) { 0 -> app.player.mute(); 1 -> set(5); 2 -> set(50); else -> set(100) } }
     }
 }
 
@@ -80,13 +80,13 @@ private fun SpeedCard(modifier: Modifier) { val app = LocalApp.current; val data
     val steps = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
     Column(modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-            T("Playback speed", Type.item, Modifier.weight(1f))
-            if (v != 1f) Row(Modifier.height(36.dp).tap(CircleShape, label = "Reset to normal speed") { app.normalSpeed() }.then(if (softKeys()) Modifier.raised() else Modifier.clip(CircleShape).background(p.text.copy(0.12f))).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Icons.Rounded.RestartAlt, 15.dp); Spacer(Modifier.width(6.dp)); T("Reset", Type.item.copy(fontSize = 13.5.sp)) }
-            Spacer(Modifier.width(12.dp)); T(if (v == 1f) "Normal" else speedText(v), Type.item, color = if (v == 1f) p.soft else p.accent)
+            T(tr("Playback speed"), Type.item, Modifier.weight(1f))
+            if (v != 1f) Row(Modifier.height(36.dp).tap(CircleShape, label = tr("Reset to normal speed")) { app.normalSpeed() }.then(if (softKeys()) Modifier.raised() else Modifier.clip(CircleShape).background(p.text.copy(0.12f))).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Icons.Rounded.RestartAlt, 15.dp); Spacer(Modifier.width(6.dp)); T(tr("Reset"), Type.item.copy(fontSize = 13.5.sp)) }
+            Spacer(Modifier.width(12.dp)); T(if (v == 1f) tr("Normal") else speedText(v), Type.item, color = if (v == 1f) p.soft else p.accent)
         }
-        if (live) T("Live radio always plays at normal speed.", Type.small, color = p.soft, lines = 2)
+        if (live) T(tr("Live radio always plays at normal speed."), Type.small, color = p.soft, lines = 2)
         else { // Close to normal it rests there.
-            Slide(v, 0.5f..2f, "Playback speed", step = 0.05f, middle = 1f, thick = 8.dp) { x -> val n = (x * 20).roundToInt() / 20f; set(if (abs(x - 1f) < 0.04f) 1f else n) }
+            Slide(v, 0.5f..2f, tr("Playback speed"), step = 0.05f, middle = 1f, thick = 8.dp) { x -> val n = (x * 20).roundToInt() / 20f; set(if (abs(x - 1f) < 0.04f) 1f else n) }
             Presets(steps.map { speedText(it) to (it == v) }) { set(steps[it]) } }
     } }
 
@@ -95,20 +95,20 @@ private fun SpeedCard(modifier: Modifier) { val app = LocalApp.current; val data
     @Composable fun Tile(i: ImageVector, name: String, now: String, on: Boolean, m: Modifier, f: () -> Unit) { val sh = RoundedCornerShape(22.dp); val c by animateColorAsState(if (on) p.fill else p.text.copy(0.09f), tween(220), label = "tile"); val ic by animateColorAsState(if (on) p.onFill else p.text, tween(220), label = "tile")
         Column(m.fillMaxHeight().heightIn(min = 92.dp).raisedCard(sh).tap(sh, sink = 0.95f, label = name, onClick = f).semantics { stateDescription = now }.padding(11.dp)) {
             Box(Modifier.size(34.dp).clip(CircleShape).background(c), contentAlignment = Alignment.Center) { Ic(i, 20.dp, ic) }; Spacer(Modifier.weight(1f).heightIn(min = 8.dp)); T(name, Type.item.copy(fontSize = 13.5.sp, lineHeight = 17.sp), lines = 2); T(now, Type.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = p.soft, lines = 2) } }
-    val left = s.sleepAt?.let { "${((it - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1)} min left" } ?: if (s.sleepAfterSong) "After this song" else "Off"
+    val left = s.sleepAt?.let { tr("{0} min left", ((it - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1)) } ?: if (s.sleepAfterSong) tr("After this song") else tr("Off")
     val l = buildList<@Composable (Modifier) -> Unit> {
-        if (app.casts) add { m -> Tile(Icons.Rounded.Cast, "Play on", app.sounding, app.cast.on != null, m) { open(CastSheet) } }
-        add { m -> Tile(Icons.Rounded.Bedtime, "Sleep timer", left, left != "Off", m) { open(Menu.Sleep) } }
-        add { m -> Tile(Icons.Rounded.AllInclusive, "Endless", if (q.open) "Similar songs follow" else "Stops at the end", q.open, m) { app.player.goOn(!q.open); app.say(if (q.open) "Only these songs, then it stops" else "Similar songs follow this time") } }
-        add { m -> Tile(Icons.Rounded.Tune, "Studio", if (d.sound.flat) "As recorded" else "Your sound", !d.sound.flat, m) { open(Menu.StudioMenu) } }
-        add { m -> val n = listOf("Cover", "Record", "Orbit"); Tile(Icons.Rounded.Album, "View", n[d.settings.stage.ordinal], false, m) { app.library.settings { it.copy(stage = Stage.entries[(it.stage.ordinal + 1) % Stage.entries.size]) } } }
-        if (t?.source == Source.YouTube) add { m -> Tile(Icons.Rounded.Sensors, "Station", "Like this song", false, m) { close(); app.player.playRadio(t, "Station: ${t.title}") } }
-        if (app.platform.floats) add { m -> Tile(Icons.Rounded.PictureInPictureAlt, "Small player", "Over other apps", false, m) { close(); app.platform.float() } }
+        if (app.casts) add { m -> Tile(Icons.Rounded.Cast, tr("Play on"), app.sounding, app.cast.on != null, m) { open(CastSheet) } }
+        add { m -> Tile(Icons.Rounded.Bedtime, tr("Sleep timer"), left, left != tr("Off"), m) { open(Menu.Sleep) } }
+        add { m -> Tile(Icons.Rounded.AllInclusive, tr("Endless"), if (q.open) tr("Similar songs follow") else tr("Stops at the end"), q.open, m) { app.player.goOn(!q.open); app.say(if (q.open) tr("Only these songs, then it stops") else tr("Similar songs follow this time")) } }
+        add { m -> Tile(Icons.Rounded.Tune, tr("Studio"), if (d.sound.flat) tr("As recorded") else tr("Your sound"), !d.sound.flat, m) { open(Menu.StudioMenu) } }
+        add { m -> val n = listOf(tr("Cover"), tr("Record"), tr("Orbit")); Tile(Icons.Rounded.Album, tr("View"), n[d.settings.stage.ordinal], false, m) { app.library.settings { it.copy(stage = Stage.entries[(it.stage.ordinal + 1) % Stage.entries.size]) } } }
+        if (t?.source == Source.YouTube) add { m -> Tile(Icons.Rounded.Sensors, tr("Station"), tr("Like this song"), false, m) { close(); app.player.playRadio(t, "Station: ${t.title}") } }
+        if (app.platform.floats) add { m -> Tile(Icons.Rounded.PictureInPictureAlt, tr("Small player"), tr("Over other apps"), false, m) { close(); app.platform.float() } }
     }
     val room = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }; val first = room < 740.dp || LocalDensity.current.fontScale > 1.2f
     val card = Modifier.raisedCard(RoundedCornerShape(24.dp)).padding(vertical = 12.dp)
     Column(modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        T("Controls", Type.head, Modifier.padding(horizontal = 6.dp, vertical = 2.dp).semantics { heading() })
+        T(tr("Controls"), Type.head, Modifier.padding(horizontal = 6.dp, vertical = 2.dp).semantics { heading() })
         if (first) { AppVolume(card); SpeedCard(card) }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val count = if (maxWidth < 300.dp || LocalDensity.current.fontScale > 1.3f && maxWidth < 440.dp) 2 else 3

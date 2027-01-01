@@ -19,4 +19,4 @@ import kotlinx.coroutines.*
         val f = file; if (f != null && motion && !tv && !app.light && !LocalStill.current && LocalAwake.current) app.platform.Moving(f, Modifier.fillMaxSize().clip(r).border(1.dp, Color.White.copy(0.12f), r)) } }
 
 internal fun choosePicture(app: Bbm, id: String) = app.platform.pickPicture { p -> app.scope.launch { try { val art = withContext(Dispatchers.IO) { p.open().use { OwnCovers.keep(java.io.File(app.platform.dir, OwnCovers.DIR), it, app.platform::still) } }; app.library.picture(id, art) }
-    catch (e: CancellationException) { throw e } catch (e: java.io.IOException) { app.say(e.message ?: "The picture can't be opened") } catch (e: Exception) { app.say("The picture can't be opened") } } }
+    catch (e: CancellationException) { throw e } catch (e: java.io.IOException) { app.say(e.message ?: tr("The picture can't be opened")) } catch (e: Exception) { app.say(tr("The picture can't be opened")) } } }

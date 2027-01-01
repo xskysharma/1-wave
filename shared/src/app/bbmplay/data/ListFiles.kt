@@ -16,8 +16,8 @@ object ListFiles {
     private const val ALL = 256L * 1024 * 1024
     private const val ENTRIES = 20_000
     private val kinds = setOf("json", "csv", "tsv", "txt", "xml", "m3u", "m3u8")
-    private fun unknown() = IOException("There are no songs 1-wave can read in this file. Choose the export itself: a ZIP, JSON, CSV, XML or text file.")
-    private fun large() = IOException("This file is too large to read. Unpack it and choose the playlist file inside.")
+    private fun unknown() = IOException(tr("There are no songs 1-wave can read in this file. Choose the export itself: a ZIP, JSON, CSV, XML or text file."))
+    private fun large() = IOException(tr("This file is too large to read. Unpack it and choose the playlist file inside."))
 
     fun read(f: Picked): List<Import.Found> {
         val out = f.open().use { s -> val b = BufferedInputStream(s, 65536); if (zipped(b)) archive(b) else one(f.name, b, false) }

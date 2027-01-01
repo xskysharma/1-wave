@@ -55,7 +55,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
     fun connect(d: CastDevice) { if (on?.id == d.id && far != null || joining?.id == d.id) return; join?.cancel(); joining = d
         join = scope.launch { var f: Far? = null
             try { f = Far(d); f.begin(); val new = f; val old = far; mover(null) { far = new; on = d; lost = false; faded = null; home.load(null, 0, false) }; old?.bye(true); platform.carry(true); f = null }
-            catch (e: CancellationException) { throw e } catch (e: Exception) { say(if (e is Refused) e.message!! else "Couldn't connect to ${d.name}. Check that it is on and on the same Wi-Fi") }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { say(if (e is Refused) e.message!! else tr("Couldn't connect to {0}. Check that it is on and on the same Wi-Fi", d.name)) }
             finally { f?.bye(false); if (joining?.id == d.id && join === coroutineContext[Job]) joining = null } } }
     /** Brings the music back to this device, where it plays on. */
     fun back() { join?.cancel(); joining = null; leave(null, true) }
@@ -74,7 +74,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
     override val positionMs get() = far?.positionMs ?: home.positionMs
     override val durationMs get() = far?.durationMs ?: home.durationMs
     override val bufferedMs get() = far?.durationMs ?: home.bufferedMs
-    override val format get() = far?.let { "On ${it.device.name}" } ?: home.format
+    override val format get() = far?.let { tr("On {0}", it.device.name) } ?: home.format
     override fun load(p: Playable?, startMs: Long, play: Boolean) { far?.load(p, startMs, play) ?: home.load(p, startMs, play) }
     override fun next(p: Playable?) { far?.next(p) ?: home.next(p) }
     override fun play() { far?.play() ?: home.play() }
@@ -132,11 +132,11 @@ class Cast(private val home: Engine, private val platform: Platform, private val
         private suspend fun open(): Wire = withContext(Dispatchers.IO) { var mine: Wire? = null
             Wire(device.host, device.port, { s, x -> scope.launch { if (!over && (wire == null || wire === mine)) hear(s, x) } }, { scope.launch { if (!over && wire === mine && mine != null) dropped() } }).also { mine = it } }
         suspend fun begin() {
-            val w = open(); if (over) { w.close(); throw IOException("Too late") }; wire = w; feed = withContext(Dispatchers.IO) { Larder(w.here) }
+            val w = open(); if (over) { w.close(); throw IOException(tr("Too late")) }; wire = w; feed = withContext(Dispatchers.IO) { Larder(w.here) }
             w.order(Wire.HOST, Wire.ROOT) { put("type", "LAUNCH"); put("appId", APP) }
             // A television that sleeps takes a while.
-            val a = withTimeoutOrNull(25_000) { coroutineScope { val no = launch { throw Refused(refusal.await()) }; val x = host.first { mine(it) != null }; no.cancel(); mine(x) } } ?: throw IOException("It didn't answer")
-            app = a["sessionId"].str; room = a["transportId"].str ?: throw IOException("It didn't answer"); w.link(room!!); own(w) }
+            val a = withTimeoutOrNull(25_000) { coroutineScope { val no = launch { throw Refused(refusal.await()) }; val x = host.first { mine(it) != null }; no.cancel(); mine(x) } } ?: throw IOException(tr("It didn't answer"))
+            app = a["sessionId"].str; room = a["transportId"].str ?: throw IOException(tr("It didn't answer")); w.link(room!!); own(w) }
         private fun mine(x: JsonElement?) = x["applications"].list.firstOrNull { it["appId"].str == APP && it["transportId"].str != null }
         private fun own(w: Wire) { beats?.cancel(); beats = scope.launch { var n = 0; while (true) { w.tell(Wire.BEAT, Wire.ROOT) { put("type", "PING") }; room?.let { r -> w.tell(Wire.BEAT, r) { put("type", "PING") } }; if (n++ % 2 == 1 && media != null) status(); delay(5000) } } }
         private fun status() { val r = room ?: return; wire?.order(Wire.MEDIA, r) { put("type", "GET_STATUS") } }
@@ -151,7 +151,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
                             tell(); return@launch }
                         wire = null; w.close() } catch (e: CancellationException) { throw e } catch (_: Exception) { wire = null }
                     delay(2000) }
-                if (far === this@Far) { say("The connection to ${device.name} was lost"); leave(false, false) } } }
+                if (far === this@Far) { say(tr("The connection to {0} was lost", device.name)); leave(false, false) } } }
         private val address get() = feed.here.hostAddress
         fun bye(end: Boolean) { if (over) return; over = true; listOf(loading, staging, ending, beats, again).forEach { it?.cancel() }; val w = wire; val a = app; if (end && w != null && a != null) w.order(Wire.HOST, Wire.ROOT) { put("type", "STOP"); put("sessionId", a) }; w?.close(); if (::feed.isInitialized) { val f = feed; scope.launch(Dispatchers.IO) { f.close() } } }
 
@@ -189,21 +189,21 @@ class Cast(private val home: Engine, private val platform: Platform, private val
                 "CANCELLED" -> if (!fresh(1500)) { mark(positionMs); shape = "IDLE"; want = false; media = null; tell() } } }
         /** It couldn't play what it was given. */
         private fun trouble() { val i = item ?: return; val t = i.p.track; mark(positionMs); shape = "IDLE"; media = null; val why = feed.faults.remove(i.url.substringAfterLast('/'))
-            if (why != null && i.type != "audio/wav" && !i.p.stream.local) { listener?.broke(t, "The connection broke off"); return }
+            if (why != null && i.type != "audio/wav" && !i.p.stream.local) { listener?.broke(t, tr("The connection broke off")); return }
             // Once more, decoded: every Cast device reads that.
             if (i.type != "audio/wav" && !t.live && !i.p.stream.hls && hard.add(t.id)) { load(i.p, at, want); return }
-            listener?.failed(t, "${device.name} can't play this ${if (t.live) "station" else "song"}") }
+            listener?.failed(t, if (t.live) tr("{0} can't play this station", device.name) else tr("{0} can't play this song", device.name)) }
 
         // ---- what it is told
         private suspend fun prepare(p: Playable): Item = withContext(Dispatchers.IO) { runInterruptible { val s = p.stream; val f = feed; val wave = p.track.id in hard
             fun item(u: String, t: String, n: String? = null) = Item(p, u, t, n)
-            fun decoded(u: String): Item { val d = platform.decoded(u, 96_000) ?: throw IOException("${device.name} can't play this kind of file"); d.length; return item(f.put { Larder.of(d) }, "audio/wav") }
+            fun decoded(u: String): Item { val d = platform.decoded(u, 96_000) ?: throw IOException(tr("{0} can't play this kind of file", device.name)); d.length; return item(f.put { Larder.of(d) }, "audio/wav") }
             if (s.hls) { val u = f.pass(s.url, s.headers); return@runInterruptible item(u, Larder.HLS, runCatching { pieces(s.url) }.getOrNull()) }
             if (p.track.live) { val q = (p.track.quality.orEmpty() + s.codec).uppercase(); return@runInterruptible item(f.pass(s.url, s.headers), if ("AAC" in q) "audio/aac" else if ("OGG" in q || "OPUS" in q || "FLAC" in q || "VORBIS" in q) "audio/ogg" else "audio/mpeg") }
             val known = p.track.quality.orEmpty() + s.codec
             if (s.local) { val u = if (s.url.startsWith("any://x/")) java.net.URLDecoder.decode(s.url.removePrefix("any://x/").replace("+", "%2B"), "UTF-8") else s.url
                 if (wave || Formats.ending(u) in Formats.foreign) return@runInterruptible decoded(u)
-                val open = { platform.channel(u) ?: throw IOException("The file has gone") }
+                val open = { platform.channel(u) ?: throw IOException(tr("The file has gone")) }
                 val head = open().use { c -> val b = java.nio.ByteBuffer.allocate(4096); while (b.hasRemaining() && c.read(b) >= 0) { /* on */ }; b.array().copyOf(b.position()) }
                 val k = Larder.kind(head, known); return@runInterruptible if (k == null) decoded(u) else item(f.put { Larder.of(open, k) }, k) }
             // It comes in through the app's own cache, as if it were played here.
@@ -218,7 +218,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
             putJsonObject("metadata") { put("metadataType", 3); put("title", t.title); if (t.artist.isNotEmpty()) put("artist", t.artist); t.album?.name?.let { put("albumName", it) }; picture(t)?.let { u -> putJsonArray("images") { addJsonObject { put("url", u) } } } } }
         /** A cover of the internet is fetched there; one that lies here, or on the user's own server, goes through this device. */
         private fun picture(t: Track): String? { val a = art(t) ?: return null; return when { a.startsWith("https://") && t.source != Source.Server -> a; a.startsWith("http") -> feed.pass(a); a.startsWith("file:") -> runCatching { java.io.File(java.net.URI(a)) }.getOrNull()?.takeIf { it.isFile }?.let { f -> feed.put { Larder.of({ java.io.RandomAccessFile(f, "r").channel }, if (f.name.endsWith("png", true)) "image/png" else "image/jpeg") } }
-            a.startsWith("content:") -> feed.put { Larder.of({ platform.channel(a) ?: throw IOException("The picture has gone") }, "image/jpeg") }; else -> null } }
+            a.startsWith("content:") -> feed.put { Larder.of({ platform.channel(a) ?: throw IOException(tr("The picture has gone")) }, "image/jpeg") }; else -> null } }
 
         fun load(p: Playable?, ms: Long, play: Boolean) { loading?.cancel(); staging?.cancel(); ending?.cancel(); after = null; afterItem = null
             if (p == null) { val m = media; val r = room; if (m != null && r != null) wire?.order(Wire.MEDIA, r) { put("type", "STOP"); put("mediaSessionId", m) }; now = null; item = null; media = null; want = false; shape = "IDLE"; mark(0); tell(); return }
@@ -234,7 +234,7 @@ class Cast(private val home: Engine, private val platform: Platform, private val
                     else ok = true /* The line is down: it is loaded when that is back. */ }
                 catch (e: CancellationException) { throw e } catch (e: Exception) { why = e }
                 loading = null
-                if (ok) { tell(); poll() } else if (why != null && item == null) { shape = "IDLE"; if (!p.stream.local && Streams.offline(why)) listener?.broke(p.track, "The connection broke off") else listener?.failed(p.track, why.message ?: "This song can't be cast") } else if (wire != null) trouble() }
+                if (ok) { tell(); poll() } else if (why != null && item == null) { shape = "IDLE"; if (!p.stream.local && Streams.offline(why)) listener?.broke(p.track, tr("The connection broke off")) else listener?.failed(p.track, why.message ?: tr("This song can't be cast")) } else if (wire != null) trouble() }
             tell() }
         private fun command(type: String, more: JsonObjectBuilder.() -> Unit = {}) { val m = media ?: return; val r = room ?: return; ordered = System.nanoTime(); wire?.order(Wire.MEDIA, r) { put("type", type); put("mediaSessionId", m); more() } }
         fun next(p: Playable?) { val had = afterItem != null || staging?.isActive == true; staging?.cancel(); after = p; afterItem = null; if (!had && p == null) return

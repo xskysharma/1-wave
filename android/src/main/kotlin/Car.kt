@@ -1,5 +1,6 @@
 package app.bbmplay
 
+import app.bbmplay.data.word
 import android.Manifest
 import android.app.UiModeManager
 import android.bluetooth.BluetoothClass
@@ -35,7 +36,7 @@ class Car(private val c: Context) {
         private set
     var bluetooth by mutableStateOf(false)
         private set
-    var status by mutableStateOf("No car detected")
+    var status by mutableStateOf(word("No car detected"))
         private set
 
     private fun allowed() = Build.VERSION.SDK_INT < 31 ||
@@ -70,11 +71,11 @@ class Car(private val c: Context) {
             else -> 0
         }
         status = when (mode) {
-            1 -> "Car display"
-            2 -> "Android Auto connected"
-            3 -> "Bluetooth car audio"
-            4 -> "Manual car mode"
-            else -> "No car detected"
+            1 -> word("Car display")
+            2 -> word("Android Auto connected")
+            3 -> word("Bluetooth car audio")
+            4 -> word("Manual car mode")
+            else -> word("No car detected")
         }
         val app = owner ?: return
         val changed = (on.value > 0) != (mode > 0)

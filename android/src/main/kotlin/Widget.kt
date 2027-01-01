@@ -1,5 +1,6 @@
 package app.bbmplay
 
+import app.bbmplay.data.tr
 import android.app.*
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -112,7 +113,7 @@ class Widget : AppWidgetProvider() {
         }
         private fun face(app: Bbm): Face {
             val q = app.player.queue.value; val s = app.player.state.value; val d = app.library.data.value
-            val t = q.current ?: return Face("1-wave", if (d.recent.isEmpty()) "Your music, one tap away" else "Tap to continue", song = false, accent = d.settings.accent)
+            val t = q.current ?: return Face("1-wave", if (d.recent.isEmpty()) tr("Your music, one tap away") else tr("Tap to continue"), song = false, accent = d.settings.accent)
             val length = app.player.durationMs.takeIf { it > 0 } ?: (t.seconds * 1000L)
             return Face(t.title, s.error ?: t.artist, q.upNext.firstOrNull()?.title, live = t.live, playing = s.playing, waiting = s.waiting, liked = (if (t.live) d.stations else d.liked).any { it.id == t.id }, more = !t.live || q.tracks.size > 1, accent = d.settings.accent,
                 mix = q.shuffled, again = q.repeat, at = app.player.positionMs.coerceIn(0, length.coerceAtLeast(0)), length = length)
@@ -247,14 +248,14 @@ class Widget : AppWidgetProvider() {
             see(R.id.w_mark, cover == null && h >= 136 + 34 * text) // The app's mark, where a cover would leave no emptiness.
             val gleam = gleam(c, w, h); v.setImageViewBitmap(R.id.w_gleam, gleam); v.setImageViewBitmap(R.id.w_gleam_end, gleam)
             val disc = when (kind) { R.layout.widget_bar -> 40; R.layout.widget -> 52; R.layout.widget_tall -> 56; else -> 44 }
-            v.setImageViewBitmap(R.id.w_play, lit(c, f.accent, if (f.playing) R.drawable.widget_pause else R.drawable.widget_go, disc, true)); v.setContentDescription(R.id.w_play, if (f.playing) "Pause" else "Play")
-            if (f.live) { v.setImageViewResource(R.id.w_like, if (f.liked) R.drawable.widget_starred else R.drawable.widget_star); v.setContentDescription(R.id.w_like, if (f.liked) "Remove from your stations" else "Keep this station") }
-            else { v.setImageViewResource(R.id.w_like, if (f.liked) R.drawable.widget_liked else R.drawable.ic_heart); v.setContentDescription(R.id.w_like, if (f.liked) "Remove from liked songs" else "Like") }
+            v.setImageViewBitmap(R.id.w_play, lit(c, f.accent, if (f.playing) R.drawable.widget_pause else R.drawable.widget_go, disc, true)); v.setContentDescription(R.id.w_play, if (f.playing) tr("Pause") else tr("Play"))
+            if (f.live) { v.setImageViewResource(R.id.w_like, if (f.liked) R.drawable.widget_starred else R.drawable.widget_star); v.setContentDescription(R.id.w_like, if (f.liked) tr("Remove from your stations") else tr("Keep this station")) }
+            else { v.setImageViewResource(R.id.w_like, if (f.liked) R.drawable.widget_liked else R.drawable.ic_heart); v.setContentDescription(R.id.w_like, if (f.liked) tr("Remove from liked songs") else tr("Like")) }
             if (f.mix) v.setImageViewBitmap(R.id.w_mix, lit(c, f.accent, R.drawable.car_shuffle, 36, false)) else v.setImageViewResource(R.id.w_mix, R.drawable.car_shuffle)
-            v.setContentDescription(R.id.w_mix, if (f.mix) "Shuffle is on" else "Shuffle")
+            v.setContentDescription(R.id.w_mix, if (f.mix) tr("Shuffle is on") else tr("Shuffle"))
             if (f.again == Repeat.Off) v.setImageViewResource(R.id.w_again, R.drawable.car_repeat) else v.setImageViewBitmap(R.id.w_again, lit(c, f.accent, if (f.again == Repeat.One) R.drawable.widget_repeat_one else R.drawable.car_repeat, 36, false))
             if (Build.VERSION.SDK_INT >= 31) v.setColorStateList(R.id.w_progress, "setProgressTintList", f.accent?.let { android.content.res.ColorStateList.valueOf(glowing(it).second) })
-            v.setContentDescription(R.id.w_again, when (f.again) { Repeat.Off -> "Repeat"; Repeat.All -> "Repeating all"; Repeat.One -> "Repeating one song" })
+            v.setContentDescription(R.id.w_again, when (f.again) { Repeat.Off -> tr("Repeat"); Repeat.All -> tr("Repeating all"); Repeat.One -> tr("Repeating one song") })
 
             // What fits.
             val timed = f.song && !f.live && f.length > 0; val bar = kind == R.layout.widget_bar; val card = kind == R.layout.widget_card
@@ -271,8 +272,8 @@ class Widget : AppWidgetProvider() {
             val usual = kind == R.layout.widget; val room = if (timed) h - 108 - 15 * text else if (f.live) h - 126 else h - 86; val more = usual && f.song && !f.live && room >= 162; val head = if (more) room - 52 else room
             // A station says that it is on the air, where there is a line to say it on; elsewhere the word goes before the place it comes from.
             val air = f.live && when (kind) { R.layout.widget_card -> h >= 84 + 49 * text; R.layout.widget_square -> h >= 128 + 40 * text; R.layout.widget -> head >= 14 + 66 * text; R.layout.widget_tall -> true; else -> false }
-            see(R.id.w_live, air); v.setTextViewText(R.id.w_live, if (f.playing) "ON AIR" else "LIVE")
-            if (f.live && !air) v.setTextViewText(R.id.w_artist, if (f.artist.isBlank()) "Live" else "Live • ${f.artist}")
+            see(R.id.w_live, air); v.setTextViewText(R.id.w_live, if (f.playing) tr("ON AIR") else tr("LIVE"))
+            if (f.live && !air) v.setTextViewText(R.id.w_artist, if (f.artist.isBlank()) tr("Live") else tr("Live • {0}", f.artist))
             // A dial, where a song has its progress.
             see(R.id.w_dial, f.live && (if (card) h >= 110 + 49 * text else true)); if (usual) v.setInt(R.id.w_artist, "setMaxLines", if (f.live && head >= 48 + 66 * text) 2 else 1)
             if (usual) see(R.id.w_more, more)
@@ -281,7 +282,7 @@ class Widget : AppWidgetProvider() {
             if (side > 0) { if (Build.VERSION.SDK_INT >= 31) v.setViewLayoutHeight(R.id.w_art, side, android.util.TypedValue.COMPLEX_UNIT_DIP); v.setInt(R.id.w_art, "setMaxWidth", (side * c.resources.displayMetrics.density).toInt()) }
             if (usual) v.setInt(R.id.w_title, "setMaxLines", if (head >= 72 * text + if (air) 24 + 12 * text else 0f) 2 else 1)
             val then = f.then?.takeIf { f.song && (!usual || more || head >= 94 * text) }
-            val next = then?.takeIf { !f.live }?.let { "Next: $it" }.orEmpty()
+            val next = then?.takeIf { !f.live }?.let { tr("Next: {0}", it) }.orEmpty()
             if (kind == R.layout.widget_tall) see(R.id.w_more, f.song && !f.live)
             v.setTextViewText(if (more) R.id.w_after else R.id.w_then, next); if (usual) see(R.id.w_then, !more && next.isNotEmpty())
 

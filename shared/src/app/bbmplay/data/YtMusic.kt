@@ -125,7 +125,7 @@ object YtMusic {
             val picks = shows.asSequence().filter { it.card.kind == Kind.Podcast && seen.add(it.key) }.take(10).toList()
             if (picks.isEmpty()) null else Shelf(markets[index].second, picks, strap = "PODCASTS AROUND THE WORLD")
         }
-        if (shelves.isEmpty()) throw java.io.IOException("No international shows available right now")
+        if (shelves.isEmpty()) throw java.io.IOException(tr("No international shows available right now"))
         shelves
     }
     suspend fun explore(): Feed = feed(browse("FEmusic_explore"))
@@ -260,8 +260,8 @@ object YtMusic {
         return Track(id, title, artists, album, art, seconds(time), explicit, video = type != null && type != "MUSIC_VIDEO_TYPE_ATV", year = year)
     }
     private val TIME = Regex("(\\d+:)?\\d{1,2}:\\d{2}"); private val YEAR = Regex("(19|20)\\d\\d")
-    private val COUNT = Regex("^[\\d.,]+\\s?[KMB]?\\s+(views|plays|subscribers|monthly)", RegexOption.IGNORE_CASE)
-    private val WORDS = setOf("Song", "Video", "Album", "Single", "EP", "Artist", "Playlist", "Episode", "Podcast")
+    private val COUNT = Regex("^[\\d.,]+\\s?(?:[KMB]|mil|mi|M|k|Md|тыс\\.?|млн|млрд|rb|jt|miliar|万|亿|億|हज़ार|लाख|करोड़|ألف|مليون|مليار)?(?:\\s+de)?\\s*(views|plays|subscribers|monthly|visualiza|reproduc|reprodu|vistas|suscri|inscri|oyentes|ouvintes|vues|lectures|écoutes|abonnés|auditeurs|просмотр|прослуш|подписч|слушател|次|万|億|亿|位|回|人|x ditonton|ditonton|diputar|tayangan|pemutaran|subscriber|pelanggan|pendengar|व्यू|बार|सदस्य|श्रोता|मशاهد|مشاهد|تشغيل|استماع|مشترك|مستمع)", RegexOption.IGNORE_CASE)
+    private val WORDS = KindWords
     fun seconds(t: String?): Int = t?.split(':')?.fold(0) { a, p -> a * 60 + (p.toIntOrNull() ?: 0) } ?: 0
 
     // ---- search
@@ -324,7 +324,7 @@ object YtMusic {
         val name = h["title"].text ?: d.at("microformat", "microformatDataRenderer", "title").str ?: "Artist"
         return Artist(
             Card(Kind.Artist, id, name, "", art(h["thumbnail"] ?: h["foregroundThumbnail"], 1200)),
-            h["monthlyListenerCount"].text ?: h.first("subscriberCountText").text?.let { "$it subscribers" },
+            h["monthlyListenerCount"].text ?: h.first("subscriberCountText").text?.let { tr("{0} subscribers", it) },
             h["description"].text ?: d.first("musicDescriptionShelfRenderer")["description"].text,
             entries(top["contents"]).filterIsInstance<Song>().map { it.track }, browseOf(top.at("title", "runs", 0)) ?: browseOf(top["bottomEndpoint"], false),
             sections.filter { it["musicCarouselShelfRenderer"] != null }.mapNotNull(::shelf).filter { it.entries.isNotEmpty() },

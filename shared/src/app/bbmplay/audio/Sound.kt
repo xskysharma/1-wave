@@ -1,5 +1,6 @@
 package app.bbmplay.audio
 
+import app.bbmplay.data.word
 import kotlinx.serialization.Serializable
 import kotlin.math.*
 
@@ -248,28 +249,28 @@ object Meter {
 /** Ready-made sounds. */
 object Presets {
     val equaliser = linkedMapOf(
-        "Flat" to List(10) { 0f },
-        "Studio" to listOf(1f, 1.5f, 1f, 0f, -0.5f, 0f, 1f, 1.5f, 2f, 2f),
-        "Bass" to listOf(6f, 5.5f, 4f, 2f, 0f, 0f, 0f, 0.5f, 1f, 1f),
-        "Bollywood" to listOf(3f, 3f, 2f, 0f, 1f, 2f, 2.5f, 2.5f, 3f, 2f),
-        "Vocal" to listOf(-3f, -2f, -1f, 1f, 3f, 4f, 3.5f, 2f, 0.5f, -0.5f),
-        "Hip-hop" to listOf(5f, 4.5f, 2f, 1f, -1f, -0.5f, 1f, 0f, 1.5f, 2.5f),
-        "Rock" to listOf(4f, 3f, 1.5f, 0f, -1f, -0.5f, 1f, 2.5f, 3.5f, 3.5f),
-        "Electronic" to listOf(5f, 4f, 1f, -0.5f, -2f, 1f, 0.5f, 1f, 3.5f, 4.5f),
-        "Classical" to listOf(3f, 2.5f, 2f, 1f, -0.5f, -0.5f, 0f, 1.5f, 2.5f, 3f),
-        "Late night" to listOf(-4f, -2f, 0f, 1f, 1.5f, 1.5f, 1f, 0f, -1.5f, -3f),
-        "Laptop" to listOf(0f, 0f, 5f, 4f, 1.5f, 0f, 1f, 2.5f, 2f, 0f),
+        word("Flat") to List(10) { 0f },
+        word("Studio") to listOf(1f, 1.5f, 1f, 0f, -0.5f, 0f, 1f, 1.5f, 2f, 2f),
+        word("Bass") to listOf(6f, 5.5f, 4f, 2f, 0f, 0f, 0f, 0.5f, 1f, 1f),
+        word("Bollywood") to listOf(3f, 3f, 2f, 0f, 1f, 2f, 2.5f, 2.5f, 3f, 2f),
+        word("Vocal") to listOf(-3f, -2f, -1f, 1f, 3f, 4f, 3.5f, 2f, 0.5f, -0.5f),
+        word("Hip-hop") to listOf(5f, 4.5f, 2f, 1f, -1f, -0.5f, 1f, 0f, 1.5f, 2.5f),
+        word("Rock") to listOf(4f, 3f, 1.5f, 0f, -1f, -0.5f, 1f, 2.5f, 3.5f, 3.5f),
+        word("Electronic") to listOf(5f, 4f, 1f, -0.5f, -2f, 1f, 0.5f, 1f, 3.5f, 4.5f),
+        word("Classical") to listOf(3f, 2.5f, 2f, 1f, -0.5f, -0.5f, 0f, 1.5f, 2.5f, 3f),
+        word("Late night") to listOf(-4f, -2f, 0f, 1f, 1.5f, 1.5f, 1f, 0f, -1.5f, -3f),
+        word("Laptop") to listOf(0f, 0f, 5f, 4f, 1.5f, 0f, 1f, 2.5f, 2f, 0f),
     )
     data class Remix(val name: String, val about: String, val change: (SoundSettings) -> SoundSettings)
     private fun SoundSettings.plain() = copy(speed = 1f, pitch = 1f, room = 0f, orbit = false, sing = false, width = 0f, bass = 0f, warmth = 0f)
     val remixes = listOf(
-        Remix("Original", "As it was made") { it.plain() },
-        Remix("Slowed", "Slower and deeper, in a big room") { it.plain().copy(speed = 0.85f, pitch = 0.88f, room = 0.45f) },
-        Remix("Nightcore", "Fast and bright") { it.plain().copy(speed = 1.22f, pitch = 1.22f) },
-        Remix("8D", "Circles around your head. For headphones") { it.plain().copy(orbit = true, room = 0.2f) },
-        Remix("Sing", "Turns the voice down on most songs") { it.plain().copy(sing = true) },
-        Remix("Concert", "A wide stage and a hall") { it.plain().copy(room = 0.35f, width = 0.5f, bass = 0.25f) },
-        Remix("Vinyl", "Warm and round, like an old record player") { it.plain().copy(warmth = 0.7f, bass = 0.2f, width = -0.15f) },
-        Remix("Club", "Heavy low end") { it.plain().copy(bass = 0.8f, width = 0.25f, room = 0.1f) },
+        Remix(word("Original"), word("As it was made")) { it.plain() },
+        Remix(word("Slowed"), word("Slower and deeper, in a big room")) { it.plain().copy(speed = 0.85f, pitch = 0.88f, room = 0.45f) },
+        Remix(word("Nightcore"), word("Fast and bright")) { it.plain().copy(speed = 1.22f, pitch = 1.22f) },
+        Remix(word("8D"), word("Circles around your head. For headphones")) { it.plain().copy(orbit = true, room = 0.2f) },
+        Remix(word("Sing"), word("Turns the voice down on most songs")) { it.plain().copy(sing = true) },
+        Remix(word("Concert"), word("A wide stage and a hall")) { it.plain().copy(room = 0.35f, width = 0.5f, bass = 0.25f) },
+        Remix(word("Vinyl"), word("Warm and round, like an old record player")) { it.plain().copy(warmth = 0.7f, bass = 0.2f, width = -0.15f) },
+        Remix(word("Club"), word("Heavy low end")) { it.plain().copy(bass = 0.8f, width = 0.25f, room = 0.1f) },
     )
 }

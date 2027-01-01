@@ -46,10 +46,10 @@ class Cinema(private val app: Bbm) {
 
     private fun follow() { job?.cancel(); job = app.scope.launch { app.player.queue.map { it.current }.distinctUntilChangedBy { it?.id }.collectLatest { t ->
         show = null; missing = null; looking = false; if (t == null) return@collectLatest
-        if (!offers(t)) { missing = t.id to "No video for this one"; return@collectLatest }
+        if (!offers(t)) { missing = t.id to tr("No video for this one"); return@collectLatest }
         looking = true
-        try { val s = (ahead?.takeIf { it.first == t.id }?.second ?: async { ready(t) }).await(); show = s; if (s == null) missing = t.id to "No video found for this song" }
-        catch (e: CancellationException) { currentCoroutineContext().ensureActive() } catch (e: Exception) { missing = t.id to if (Streams.offline(e)) "Connect to watch the video" else "The video can't be shown right now" }
+        try { val s = (ahead?.takeIf { it.first == t.id }?.second ?: async { ready(t) }).await(); show = s; if (s == null) missing = t.id to tr("No video found for this song") }
+        catch (e: CancellationException) { currentCoroutineContext().ensureActive() } catch (e: Exception) { missing = t.id to if (Streams.offline(e)) tr("Connect to watch the video") else tr("The video can't be shown right now") }
         finally { looking = false }
         // The next one is found while this one still plays, so that it is there from its first note.
         while (true) { delay(3000); val left = app.player.durationMs - app.player.positionMs; val n = app.player.queue.value.upNext.firstOrNull() ?: continue
@@ -57,7 +57,7 @@ class Cinema(private val app: Bbm) {
     } } }
     private fun failed(s: Show) { if (show !== s) return; show = null; if (broken.add(s.key)) { looking = true; app.scope.launch { val t = app.player.queue.value.current?.takeIf { it.id == s.song && on }
         val n = try { t?.let { ready(it, again = true) } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-        if (on && app.player.queue.value.current?.id == s.song) { looking = false; show = n; if (n == null) missing = s.song to "The video can't be shown right now" } } } else missing = s.song to "The video can't be shown right now" }
+        if (on && app.player.queue.value.current?.id == s.song) { looking = false; show = n; if (n == null) missing = s.song to tr("The video can't be shown right now") } } } else missing = s.song to tr("The video can't be shown right now") }
 
     /** How many lines are worth fetching: a phone's screen shows no more, and mobile data is dear. */
     internal fun lines() = if (app.platform.metered()) (if (app.library.data.value.settings.mobile == Quality.Saver) 360 else 480) else if (app.platform.form == Form.Phone || app.platform.weak) 720 else 1080
@@ -80,9 +80,9 @@ class Cinema(private val app: Bbm) {
     }
     /** Listens to both. Null when they are not the same recording. */
     private suspend fun compare(t: Track, v: Track): List<Lap>? = withTimeout(60_000) { coroutineScope {
-        val mine = async { print(whole(t) ?: throw java.io.IOException("The song isn't here yet")) }
-        val its = async { val s = Streams.voice(app.streams.options(v.id)) ?: throw java.io.IOException("No sound")
-            val e = films.get("voice:${v.id}", s.url, s.headers); e.hold(); try { print(app.cast.read(Playable(v, Stream(e.whole {}.path, s.codec))) ?: throw java.io.IOException("The video can't be read")) } finally { e.drop() } }
+        val mine = async { print(whole(t) ?: throw java.io.IOException(tr("The song isn't here yet"))) }
+        val its = async { val s = Streams.voice(app.streams.options(v.id)) ?: throw java.io.IOException(tr("No sound"))
+            val e = films.get("voice:${v.id}", s.url, s.headers); e.hold(); try { print(app.cast.read(Playable(v, Stream(e.whole {}.path, s.codec))) ?: throw java.io.IOException(tr("The video can't be read"))) } finally { e.drop() } }
         val a = mine.await(); val b = its.await(); withContext(Dispatchers.Default) { Lips.match(a, b) } } }
     private suspend fun print(d: Decoded): Lips.Print = withContext(Dispatchers.IO) { runInterruptible { Lips.print(Automix.read(d, 0, d.facts.ms.coerceIn(1000, 1_500_000))) } }
     /** All of the song: most have come in long before they are over. One that is not heard yet is fetched here. */

@@ -38,7 +38,7 @@ object Concerts {
         val files = d["files"].list.filter { it["private"].str != "true" }
         fun of(vararg f: String) = files.filter { it["format"].str in f }
         val best = of("24bit Flac").ifEmpty { of("Flac") }.ifEmpty { of("VBR MP3", "MP3") }
-        if (best.isEmpty()) throw java.io.IOException(if (free) "This album can't be fetched any more" else "This concert can't be fetched any more")
+        if (best.isEmpty()) throw java.io.IOException(if (free) tr("This album can't be fetched any more") else tr("This concert can't be fetched any more"))
         val held = "stream_only" in (m["collection"].list.mapNotNull { it.str } + listOfNotNull(m["collection"].str)) || m["access-restricted-item"].str == "true"
         val url = m["licenseurl"].one; val licence = Licences.name(url)
         val rights = Rights(licence ?: if (free) "Licence not stated" else "Shared with the band's permission, not for sale", Licences.link(url), "$HOST/details/$id", "Internet Archive", save = !held && (!free || licence != null))
@@ -46,7 +46,7 @@ object Concerts {
         val tracks = best.map { it to trackNumber(it["track"].str, it["disc"].str) }.sortedWith(compareBy({ if (free) it.second else 0 }, { natural(it.first["name"].str.orEmpty()) })).mapIndexed { i, (f, n) ->
             val name = f["name"].str.orEmpty(); val len = f["length"].str
             val q = when (f["format"].str) { "24bit Flac" -> "FLAC 24-bit"; "Flac" -> "FLAC 16-bit"; else -> "MP3" }
-            Track("$HOST/download/$id/${name.split('/').joinToString("/") { Net.enc(it) }}", f["title"].one ?: if (free) name.substringAfterLast('/').substringBeforeLast('.').replace('_', ' ') else "Track ${i + 1}", listOf(Ref(if (free) f["artist"].one ?: f["creator"].one ?: who else who)), album, card.art,
+            Track("$HOST/download/$id/${name.split('/').joinToString("/") { Net.enc(it) }}", f["title"].one ?: if (free) name.substringAfterLast('/').substringBeforeLast('.').replace('_', ' ') else tr("Track {0}", i + 1), listOf(Ref(if (free) f["artist"].one ?: f["creator"].one ?: who else who)), album, card.art,
                 if (len?.contains(':') == true) YtMusic.seconds(len) else len?.toDoubleOrNull()?.toInt() ?: 0, source = Source.Archive, quality = q, year = m["year"].str ?: m["date"].str?.take(4), number = if (n > 0) n else i + 1, rights = rights)
         }
         val facts = listOfNotNull(m["venue"].str, m["coverage"].str, m["date"].str?.take(10)).joinToString(" • ")
@@ -69,20 +69,20 @@ object Radio {
     internal fun meant(typed: String): List<String> { val t = typed.trim().trim('<', '>', '"').replace(Regex("^(icy|icyx|shout)://", RegexOption.IGNORE_CASE), "http://"); if (t.isEmpty() || t.any { it.isWhitespace() }) return emptyList()
         val l = if ("://" in t) listOf(t) else listOf("https://$t", "http://$t"); return l.filter { x -> x.toHttpUrlOrNull()?.host?.let { '.' in it || ':' in it || it == "localhost" } == true } }
     /** Asks an address whether it is a station. Throws words that can be shown when it is something else. */
-    suspend fun hear(typed: String): Heard { val ways = meant(typed); if (ways.isEmpty()) throw java.io.IOException("That isn't a full address. It looks like https://radio.example.com/live")
+    suspend fun hear(typed: String): Heard { val ways = meant(typed); if (ways.isEmpty()) throw java.io.IOException(tr("That isn't a full address. It looks like https://radio.example.com/live"))
         var fault: Exception? = null
         for (w in ways) try { return hear(w, 0) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (fault == null || e.javaClass == java.io.IOException::class.java) fault = e }
         throw fault!! }
-    private suspend fun hear(url: String, deep: Int): Heard { if (deep > 3) throw java.io.IOException("This list only leads to more lists")
+    private suspend fun hear(url: String, deep: Int): Heard { if (deep > 3) throw java.io.IOException(tr("This list only leads to more lists"))
         var next: String? = null
         val h = try { Net.media.fetch(Net.request(url), 12) { r -> if (!r.isSuccessful) throw HttpError(r.code, url)
             val kind = r.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase(); val path = r.request.url.encodedPath.lowercase()
             val page = "html" in kind; val list = !page && (listOf("mpegurl", "scpls", "pls+xml", "xspf").any { it in kind } || listOf(".pls", ".m3u", ".m3u8").any { path.endsWith(it) })
-            if (!page && !list && !(kind.isEmpty() || kind.startsWith("audio/") || kind.startsWith("video/") || "ogg" in kind || "octet-stream" in kind)) throw java.io.IOException("There is no radio stream at this address")
+            if (!page && !list && !(kind.isEmpty() || kind.startsWith("audio/") || kind.startsWith("video/") || "ogg" in kind || "octet-stream" in kind)) throw java.io.IOException(tr("There is no radio stream at this address"))
             // Such servers show people a page and keep the sound one step further.
-            if (page) { if (path == "/" && r.request.url.query == null && deep == 0) next = r.request.url.newBuilder().encodedPath("/;").build().toString() else throw java.io.IOException("This is a web page, not a stream. Look for the station's stream address, often ending in .mp3, .aac or .m3u8"); return@fetch null }
+            if (page) { if (path == "/" && r.request.url.query == null && deep == 0) next = r.request.url.newBuilder().encodedPath("/;").build().toString() else throw java.io.IOException(tr("This is a web page, not a stream. Look for the station's stream address, often ending in .mp3, .aac or .m3u8")); return@fetch null }
             if (list) { val source = r.body.source(); source.request(65_536); val text = source.buffer.readUtf8(minOf(source.buffer.size, 65_536)); if ("#EXT-X-" in text) return@fetch Heard(url, null, "HLS")
-                next = first(text)?.let { r.request.url.resolve(it)?.toString() } ?: throw java.io.IOException("This list holds no stream"); return@fetch null }
+                next = first(text)?.let { r.request.url.resolve(it)?.toString() } ?: throw java.io.IOException(tr("This list holds no stream")); return@fetch null }
             val sort = when { "flac" in kind -> "FLAC lossless"; "mpeg" in kind || "mp3" in kind -> "MP3"; "aac" in kind -> "AAC"; "opus" in kind -> "Opus"; "ogg" in kind -> "Ogg"; else -> null }
             val rate = r.header("icy-br")?.substringBefore(',')?.trim()?.toIntOrNull()?.takeIf { it in 8..2000 }
             Heard(url, r.header("icy-name")?.trim()?.takeIf { it.length > 1 && !it.equals("no name", true) }?.take(80), if (sort != null && rate != null && "lossless" !in sort) "$sort $rate kbps" else sort) }
@@ -193,7 +193,7 @@ class Server(private val host: String, private val user: String, private val pas
     }
     private suspend fun ask(method: String, extra: String = ""): kotlinx.serialization.json.JsonElement? {
         val r = Net.json(url(method, extra), tries = 2)["subsonic-response"]
-        if (r["status"].str != "ok") throw java.io.IOException(r.at("error", "message").str ?: "The server refused")
+        if (r["status"].str != "ok") throw java.io.IOException(r.at("error", "message").str ?: tr("The server refused"))
         return r
     }
     suspend fun lyrics(t: Track): Lyrics? {
@@ -252,7 +252,7 @@ object AutoEq {
             val t = when (m.groupValues[1].take(2)) { "LS" -> app.bbmplay.audio.BandType.LowShelf; "HS" -> app.bbmplay.audio.BandType.HighShelf; "LP" -> app.bbmplay.audio.BandType.LowPass; "HP" -> app.bbmplay.audio.BandType.HighPass; else -> app.bbmplay.audio.BandType.Peak }
             app.bbmplay.audio.EqBand(t, m.groupValues[2].toFloat(), m.groupValues[3].toFloatOrNull() ?: 0f, m.groupValues[4].toFloatOrNull() ?: 0.707f)
         }.toList()
-        if (bands.isEmpty()) throw java.io.IOException("No filters in this text")
+        if (bands.isEmpty()) throw java.io.IOException(tr("No filters in this text"))
         return app.bbmplay.audio.EqCurve(name, pre, bands)
     }
 }
@@ -318,13 +318,13 @@ object Import {
             return Found("Imported songs", songs.take(MAX), notice = if (songs.size > MAX) "Only the first 10,000 songs were read." else null)
         }
         service(input)?.let { return from(it).copy(origin = it) }
-        youtubeList(input)?.let { return Found("", card = Card(Kind.Playlist, "VL" + it.removePrefix("VL"), "Playlist"), origin = "youtube:list:" + it.removePrefix("VL")) }
-        if (url.containsMatchIn(input)) throw java.io.IOException("Use a public playlist link from a supported service.")
+        youtubeList(input)?.let { return Found("", card = Card(Kind.Playlist, "VL" + it.removePrefix("VL"), word("Playlist")), origin = "youtube:list:" + it.removePrefix("VL")) }
+        if (url.containsMatchIn(input)) throw java.io.IOException(tr("Use a public playlist link from a supported service."))
         val lines = input.lines().filter { it.isNotBlank() }
         if (lines.size > 1 || " - " in input) return Found("Imported songs", notice = if (lines.size > MAX) "Only the first 10,000 songs were read." else null, wanted = lines.take(MAX).map(::spoken))
-        throw java.io.IOException("Paste a public playlist or a list of songs.")
+        throw java.io.IOException(tr("Paste a public playlist or a list of songs."))
     }
-    private val gone get() = java.io.IOException("This list is private, empty or unavailable. Try a public link or an exported file.")
+    private val gone get() = java.io.IOException(tr("This list is private, empty or unavailable. Try a public link or an exported file."))
     private fun clean(s: String) = s.replace("&quot;", "\"").replace("&#039;", "'").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").replace('\u00a0', ' ').trim()
     private val reader by lazy {
         Net.client.newBuilder().followRedirects(false).followSslRedirects(false)
@@ -343,7 +343,7 @@ object Import {
                 } else {
                     if (!response.isSuccessful || resolve) throw gone
                     val source = response.body.source()
-                    if (source.request(8_388_609L)) throw java.io.IOException("Playlist page too large. Import an exported file instead.")
+                    if (source.request(8_388_609L)) throw java.io.IOException(tr("Playlist page too large. Import an exported file instead."))
                     return@runInterruptible response.body.string()
                 }
             }
@@ -353,7 +353,7 @@ object Import {
     private suspend fun page(url: String) = fetch(url)
     private suspend fun from(first: String): Found {
         val u = first.toHttpUrlOrNull() ?: throw gone
-        closed[u.host]?.let { throw java.io.IOException("$it doesn't allow other apps to read its links. Bring your playlists with the file that $it gives you.") }
+        closed[u.host]?.let { throw java.io.IOException(tr("{0} doesn't allow other apps to read its links. Bring your playlists with the file that {1} gives you.", it, it)) }
         val target = if (u.host in short) fetch(first, resolve = true).toHttpUrlOrNull() ?: throw gone else u
         val link = target.newBuilder().fragment(null).query(null).build().toString()
         val found = when (target.host) {

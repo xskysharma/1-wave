@@ -23,8 +23,8 @@ object Licences {
         val m = Regex("^https?://(?:www\\.)?creativecommons\\.org/(licenses|publicdomain|licences)/([a-z+-]+)(?:/(\\d\\.\\d))?(?:/|$)", RegexOption.IGNORE_CASE).find(url?.trim() ?: return null) ?: return null
         val kind = m.groupValues[2].lowercase(); val v = m.groupValues[3].let { if (it.isEmpty()) "" else " $it" }
         return when {
-            m.groupValues[1].equals("publicdomain", true) -> when (kind) { "zero" -> "CC0$v"; "mark" -> "Public domain"; else -> null }
-            kind == "publicdomain" -> "Public domain"
+            m.groupValues[1].equals("publicdomain", true) -> when (kind) { "zero" -> "CC0$v"; "mark" -> tr("Public domain"); else -> null }
+            kind == "publicdomain" -> tr("Public domain")
             kind in setOf("by", "by-sa", "by-nc", "by-nd", "by-nc-sa", "by-nc-nd", "by-nd-nc") -> "CC " + kind.uppercase() + v
             else -> null
         }
@@ -40,16 +40,16 @@ object FreeAlbums {
     /** Released by the labels themselves, under an open licence, and allowed to be kept. */
     private const val OPEN = "collection:netlabels AND mediatype:audio AND format:(Flac OR \"24bit Flac\") AND licenseurl:(*creativecommons.org*) AND NOT collection:stream_only"
     enum class Pick(val label: String, val more: String, val sort: String) {
-        Loved("Most downloaded", "", "downloads desc"),
-        Fresh("New releases", "", "publicdate desc"),
-        Fine("In 24-bit", " AND format:(\"24bit Flac\")", "downloads desc"),
-        Ambient("Ambient", " AND subject:(ambient)", "downloads desc"),
-        Electronic("Electronic", " AND subject:(electronic OR electronica OR techno OR house)", "downloads desc"),
-        Jazz("Jazz and acoustic", " AND subject:(jazz OR acoustic OR folk)", "downloads desc"),
-        Classical("Classical and piano", " AND subject:(classical OR piano OR orchestral)", "downloads desc"),
-        Rock("Rock and indie", " AND subject:(rock OR indie OR punk)", "downloads desc"),
+        Loved(word("Most downloaded"), "", "downloads desc"),
+        Fresh(word("New releases"), "", "publicdate desc"),
+        Fine(word("In 24-bit"), " AND format:(\"24bit Flac\")", "downloads desc"),
+        Ambient(word("Ambient"), " AND subject:(ambient)", "downloads desc"),
+        Electronic(word("Electronic"), " AND subject:(electronic OR electronica OR techno OR house)", "downloads desc"),
+        Jazz(word("Jazz and acoustic"), " AND subject:(jazz OR acoustic OR folk)", "downloads desc"),
+        Classical(word("Classical and piano"), " AND subject:(classical OR piano OR orchestral)", "downloads desc"),
+        Rock(word("Rock and indie"), " AND subject:(rock OR indie OR punk)", "downloads desc"),
     }
-    suspend fun shelf(p: Pick, rows: Int = 24) = Shelf(p.label, find(OPEN + p.more, p.sort, rows), strap = "FREE TO KEEP")
+    suspend fun shelf(p: Pick, rows: Int = 24) = Shelf(tr(p.label), find(OPEN + p.more, p.sort, rows), strap = "FREE TO KEEP")
     suspend fun search(text: String): List<Entry> { val t = Concerts.words(text); return if (t.isEmpty()) emptyList() else find("$OPEN AND (title:($t) OR creator:($t) OR subject:($t))", "downloads desc", 36) }
     private suspend fun find(q: String, sort: String, rows: Int): List<Entry> = entries(Concerts.ask(q, sort, rows, "licenseurl"))
     internal fun entries(d: JsonElement?): List<Entry> = d.at("response", "docs").list.mapNotNull { x ->
@@ -63,10 +63,10 @@ object FreeAlbums {
 object Commons {
     private const val HOST = "https://commons.wikimedia.org/w/api.php"
     enum class Pick(val label: String, val query: String) {
-        Orchestra("Orchestra", "symphony OR orchestra OR overture"),
-        Piano("Piano", "piano OR sonata OR nocturne"),
-        Chamber("Chamber music", "quartet OR quintet OR trio"),
-        Voices("Voices", "choir OR aria OR song"),
+        Orchestra(word("Orchestra"), "symphony OR orchestra OR overture"),
+        Piano(word("Piano"), "piano OR sonata OR nocturne"),
+        Chamber(word("Chamber music"), "quartet OR quintet OR trio"),
+        Voices(word("Voices"), "choir OR aria OR song"),
     }
     suspend fun of(p: Pick) = search(p.query)
     suspend fun search(text: String, rows: Int = 50): List<Track> = tracks(Net.json("$HOST?action=query&format=json&formatversion=2&generator=search&gsrnamespace=6&gsrlimit=$rows&gsrsearch=${Net.enc("filemime:flac $text")}" +
@@ -74,7 +74,7 @@ object Commons {
     /** What somebody searches for, without the signs that mean something to the search itself. */
     suspend fun find(text: String): List<Track> = Concerts.words(text).let { if (it.isEmpty()) emptyList() else search(it) }
 
-    internal fun tracks(d: JsonElement?): List<Track> { if (d["error"] != null) throw java.io.IOException("The search is busy. Try again in a moment"); return found(d) }
+    internal fun tracks(d: JsonElement?): List<Track> { if (d["error"] != null) throw java.io.IOException(tr("The search is busy. Try again in a moment")); return found(d) }
     private fun found(d: JsonElement?): List<Track> = d.at("query", "pages").list.sortedBy { it["index"].long ?: Long.MAX_VALUE }.mapNotNull { p ->
         val i = p["imageinfo"].at(0); val m = i["extmetadata"]; fun of(k: String) = m[k]["value"].str?.let(::plain)?.takeIf { it.isNotEmpty() }
         val url = i["url"].str?.takeIf { it.startsWith("https://upload.wikimedia.org/") } ?: return@mapNotNull null

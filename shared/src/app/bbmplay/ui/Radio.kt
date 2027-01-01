@@ -23,19 +23,21 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 /** A kind of station: the word the register knows it by, its name, its sign and its colour. */
-private class RadioKind(val tag: String, val name: String, val icon: ImageVector, val color: Color)
+private class RadioKind(val tag: String, private val named: String, val icon: ImageVector, val color: Color) { val name get() = tr(named) }
 private val Kinds by lazy { listOf(
-    RadioKind("bollywood", "Bollywood", Icons.Rounded.Clapperboard, Color(0xFFE0368C)), RadioKind("news", "News", Icons.Rounded.Newspaper, Color(0xFF2B6FE0)), RadioKind("sports", "Sports", Icons.Rounded.Trophy, Color(0xFFE88A12)),
-    RadioKind("pop", "Pop", Icons.Rounded.MusicNote, Color(0xFF7C3AED)), RadioKind("talk", "Talk", Icons.Rounded.Mic, Color(0xFF0E8F86)), RadioKind("classical", "Classical", Icons.Rounded.Piano, Color(0xFFB4664E)),
-    RadioKind("rock", "Rock", Icons.Rounded.Guitar, Color(0xFFD0342C)), RadioKind("jazz", "Jazz", Icons.Rounded.Album, Color(0xFF9A7400)), RadioKind("lofi", "Lo-fi", Icons.Rounded.Headphones, Color(0xFF5B6CFF)),
-    RadioKind("electronic", "Electronic", Icons.Rounded.GraphicEq, Color(0xFF0B8FC4)), RadioKind("chillout", "Chill", Icons.Rounded.Bedtime, Color(0xFF4B5FA8)), RadioKind("oldies", "Oldies", Icons.Rounded.Radio, Color(0xFF2E8B57))) }
+    RadioKind("bollywood", tr("Bollywood"), Icons.Rounded.Clapperboard, Color(0xFFE0368C)), RadioKind("news", tr("News"), Icons.Rounded.Newspaper, Color(0xFF2B6FE0)), RadioKind("sports", tr("Sports"), Icons.Rounded.Trophy, Color(0xFFE88A12)),
+    RadioKind("pop", tr("Pop"), Icons.Rounded.MusicNote, Color(0xFF7C3AED)), RadioKind("talk", tr("Talk"), Icons.Rounded.Mic, Color(0xFF0E8F86)), RadioKind("classical", tr("Classical"), Icons.Rounded.Piano, Color(0xFFB4664E)),
+    RadioKind("rock", tr("Rock"), Icons.Rounded.Guitar, Color(0xFFD0342C)), RadioKind("jazz", tr("Jazz"), Icons.Rounded.Album, Color(0xFF9A7400)), RadioKind("lofi", tr("Lo-fi"), Icons.Rounded.Headphones, Color(0xFF5B6CFF)),
+    RadioKind("electronic", tr("Electronic"), Icons.Rounded.GraphicEq, Color(0xFF0B8FC4)), RadioKind("chillout", tr("Chill"), Icons.Rounded.Bedtime, Color(0xFF4B5FA8)), RadioKind("oldies", tr("Oldies"), Icons.Rounded.Radio, Color(0xFF2E8B57))) }
 /** All words the filter offers; the ones above come first. */
-private val radioTags by lazy { Kinds.map { it.tag to it.name } + listOf("hiphop" to "Hip-hop", "metal" to "Metal", "ambient" to "Ambient", "country" to "Country", "blues" to "Blues", "reggae" to "Reggae") }
-private val radioLanguages = listOf("Any language", "Hindi", "English", "Punjabi", "Urdu", "Bengali", "Tamil", "Telugu", "Marathi", "Gujarati", "Kannada", "Malayalam", "Nepali", "Arabic", "French", "Spanish", "German", "Italian", "Portuguese", "Russian", "Japanese", "Korean", "Chinese", "Turkish", "Dutch", "Indonesian")
-private val radioSorts = listOf("Clicks", "Trend", "Votes", "Name")
-private val radioCountries by lazy { listOf("" to "All countries") + java.util.Locale.getISOCountries().map { it to java.util.Locale("", it).getDisplayCountry(java.util.Locale.ENGLISH) }.sortedBy { it.second } }
+private val radioTags get() = Kinds.map { it.tag to it.name } + listOf("hiphop" to tr("Hip-hop"), "metal" to tr("Metal"), "ambient" to tr("Ambient"), "country" to tr("Country"), "blues" to tr("Blues"), "reggae" to tr("Reggae"))
+private val radioLanguages = listOf(word("Any language"), word("Hindi"), word("English"), word("Punjabi"), word("Urdu"), word("Bengali"), word("Tamil"), word("Telugu"), word("Marathi"), word("Gujarati"), word("Kannada"), word("Malayalam"), word("Nepali"), word("Arabic"), word("French"), word("Spanish"), word("German"), word("Italian"), word("Portuguese"), word("Russian"), word("Japanese"), word("Korean"), word("Chinese"), word("Turkish"), word("Dutch"), word("Indonesian"))
+private val radioSorts get() = listOf(tr("Clicks"), tr("Trend"), tr("Votes"), tr("Name"))
+private val radioCountries: List<Pair<String, String>> get() { named?.let { (s, l) -> if (s == Words.speech) return l }
+    val by = java.text.Collator.getInstance(Words.locale); val l = listOf("" to tr("All countries")) + java.util.Locale.getISOCountries().map { it to java.util.Locale("", it).getDisplayCountry(Words.locale) }.sortedWith { a, b -> by.compare(a.second, b.second) }; named = Words.speech to l; return l }
+private var named: Pair<Speech, List<Pair<String, String>>>? = null
 /** What people type for a country besides its name: its codes, and what it is called in daily life. */
-internal val countryWords by lazy { radioCountries.map { wordsFor(it.first) } }
+internal val countryWords get() = radioCountries.map { c -> wordsFor(c.first) + if (Words.speech == Speech.English || c.first.isEmpty()) emptyList() else listOf(java.util.Locale("", c.first).getDisplayCountry(java.util.Locale.ENGLISH)) }
 private val moreWords = mapOf("GB" to listOf("UK", "England", "Britain", "Scotland", "Wales"), "US" to listOf("America"), "AE" to listOf("UAE", "Emirates", "Dubai"), "NL" to listOf("Holland"), "TR" to listOf("Turkey"), "MM" to listOf("Burma"), "CZ" to listOf("Czech Republic"), "CI" to listOf("Ivory Coast"), "IN" to listOf("Bharat", "Hindustan"))
 internal fun wordsFor(c: String) = if (c.isEmpty()) emptyList() else listOfNotNull(c, runCatching { java.util.Locale("", c).isO3Country }.getOrNull()?.takeIf { it.isNotEmpty() }) + moreWords[c].orEmpty()
 private const val MINE = 0; private const val NEAR = 1; private const val LOSSLESS = 2; private const val WORLD = 3
@@ -68,23 +70,23 @@ fun RadioView() {
     val searching = ask.isNotEmpty()
     // The whole list goes along, so that Next and the needle of the receiver lead to its neighbours.
     fun play(t: Track, from: List<Station>, name: String) { if (app.player.queue.value.current?.id == t.id) app.player.toggle() else app.player.play(from.map { it.track }, from.indexOfFirst { it.track.id == t.id }.coerceAtLeast(0), name) }
-    val popularName = if (homeName != null) "Popular in $homeName" else "Popular near you"
+    val popularName = if (homeName != null) tr("Popular in {0}", homeName) else tr("Popular near you")
     fun kind(i: Int) { tag = if (tag == i) 0 else i; if (pick == MINE) pick = NEAR; if (form != Form.Tv) sc.launch { st.animateScrollToItem(3) } }
 
-    val listTitle = listOfNotNull(when (pick) { MINE -> "Your stations"; NEAR -> if (query == near && top.size > 3) "More near you" else "Near you"; LOSSLESS -> "Lossless stations"; else -> radioCountries[country].second.takeIf { country > 0 } ?: "Around the world" }, radioTags.getOrNull(tag - 1)?.second?.takeIf { pick != MINE }).joinToString(" · ")
+    val listTitle = listOfNotNull(when (pick) { MINE -> tr("Your stations"); NEAR -> if (query == near && top.size > 3) tr("More near you") else tr("Near you"); LOSSLESS -> tr("Lossless stations"); else -> radioCountries[country].second.takeIf { country > 0 } ?: tr("Around the world") }, radioTags.getOrNull(tag - 1)?.second?.let { tr(it) }?.takeIf { pick != MINE }).joinToString(" · ")
     // On a phone the search and its filters lie at the bottom, right above the bars, where the thumb is.
     val low = form == Form.Phone; val field = remember { FocusRequester() }; val typed = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     LaunchedEffect(stationSought) { if (stationSought) { delay(350); if (form != Form.Tv) runCatching { field.requestFocus() }; stationSought = false } }
     LaunchedEffect(ask) { if (low && ask.isNotEmpty()) st.scrollToItem(0) }
-    val tuning = @Composable { by: Dp -> RoundB(Icons.Rounded.Tune, "Station filters", by, by / 2, fill = if (filters) paint.fill else paint.high, color = if (filters) paint.onFill else paint.text) { filters = !filters; if (filters && pick == MINE) pick = NEAR; if (low && filters) sc.launch { st.animateScrollToItem(if (searching) 1 else 4) } } }
+    val tuning = @Composable { by: Dp -> RoundB(Icons.Rounded.Tune, tr("Station filters"), by, by / 2, fill = if (filters) paint.fill else paint.high, color = if (filters) paint.onFill else paint.text) { filters = !filters; if (filters && pick == MINE) pick = NEAR; if (low && filters) sc.launch { st.animateScrollToItem(if (searching) 1 else 4) } } }
     // A station of one's own is kept, shown and played at once.
-    val add = { typed: String -> menu(StationSheet(null, typed) { t -> pick = MINE; q = ""; ask = ""; app.player.play(listOf(t) + app.library.data.value.stations.filter { it.id != t.id }, 0, "Your stations") }) }
-    val adding = @Composable { by: Dp -> RoundB(Icons.Rounded.Add, "Add a station", by, by / 2, fill = paint.high) { add("") } }
+    val add = { typed: String -> menu(StationSheet(null, typed) { t -> pick = MINE; q = ""; ask = ""; app.player.play(listOf(t) + app.library.data.value.stations.filter { it.id != t.id }, 0, word("Your stations")) }) }
+    val adding = @Composable { by: Dp -> RoundB(Icons.Rounded.Add, tr("Add a station"), by, by / 2, fill = paint.high) { add("") } }
     Box(Modifier.fillMaxSize()) {
     Rows(state = st, contentPadding = if (low) PaddingValues(top = LocalHead.current + 12.dp, bottom = LocalFoot.current + 92.dp) else pads()) {
         item("head", "head") {
-            PageTop("Radio", sub = "Live stations from all over the world") { if (!low) { adding(46.dp); Spacer(Modifier.width(10.dp)); tuning(46.dp) } }
-            if (!low) Field(q, "Search stations", focus = field, modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = side(), vertical = 6.dp)) { q = it }
+            PageTop(tr("Radio"), sub = tr("Live stations from all over the world")) { if (!low) { adding(46.dp); Spacer(Modifier.width(10.dp)); tuning(46.dp) } }
+            if (!low) Field(q, tr("Search stations"), focus = field, modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = side(), vertical = 6.dp)) { q = it }
         }
         if (!searching) {
             item("banner", "banner") { RadioBanner(tuned, homeName, tuned?.let { t -> saved.any { it.id == t.id } } == true, top.isNotEmpty()) { top.randomOrNull()?.let { play(it.track, top, popularName) } } }
@@ -93,14 +95,14 @@ fun RadioView() {
         }
         item("tabs", "tabs") {
             Heading(listTitle, modifier = Modifier.padding(top = Air.part - Air.head))
-            Segments(listOf("Mine", "Near you", "Lossless", "World"), pick, Modifier.padding(horizontal = side()).widthIn(max = 580.dp).fillMaxWidth(), 48.dp) { pick = it; if (it == NEAR || it == WORLD) country = 0 }
+            Segments(listOf(tr("Mine"), tr("Near you"), tr("Lossless"), tr("World")), pick, Modifier.padding(horizontal = side()).widthIn(max = 580.dp).fillMaxWidth(), 48.dp) { pick = it; if (it == NEAR || it == WORLD) country = 0 }
             if (pick != MINE && filters) {
                 Spacer(Modifier.height(10.dp))
-                Chips(listOf(if (tag == 0) "All kinds" else radioTags[tag - 1].second, radioLanguages[language], if (pick == NEAR) "Near you · $code" else radioCountries[country].second, "Sort · " + radioSorts[sort], if (descending) "↓ Descending" else "↑ Ascending", "Reset"), -1) { when (it) {
-                    0 -> menu(Menu.Pick("Kind of station", listOf("All kinds") + radioTags.map { t -> t.second }, tag) { i -> tag = i })
-                    1 -> menu(Menu.Pick("Station language", radioLanguages, language) { i -> language = i })
-                    2 -> menu(Menu.Pick("Country", radioCountries.map { c -> c.second }, if (pick == NEAR) radioCountries.indexOfFirst { c -> c.first == code } else country, countryWords) { i -> country = i; if (pick == NEAR) pick = WORLD })
-                    3 -> menu(Menu.Pick("Sort stations by", radioSorts, sort) { i -> sort = i; descending = i != 3 })
+                Chips(listOf(if (tag == 0) tr("All kinds") else tr(radioTags[tag - 1].second), tr(radioLanguages[language]), if (pick == NEAR) tr("Near you") + " · $code" else radioCountries[country].second, tr("Sort") + " · " + radioSorts[sort], if (descending) "↓ " + tr("Descending") else "↑ " + tr("Ascending"), tr("Reset")), -1) { when (it) {
+                    0 -> menu(Menu.Pick(tr("Kind of station"), listOf(tr("All kinds")) + radioTags.map { t -> tr(t.second) }, tag) { i -> tag = i })
+                    1 -> menu(Menu.Pick(tr("Station language"), radioLanguages.map { tr(it) }, language) { i -> language = i })
+                    2 -> menu(Menu.Pick(tr("Country"), radioCountries.map { c -> c.second }, if (pick == NEAR) radioCountries.indexOfFirst { c -> c.first == code } else country, countryWords) { i -> country = i; if (pick == NEAR) pick = WORLD })
+                    3 -> menu(Menu.Pick(tr("Sort stations by"), radioSorts, sort) { i -> sort = i; descending = i != 3 })
                     4 -> descending = !descending
                     else -> { tag = 0; language = 0; country = 0; sort = 0; descending = true; pick = WORLD; q = ""; ask = "" } } }
             }
@@ -112,22 +114,22 @@ fun RadioView() {
         if (pick != MINE && state is Load.Busy) item("busy") { Busy() }
         else if (pick != MINE && state is Load.Failed) item("failed") { Sorry(state.why) { l.again() } }
         else if (shown.isEmpty()) item("none") { when {
-            pick == MINE && ask.isEmpty() -> Sorry("Your favourite stations live here. Press the star on a station to keep it", Icons.Rounded.StarBorder, "Find stations near you") { pick = NEAR }
-            query == near && top.size > 3 -> Sorry("That's every station near you", Icons.Rounded.Radio, "Look around the world") { pick = WORLD; country = 0 }
-            pick != WORLD || country > 0 -> Sorry("No stations found here", Icons.Rounded.Radio, "Look around the world") { pick = WORLD; country = 0 }
-            else -> Sorry("No stations found. If you know its stream address, you can add it", Icons.Rounded.Radio, "Add a station") { add(ask.takeIf { "://" in it || '/' in it }.orEmpty()) } } }
+            pick == MINE && ask.isEmpty() -> Sorry(tr("Your favourite stations live here. Press the star on a station to keep it"), Icons.Rounded.StarBorder, tr("Find stations near you")) { pick = NEAR }
+            query == near && top.size > 3 -> Sorry(tr("That's every station near you"), Icons.Rounded.Radio, tr("Look around the world")) { pick = WORLD; country = 0 }
+            pick != WORLD || country > 0 -> Sorry(tr("No stations found here"), Icons.Rounded.Radio, tr("Look around the world")) { pick = WORLD; country = 0 }
+            else -> Sorry(tr("No stations found. If you know its stream address, you can add it"), Icons.Rounded.Radio, tr("Add a station")) { add(ask.takeIf { "://" in it || '/' in it }.orEmpty()) } } }
         else { if (pick != MINE && (state as? Load.Done)?.v?.kept == true) item("kept") { KeptNotice { first.again(); l.again() } }
-            if (pick == MINE && !searching) item("own", "own") { Pill("Add a station", Icons.Rounded.Add, modifier = Modifier.padding(horizontal = side(), vertical = 4.dp)) { add("") } }
+            if (pick == MINE && !searching) item("own", "own") { Pill(tr("Add a station"), Icons.Rounded.Add, modifier = Modifier.padding(horizontal = side(), vertical = 4.dp)) { add("") } }
             stationRows(shown, tuned?.id, saved) { t -> play(t, shown, listTitle) } }
-        item("source") { T("Stations and play counts come from Radio Browser, a public register. The list kept for bad days is from Verified Radio Streams.", Type.small, Modifier.padding(horizontal = side(), vertical = 16.dp), paint.soft, 2) }
+        item("source") { T(tr("Stations and play counts come from Radio Browser, a public register. The list kept for bad days is from Verified Radio Streams."), Type.small, Modifier.padding(horizontal = side(), vertical = 16.dp), paint.soft, 2) }
     }
-    if (low) Field(q, "Search stations", Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(LocalFoot.current, typed) + 8.dp).padding(horizontal = 14.dp).widthIn(max = 620.dp).fillMaxWidth().background(paint.ground, RoundedCornerShape(28.dp)), focus = field, end = { adding(42.dp); Spacer(Modifier.width(6.dp)); tuning(42.dp) }) { q = it }
+    if (low) Field(q, tr("Search stations"), Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(LocalFoot.current, typed) + 8.dp).padding(horizontal = 14.dp).widthIn(max = 620.dp).fillMaxWidth().background(paint.ground, RoundedCornerShape(28.dp)), focus = field, end = { adding(42.dp); Spacer(Modifier.width(6.dp)); tuning(42.dp) }) { q = it }
     }
 }
 
 /** The register is silent: what is shown was kept for that. */
 @Composable private fun KeptNotice(again: () -> Unit) { val sh = RoundedCornerShape(16.dp)
-    Row(Modifier.padding(horizontal = side(), vertical = 4.dp).fillMaxWidth().raisedCard(sh).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Icons.Rounded.CloudOff, 19.dp, paint.soft); T("The live directory isn't answering. These stations are kept in the app.", Type.small, Modifier.weight(1f).padding(horizontal = 11.dp), paint.soft, 3); Pill("Try again", onClick = again) } }
+    Row(Modifier.padding(horizontal = side(), vertical = 4.dp).fillMaxWidth().raisedCard(sh).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Icons.Rounded.CloudOff, 19.dp, paint.soft); T(tr("The live directory isn't answering. These stations are kept in the app."), Type.small, Modifier.weight(1f).padding(horizontal = 11.dp), paint.soft, 3); Pill(tr("Try again"), onClick = again) } }
 
 /** The stations below one another; two side by side where there is room. */
 private fun LazyListScope.stationRows(l: List<Station>, now: String?, saved: List<Track>, play: (Track) -> Unit) {
@@ -145,22 +147,22 @@ private fun LazyListScope.stationRows(l: List<Station>, now: String?, saved: Lis
     val wide = LocalWide.current || LocalForm.current == Form.Tv; val near = listOfNotNull(s.place, s.language, s.kind)
     val about = if (wide || near.isEmpty()) listOfNotNull(t.artist.ifEmpty { null }, t.quality?.takeIf { !t.lossless }).joinToString(" • ") else near.joinToString(" • ")
     Row(modifier.fillMaxWidth().then(if (tv) Modifier.padding(vertical = 3.dp).clip(sh).background(if (now) p.text.copy(.09f) else Color.Transparent) else Modifier.padding(vertical = Air.seam / 2).softCard(sh, now, cut = false)), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).tap(sh, sink = .985f, label = "Play ${t.title}", hold = { menu(Menu.ForSong(t)) }, onClick = play).padding(start = if (tv) 8.dp else Air.inner, top = if (tv) 8.dp else Air.inner, bottom = if (tv) 8.dp else Air.inner, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).tap(sh, sink = .985f, label = tr("Play {0}", t.title), hold = { menu(Menu.ForSong(t)) }, onClick = play).padding(start = if (tv) 8.dp else Air.inner, top = if (tv) 8.dp else Air.inner, bottom = if (tv) 8.dp else Air.inner, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             PlaySign(now, 40.dp, first = true) { StationLogo(t, if (tv) 54.dp else Air.cover, CircleShape) }
             Column(Modifier.weight(1f).padding(start = Air.text)) {
                 T(t.title, rowName(), color = if (now) p.accent else p.text)
-                Row(verticalAlignment = Alignment.CenterVertically) { if (t.lossless) { Tag("LOSSLESS"); Spacer(Modifier.width(6.dp)) }; T(about, rowSmall(), color = p.soft) }
+                Row(verticalAlignment = Alignment.CenterVertically) { if (t.lossless) { Tag(tr("LOSSLESS")); Spacer(Modifier.width(6.dp)) }; T(about, rowSmall(), color = p.soft) }
             }
             if (s.plays > 0 && LocalWide.current) Plays(s.plays, p.soft, Modifier.padding(start = 10.dp))
         }
-        RoundB(if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (kept) "Remove from your stations" else "Keep this station", 42.dp, 21.dp, if (kept) starred(p) else p.soft) { keepStation(app, t, menu) }
-        if (!tv && (now || LocalForm.current == Form.Desk || LocalWide.current)) Box(Modifier.padding(start = 2.dp, end = 10.dp).tap(CircleShape, sink = .88f, onClick = play).semantics { contentDescription = if (now) "Play or pause ${t.title}" else "Start ${t.title}" }) { PlaySign(now, 40.dp) }
+        RoundB(if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (kept) tr("Remove from your stations") else tr("Keep this station"), 42.dp, 21.dp, if (kept) starred(p) else p.soft) { keepStation(app, t, menu) }
+        if (!tv && (now || LocalForm.current == Form.Desk || LocalWide.current)) Box(Modifier.padding(start = 2.dp, end = 10.dp).tap(CircleShape, sink = .88f, onClick = play).semantics { contentDescription = if (now) tr("Play or pause {0}", t.title) else tr("Start {0}", t.title) }) { PlaySign(now, 40.dp) }
         else Spacer(Modifier.width(if (tv) 8.dp else 4.dp))
     }
 }
 /** Gold, as deep as the page asks for. */
 @Composable internal fun starred(p: Paint) = remember(p) { readable(Color(0xFFE5A912), p.accentGrounds().let { l -> if (p.dark) l.maxBy { it.luminance() } else l.minBy { it.luminance() } }, 3.2f) }
-@Composable private fun Plays(n: Long, color: Color, modifier: Modifier = Modifier) = Row(modifier.clearAndSetSemantics { contentDescription = "$n plays in the last 24 hours" }, verticalAlignment = Alignment.CenterVertically) { Ic(Icons.Rounded.Headphones, 13.dp, color); Spacer(Modifier.width(4.dp)); T("%,d".format(java.util.Locale.ENGLISH, n), Type.small.copy(fontSize = 12.5.sp), color = color) }
+@Composable private fun Plays(n: Long, color: Color, modifier: Modifier = Modifier) = Row(modifier.clearAndSetSemantics { contentDescription = tr("{0} plays in the last 24 hours", n) }, verticalAlignment = Alignment.CenterVertically) { Ic(Icons.Rounded.Headphones, 13.dp, color); Spacer(Modifier.width(4.dp)); T("%,d".format(java.util.Locale.ENGLISH, n), Type.small.copy(fontSize = 12.5.sp), color = color) }
 
 /** The round play sign. Only the station that is on listens to the player. With [first] it lies as moving bars on the station's picture. */
 @Composable private fun PlaySign(now: Boolean, size: Dp, first: Boolean = false, under: (@Composable () -> Unit)? = null) {
@@ -197,14 +199,14 @@ private fun plate(t: Track) = plates[(t.title.hashCode() and 0x7fffffff) % plate
         RadioScene(base, Modifier.matchParentSize())
         CompositionLocalProvider(LocalPaint provides white) {
             Column(Modifier.fillMaxWidth(if (wide) .56f else .53f).padding(start = if (wide) 30.dp else 20.dp, top = 18.dp, bottom = 18.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) { if (on != null) { Dancing(12.dp); Spacer(Modifier.width(7.dp)) }; T(if (on != null) "ON AIR" else "LIVE RADIO", Type.tag, color = white.soft) }
-                T(on?.title ?: "Tune in to the world", (if (wide) Type.title else Type.head.copy(fontSize = 24.sp, lineHeight = 28.sp)), Modifier.padding(top = 5.dp), lines = 2)
-                T(on?.let { listOfNotNull(it.artist.ifEmpty { null }, it.quality).joinToString(" • ") } ?: if (where != null) "Start with what $where listens to" else "News, music and talk, live", Type.small, Modifier.padding(top = 4.dp), white.soft, 2)
+                Row(verticalAlignment = Alignment.CenterVertically) { if (on != null) { Dancing(12.dp); Spacer(Modifier.width(7.dp)) }; T(if (on != null) tr("ON AIR") else tr("LIVE RADIO"), Type.tag, color = white.soft) }
+                T(on?.title ?: tr("Tune in to the world"), (if (wide) Type.title else Type.head.copy(fontSize = 24.sp, lineHeight = 28.sp)), Modifier.padding(top = 5.dp), lines = 2)
+                T(on?.let { listOfNotNull(it.artist.ifEmpty { null }, it.quality).joinToString(" • ") } ?: if (where != null) tr("Start with what {0} listens to", where) else tr("News, music and talk, live"), Type.small, Modifier.padding(top = 4.dp), white.soft, 2)
                 if (on != null || ready) Row(Modifier.padding(top = 14.dp).then(if (LocalForm.current == Form.Tv) Modifier.lane().focusGroup() else Modifier), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     if (on != null) { PlayPause(48.dp, Color.White, white.onFill)
-                        RoundB(if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (kept) "Remove the station on air" else "Keep the station on air", 44.dp, 21.dp, fill = Color.White.copy(.16f)) { keepStation(app, on, menu) }
-                        RoundB(Icons.Rounded.OpenInFull, "Open the player", 44.dp, 19.dp, fill = Color.White.copy(.16f)) { app.nav.show() } }
-                    else Pill("Surprise me", Icons.Rounded.PlayArrow, filled = true, onClick = surprise)
+                        RoundB(if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (kept) tr("Remove the station on air") else tr("Keep the station on air"), 44.dp, 21.dp, fill = Color.White.copy(.16f)) { keepStation(app, on, menu) }
+                        RoundB(Icons.Rounded.OpenInFull, tr("Open the player"), 44.dp, 19.dp, fill = Color.White.copy(.16f)) { app.nav.show() } }
+                    else Pill(tr("Surprise me"), Icons.Rounded.PlayArrow, filled = true, onClick = surprise)
                 }
             }
         }
@@ -240,28 +242,28 @@ private fun plate(t: Track) = plates[(t.title.hashCode() and 0x7fffffff) % plate
 /** The stations started most often in this country, as the register counts them. */
 @Composable private fun Popular(l: List<Station>, title: String, now: String?, play: (Track) -> Unit) {
     val st = rememberLazyListState(); val form = LocalForm.current; val lead = remember { FocusRequester() }
-    Column { Steps(st, form == Form.Desk && LocalWide.current, false) { Heading(title, if (l.any { it.plays > 0 }) "Most played in the last 24 hours" else null) }
+    Column { Steps(st, form == Form.Desk && LocalWide.current, false) { Heading(title, if (l.any { it.plays > 0 }) tr("Most played in the last 24 hours") else null) }
         LazyRow((if (form == Form.Tv) Modifier.lane().focusRestorer(lead) else Modifier.focusGroup()).grab(st, true), st, PaddingValues(horizontal = side(), vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(l.size, { l[it].track.id }) { i -> StationCard(l[i], l[i].track.id == now, if (i == 0) Modifier.focusRequester(lead) else Modifier) { play(l[i].track) } } } }
 }
 @Composable private fun StationCard(s: Station, now: Boolean, modifier: Modifier, play: () -> Unit) {
     val p = paint; val menu = LocalMenu.current; val t = s.track; val sh = RoundedCornerShape(24.dp); val (a, _) = moodGround(plate(t), p.dark)
-    Column(modifier.width(164.dp).tap(sh, grow = 1.04f, label = "Play ${t.title}", hold = { menu(Menu.ForSong(t)) }, onClick = play).raisedCard(sh)) {
+    Column(modifier.width(164.dp).tap(sh, grow = 1.04f, label = tr("Play {0}", t.title), hold = { menu(Menu.ForSong(t)) }, onClick = play).raisedCard(sh)) {
         Box(Modifier.fillMaxWidth().height(124.dp).background(a)) {
             Box(Modifier.align(Alignment.Center).offset(y = if (s.plays > 0) 12.dp else 0.dp)) { StationLogo(t, 66.dp, RoundedCornerShape(20.dp)) }
             if (s.plays > 0) Plays(s.plays, Color.White, Modifier.align(Alignment.TopStart).padding(9.dp).clip(CircleShape).background(Color.Black.copy(.62f)).padding(horizontal = 8.dp, vertical = 3.dp))
             Box(Modifier.align(Alignment.BottomEnd).padding(9.dp)) { PlaySign(now, 34.dp) }
         }
-        Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) { T(t.title, Type.item.copy(fontSize = 15.sp), color = if (now) p.accent else p.text); T(listOfNotNull(s.place, s.language).distinct().joinToString(" • ").ifEmpty { "Live radio" }, Type.small.copy(fontSize = 13.sp), color = p.soft) }
+        Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) { T(t.title, Type.item.copy(fontSize = 15.sp), color = if (now) p.accent else p.text); T(listOfNotNull(s.place, s.language).distinct().joinToString(" • ").ifEmpty { tr("Live radio") }, Type.small.copy(fontSize = 13.sp), color = p.soft) }
     }
 }
 /** Holds the place, so that nothing below jumps when the stations arrive. */
-@Composable private fun PopularGhosts() { val p = paint; Column(Modifier.semantics { contentDescription = "Loading" }) { Box(Modifier.padding(start = side() + 4.dp, top = 24.dp, bottom = 14.dp).size(190.dp, 22.dp).clip(CircleShape).background(p.high)); Row(Modifier.wrapContentWidth(Alignment.Start, true).padding(start = side(), top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(14.dp)) { repeat(8) { Box(Modifier.size(164.dp, 184.dp).clip(RoundedCornerShape(24.dp)).background(p.high)) } } } }
+@Composable private fun PopularGhosts() { val p = paint; Column(Modifier.semantics { contentDescription = tr("Loading") }) { Box(Modifier.padding(start = side() + 4.dp, top = 24.dp, bottom = 14.dp).size(190.dp, 22.dp).clip(CircleShape).background(p.high)); Row(Modifier.wrapContentWidth(Alignment.Start, true).padding(start = side(), top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(14.dp)) { repeat(8) { Box(Modifier.size(164.dp, 184.dp).clip(RoundedCornerShape(24.dp)).background(p.high)) } } } }
 
 /** What one may be in the mood for; pressed again it is let go. */
 @Composable private fun KindRow(chosen: Int, pick: (Int) -> Unit) {
     val st = rememberLazyListState(); val form = LocalForm.current; val lead = remember { FocusRequester() }; val p = paint; val sh = RoundedCornerShape(24.dp)
-    Column(Modifier.padding(top = 8.dp)) { Steps(st, form == Form.Desk && LocalWide.current, false) { Heading("What are you in the mood for?") }
+    Column(Modifier.padding(top = 8.dp)) { Steps(st, form == Form.Desk && LocalWide.current, false) { Heading(tr("What are you in the mood for?")) }
         LazyRow((if (form == Form.Tv) Modifier.lane().focusRestorer(lead) else Modifier.focusGroup()).grab(st, true), st, PaddingValues(horizontal = side(), vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(Kinds.size) { i -> val k = Kinds[i]; val on = chosen == i + 1; val c = calm(k.color, .17f)
                 Column((if (i == 0) Modifier.focusRequester(lead) else Modifier).width(108.dp).tap(sh, grow = 1.04f, role = androidx.compose.ui.semantics.Role.Tab, label = k.name) { pick(i + 1) }.semantics { selected = on }.raisedCard(sh).then(if (on) Modifier.border(2.dp, p.accent, sh) else Modifier).padding(horizontal = 8.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -272,23 +274,23 @@ private fun plate(t: Track) = plates[(t.title.hashCode() and 0x7fffffff) % plate
 /** Keeps a station, or lets go of it. One that was typed in stands in no register, so it can be brought back; a television asks first. */
 internal fun keepStation(app: Bbm, t: Track, open: (Menu?) -> Unit) { val gone = app.library.data.value.stations.any { it.id == t.id }
     if (!gone || !Radio.mine(t)) app.library.station(t)
-    else if (app.platform.form == Form.Tv) open(Menu.Ask("Remove ${t.title}?", "You added this station yourself. To have it back you would type its address again.", "Remove") { app.library.station(t) })
-    else { app.library.station(t); app.say("Removed ${t.title}") { if (app.library.data.value.stations.none { it.id == t.id }) app.library.station(t) } } }
+    else if (app.platform.form == Form.Tv) open(Menu.Ask(tr("Remove {0}?", t.title), tr("You added this station yourself. To have it back you would type its address again."), tr("Remove")) { app.library.station(t) })
+    else { app.library.station(t); app.say(tr("Removed {0}", t.title)) { if (app.library.data.value.stations.none { it.id == t.id }) app.library.station(t) } } }
 
 /** A station by its address, for those that no register knows. It is asked before it is kept, and can be kept all the same when it is silent just now. */
 internal class StationSheet(val old: Track?, val typed: String = "", val done: (Track) -> Unit = {}) : OwnSheet { @Composable override fun ColumnScope.Body(close: () -> Unit) { val app = LocalApp.current; val p = paint; val sc = rememberCoroutineScope()
     var at by remember { mutableStateOf(old?.id ?: typed) }; var name by remember { mutableStateOf(old?.title.orEmpty()) }; var say by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; var silent by remember { mutableStateOf(false) }; val first = remember { FocusRequester() }; val second = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(250); runCatching { (if (old == null) first else second).requestFocus() } }
     fun keep(url: String, called: String?, quality: String?) { val t = Radio.byHand(url, name.trim().ifEmpty { called ?: url.substringAfter("://").substringBefore('/').substringBefore(':').removePrefix("www.") }, quality)
-        app.library.ownStation(t, old); app.say(if (old == null) "Added ${t.title}" else "Saved"); close(); if (old == null) done(t) }
-    fun ok() { if (busy) return; if (at.isBlank()) { say = "Type or paste the station's stream address"; return }
+        app.library.ownStation(t, old); app.say(if (old == null) tr("Added {0}", t.title) else tr("Saved")); close(); if (old == null) done(t) }
+    fun ok() { if (busy) return; if (at.isBlank()) { say = tr("Type or paste the station's stream address"); return }
         if (old != null && at.trim() == old.id) { keep(old.id, old.title, old.quality); return }
-        busy = true; silent = false; say = "Listening for the station…"
-        sc.launch { try { val h = Radio.hear(at); keep(h.url, h.name, h.quality) } catch (e: CancellationException) { throw e } catch (e: Exception) { silent = Radio.meant(at).isNotEmpty(); say = plain(e, "Nothing answers at this address. Check it for a typing mistake") } finally { busy = false } } }
-    Column(Modifier.roll().padding(horizontal = 24.dp).padding(bottom = 24.dp)) { T(if (old == null) "Add a station" else "Change this station", Type.head, Modifier.padding(vertical = 8.dp).padding(end = 34.dp))
-        T("Paste the address of its live stream. Most stations give it on their website, often under Listen live or Streams.", Type.body, color = p.soft, lines = 5); Spacer(Modifier.height(14.dp))
-        Field(at, "Stream address", icon = Icons.Rounded.Link, focus = first, action = ImeAction.Next, onDone = { runCatching { second.requestFocus() } }) { at = it; say = null; silent = false }; Spacer(Modifier.height(10.dp))
-        Field(name, "Name, if you like", icon = Icons.Rounded.Radio, focus = second, action = ImeAction.Done, onDone = ::ok) { name = it.take(80) }
+        busy = true; silent = false; say = tr("Listening for the station…")
+        sc.launch { try { val h = Radio.hear(at); keep(h.url, h.name, h.quality) } catch (e: CancellationException) { throw e } catch (e: Exception) { silent = Radio.meant(at).isNotEmpty(); say = plain(e, tr("Nothing answers at this address. Check it for a typing mistake")) } finally { busy = false } } }
+    Column(Modifier.roll().padding(horizontal = 24.dp).padding(bottom = 24.dp)) { T(if (old == null) tr("Add a station") else tr("Change this station"), Type.head, Modifier.padding(vertical = 8.dp).padding(end = 34.dp))
+        T(tr("Paste the address of its live stream. Most stations give it on their website, often under Listen live or Streams."), Type.body, color = p.soft, lines = 5); Spacer(Modifier.height(14.dp))
+        Field(at, tr("Stream address"), icon = Icons.Rounded.Link, focus = first, action = ImeAction.Next, onDone = { runCatching { second.requestFocus() } }) { at = it; say = null; silent = false }; Spacer(Modifier.height(10.dp))
+        Field(name, tr("Name, if you like"), icon = Icons.Rounded.Radio, focus = second, action = ImeAction.Done, onDone = ::ok) { name = it.take(80) }
         say?.let { T(it, Type.small, Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, p.text, 4) }; Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { if (silent) Pill("Keep it anyway", big = true, modifier = Modifier.weight(1f)) { keep(Radio.meant(at).first(), null, null) }
-            Pill(if (busy) "Checking…" else if (silent) "Try again" else if (old == null) "Add and play" else "Save", filled = true, big = true, modifier = Modifier.weight(1f)) { ok() } } } } }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { if (silent) Pill(tr("Keep it anyway"), big = true, modifier = Modifier.weight(1f)) { keep(Radio.meant(at).first(), null, null) }
+            Pill(if (busy) tr("Checking…") else if (silent) tr("Try again") else if (old == null) tr("Add and play") else tr("Save"), filled = true, big = true, modifier = Modifier.weight(1f)) { ok() } } } } }

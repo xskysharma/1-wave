@@ -45,7 +45,7 @@ class Streams(private val library: Library, private val cache: SongCache, privat
             Source.File -> return Stream(t.id, t.quality ?: "File")
             Source.Radio -> { val url = if (again) Radio.another(t) else t.id; return Stream(url, t.quality ?: "Radio", hls = ".m3u8" in url || t.quality == "HLS") }
             Source.Archive -> return cache.finished(t.id)?.let { Stream(it.path, t.quality.orEmpty()) } ?: Stream(t.id, t.quality.orEmpty())
-            Source.Server -> return Stream((server() ?: throw Unplayable("Your music server isn't set up")).stream(t.id), t.quality.orEmpty())
+            Source.Server -> return Stream((server() ?: throw Unplayable(tr("Your music server isn't set up"))).stream(t.id), t.quality.orEmpty())
             Source.YouTube -> Unit
         }
         val s = library.data.value.settings; val q = if (metered()) s.mobile else s.quality

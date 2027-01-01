@@ -25,7 +25,7 @@ object Translate {
         val all = r.getOrNull(0).list.mapNotNull { it.list.getOrNull(0).str }.joinToString("").trimEnd('\n'); return r.getOrNull(2).str.orEmpty() to all.split('\n').map { it.trim() }.takeIf { it.size == count } }
     private suspend fun ask(q: String, to: String): String = withContext(Dispatchers.IO) { kotlinx.coroutines.runInterruptible {
         val body = FormBody.Builder().add("q", q).build(); val url = "$HOST?client=gtx&sl=auto&tl=$to&dt=t"
-        Net.client.newCall(okhttp3.Request.Builder().url(url).header("User-Agent", Net.APP).post(body).build()).execute().use { x -> if (!x.isSuccessful) throw HttpError(x.code, url); x.body.string().also { if (!it.trimStart().startsWith("[")) throw IOException("Translation isn't available right now") } } } }
+        Net.client.newCall(okhttp3.Request.Builder().url(url).header("User-Agent", Net.APP).post(body).build()).execute().use { x -> if (!x.isSuccessful) throw HttpError(x.code, url); x.body.string().also { if (!it.trimStart().startsWith("[")) throw IOException(tr("Translation isn't available right now")) } } } }
 
     suspend fun of(l: Lyrics, to: String, ask: suspend (String, String) -> String = ::ask): Result {
         val texts = l.lines.map { it.text.replace('\n', ' ').trim() }; val want = texts.filter { it.any(Char::isLetter) }.distinct(); if (want.isEmpty()) return Result(to, emptyList())
@@ -34,7 +34,7 @@ object Translate {
         val said = HashMap<String, String>(); val from = HashMap<String, Int>()
         for (b in batches(want)) { val (lang, got) = read(ask(b.joinToString("\n"), to), b.size); from.merge(lang, b.size, Int::plus)
             // Joined lines can't be told apart any more: then each is asked for by itself, as long as they are few.
-            val lines = got ?: if (b.size <= 12) b.map { s -> read(ask(s, to), 1).second?.first() ?: s } else b.chunked(12).flatMap { c -> read(ask(c.joinToString("\n"), to), c.size).second ?: throw IOException("Translation isn't available for this song") }
+            val lines = got ?: if (b.size <= 12) b.map { s -> read(ask(s, to), 1).second?.first() ?: s } else b.chunked(12).flatMap { c -> read(ask(c.joinToString("\n"), to), c.size).second ?: throw IOException(tr("Translation isn't available for this song")) }
             b.forEachIndexed { i, s -> said[s] = lines[i] } }
         val main = from.maxByOrNull { it.value }?.key.orEmpty()
         val r = Result(main, if (main.substringBefore('-') == to.substringBefore('-') && from.size == 1) emptyList() else texts.map { s -> said[s]?.takeIf { !it.equals(s, true) }.orEmpty() })

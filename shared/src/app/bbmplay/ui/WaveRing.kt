@@ -1,5 +1,6 @@
 package app.bbmplay.ui
 
+import app.bbmplay.data.tr
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -18,7 +19,7 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 
 /** What the search says when it opens. The name stands here and nowhere else. */
-object Hello { const val NAME = "Wave"; const val WORDS = "Hi, I'm $NAME"; const val ASKS = "What would you like to hear?"; const val SAYS = "Tap me and say what you would like to hear" }
+object Hello { const val NAME = "Wave"; val WORDS get() = tr("Hi, I'm {0}", NAME); val ASKS get() = tr("What would you like to hear?"); val SAYS get() = tr("Tap me and say what you would like to hear") }
 
 /** How the ring moves: [swell] is how far its edge leaves the circle, [turn] how far the waves have run round it, [grow] its size. It comes to rest by itself and then costs nothing. */
 @Stable class Stir { val swell = Animatable(0f); val turn = Animatable(0f); val grow = Animatable(1f)
@@ -49,7 +50,7 @@ private fun Path.wave(c: Offset, r: Float, high: Float, n: Int, turn: Float) { r
 /** The welcome above everything else in the search, for as long as nothing is typed. It never takes the keys: one can type from the first moment. */
 @Composable internal fun Welcome(stir: Stir, modifier: Modifier = Modifier, ring: Dp = 54.dp, tap: (() -> Unit)? = null) { val p = paint; val still = LocalStill.current; val plain = LocalForm.current == Form.Tv || LocalApp.current.light; val sc = rememberCoroutineScope(); val come = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { if (!still) { delay(150); come.animateTo(1f, tween(420, easing = LinearOutSlowInEasing)) } }
-    Row(if (tap != null) modifier.tap(androidx.compose.foundation.shape.RoundedCornerShape(27.dp), sink = 0.985f, label = "Voice search", onClick = tap) else modifier.pointerInput(plain) { var job: Job? = null; detectTapGestures { job?.cancel(); job = sc.launch { stir.hello(plain) } } }, verticalAlignment = Alignment.CenterVertically) {
+    Row(if (tap != null) modifier.tap(androidx.compose.foundation.shape.RoundedCornerShape(27.dp), sink = 0.985f, label = tr("Voice search"), onClick = tap) else modifier.pointerInput(plain) { var job: Job? = null; detectTapGestures { job?.cancel(); job = sc.launch { stir.hello(plain) } } }, verticalAlignment = Alignment.CenterVertically) {
         // A breath of its light on the glass.
         WaveRing(ring, Modifier.drawBehind { drawCircle(Brush.radialGradient(listOf(Color(0xFF2AA9F5).copy(if (p.dark) 0.30f else 0.20f), Color.Transparent), center, size.width * 1.05f), size.width * 1.05f) }, stir)
         Spacer(Modifier.width(18.dp))

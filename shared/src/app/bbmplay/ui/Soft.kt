@@ -1,5 +1,6 @@
 package app.bbmplay.ui
 
+import app.bbmplay.data.tr
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -133,13 +134,13 @@ internal fun DrawScope.knob(p: Paint, at: Offset, r: Float, flat: Boolean) { val
 
 /** Play and pause of the song, glowing. */
 @Composable internal fun GlowPlay(size: Dp, focus: FocusRequester? = null) { val app = LocalApp.current; val menu = LocalMenu.current; val s by app.player.state.collectAsState(); val g = rememberGlow()
-    Box((if (focus != null) Modifier.focusRequester(focus) else Modifier).size(size).tap(CircleShape, sink = 0.90f, hold = { menu(Menu.Controls) }) { app.platform.tick(); app.player.toggle() }.semantics { contentDescription = if (s.playing) "Pause" else "Play" }.glowing(g), contentAlignment = Alignment.Center) {
+    Box((if (focus != null) Modifier.focusRequester(focus) else Modifier).size(size).tap(CircleShape, sink = 0.90f, hold = { menu(Menu.Controls) }) { app.platform.tick(); app.player.toggle() }.semantics { contentDescription = if (s.playing) tr("Pause") else tr("Play") }.glowing(g), contentAlignment = Alignment.Center) {
         if (s.waiting && s.playing) CircularProgressIndicator(Modifier.size(size * 0.46f), g.ink, strokeWidth = 3.dp) else Morph(s.playing, size * 0.46f, g.ink) } }
 
 /** The key at the end of a song's row: raised, and glowing on the song that is on. On a narrow phone only that song has it: a touch of any other row plays it, and its name has the room. */
 @Composable internal fun RowPlay(t: Track, now: Boolean, play: () -> Unit) { val app = LocalApp.current
     // A touch of the row may open the player as well. This key only plays, and leaves the list in sight.
     if (!now && LocalForm.current == Form.Phone && !LocalWide.current) return
-    if (!now) SoftB(Icons.Rounded.PlayArrow, "Play ${t.title}", 36.dp, 18.dp) { val nav = app.nav; val was = nav.open; val spot = nav.spot; play(); if (!was) nav.open = false; nav.spot = spot }
+    if (!now) SoftB(Icons.Rounded.PlayArrow, tr("Play {0}", t.title), 36.dp, 18.dp) { val nav = app.nav; val was = nav.open; val spot = nav.spot; play(); if (!was) nav.open = false; nav.spot = spot }
     else { val on by remember { app.player.state.map { it.playing }.distinctUntilChanged() }.collectAsState(app.player.state.value.playing); val g = rememberGlow()
-        Box(Modifier.size(36.dp).tap(CircleShape, sink = 0.90f) { app.platform.tick(); app.player.toggle() }.semantics { contentDescription = if (on) "Pause ${t.title}" else "Play ${t.title}" }.glowing(g), contentAlignment = Alignment.Center) { Morph(on, 17.dp, g.ink) } } }
+        Box(Modifier.size(36.dp).tap(CircleShape, sink = 0.90f) { app.platform.tick(); app.player.toggle() }.semantics { contentDescription = if (on) tr("Pause {0}", t.title) else tr("Play {0}", t.title) }.glowing(g), contentAlignment = Alignment.Center) { Morph(on, 17.dp, g.ink) } } }

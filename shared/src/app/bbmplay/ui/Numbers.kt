@@ -28,7 +28,10 @@ import kotlin.math.*
 
 /** One bar: what stands under it (or nothing), what it is called when touched, and how long music played. */
 internal data class Stave(val label: String, val name: String, val seconds: Int)
-internal val Spans = listOf("Week", "Month", "Year", "All time")
+internal val Spans get() = listOf(tr("Week"), tr("Month"), tr("Year"), tr("All time"))
+
+/** Dates in the language of the app. Chinese and Japanese put the month first. */
+private fun dates(pattern: String): DateTimeFormatter = DateTimeFormatter.ofPattern(if (Words.speech == Speech.Chinese || Words.speech == Speech.Japanese) when (pattern) { "d MMM" -> "M月d日"; "EEE d MMM" -> "M月d日 EEE"; "MMMM yyyy" -> "yyyy年M月"; "d MMMM yyyy" -> "yyyy年M月d日"; else -> pattern } else if (pattern == "MMM") "LLL" else if (pattern == "MMMM yyyy") "LLLL yyyy" else pattern, Words.locale)
 
 /** The first day that counts. Whole days and months, so that the bars add up to the number above them. */
 internal fun spanStart(span: Int, today: LocalDate): LocalDate? = when (span) { 0 -> today.minusDays(6); 1 -> today.minusDays(29); 2 -> today.withDayOfMonth(1).minusMonths(11); else -> null }
@@ -41,13 +44,13 @@ internal fun cuts(span: Int, first: LocalDate?, today: LocalDate): List<Cut> = w
 
 /** The bars of a stretch, without a gap: whatever was heard in it is in exactly one of them. Weeks begin on Monday; the first and the last may be cut short. */
 internal fun trend(days: Map<LocalDate, Int>, span: Int, today: LocalDate, cut: Cut = cuts(span, days.keys.minOrNull(), today)[0]): List<Stave> {
-    val day = DateTimeFormatter.ofPattern("d MMM"); val named = DateTimeFormatter.ofPattern("EEE d MMM"); val month = DateTimeFormatter.ofPattern("MMM"); val full = DateTimeFormatter.ofPattern("MMMM yyyy")
+    val day = dates("d MMM"); val named = dates("EEE d MMM"); val month = dates("MMM"); val full = dates("MMMM yyyy")
     val from = spanStart(span, today) ?: days.keys.minOrNull() ?: today
     return when (cut) {
-        Cut.Days -> generateSequence(from) { it.plusDays(1) }.takeWhile { it <= today }.map { d -> Stave(if (span == 0) d.format(DateTimeFormatter.ofPattern("EEE")) else d.format(day), if (d == today) "Today" else d.format(named), days[d] ?: 0) }.toList()
+        Cut.Days -> generateSequence(from) { it.plusDays(1) }.takeWhile { it <= today }.map { d -> Stave(if (span == 0) d.format(dates("EEE")) else d.format(day), if (d == today) tr("Today") else d.format(named), days[d] ?: 0) }.toList()
         Cut.Weeks -> { val sums = HashMap<LocalDate, Int>(); fun monday(d: LocalDate) = d.minusDays(d.dayOfWeek.value - 1L)
             days.forEach { (d, s) -> sums.merge(monday(d), s, Int::plus) }
-            generateSequence(monday(from)) { it.plusWeeks(1) }.takeWhile { it <= today }.map { w -> val a = maxOf(w, from); val b = minOf(w.plusDays(6), today); Stave(a.format(day), if (a == b) a.format(day) else "${a.format(day)} to ${b.format(day)}", sums[w] ?: 0) }.toList() }
+            generateSequence(monday(from)) { it.plusWeeks(1) }.takeWhile { it <= today }.map { w -> val a = maxOf(w, from); val b = minOf(w.plusDays(6), today); Stave(a.format(day), if (a == b) a.format(day) else tr("{0} to {1}", a.format(day), b.format(day)), sums[w] ?: 0) }.toList() }
         Cut.Months -> { val sums = HashMap<YearMonth, Int>(); days.forEach { (d, s) -> sums.merge(YearMonth.from(d), s, Int::plus) }; generateSequence(YearMonth.from(from)) { it.plusMonths(1) }.takeWhile { it <= YearMonth.from(today) }.map { Stave(it.format(month), it.format(full), sums[it] ?: 0) }.toList() }
         Cut.Years -> (from.year..today.year).map { y -> Stave("$y", "$y", days.entries.sumOf { if (it.key.year == y) it.value else 0 }) }
     }
@@ -55,14 +58,17 @@ internal fun trend(days: Map<LocalDate, Int>, span: Int, today: LocalDate, cut: 
 
 /** Where the lines behind the bars lie: two or three round lengths of time, the last one at or above the tallest bar. */
 internal fun rungs(top: Int): List<Int> { val m = listOf(1, 2, 5, 10, 15, 20, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 3000, 6000, 12000, 30000, 60000, 120000, 300000); val step = (m.firstOrNull { it * 60 * 3 >= top } ?: ((top / 180) + 1)) * 60; return (1..((top + step - 1) / step).coerceAtLeast(1)).map { it * step } }
-private fun rung(seconds: Int) = (seconds / 60).let { if (it < 60) "$it min" else if (it % 60 == 0) "${"%,d".format(it / 60)} h" else "${it / 60} h ${it % 60}" }
+private fun rung(seconds: Int) = (seconds / 60).let { if (it < 60) tr("{0} min", it) else if (it % 60 == 0) tr("{0} h", "%,d".format(it / 60)) else tr("{0} h {1}", it / 60, it % 60) }
 
-internal fun playedFor(seconds: Int): String { val m = seconds / 60; return if (seconds in 1..59) "under 1 min" else if (m >= 60) "${m / 60} h" + (if (m % 60 > 0) " ${m % 60} min" else "") else "$m min" }
-private fun hour(i: Int) = when { i % 24 == 0 -> "12 am"; i % 24 == 12 -> "12 pm"; i % 24 < 12 -> "${i % 24} am"; else -> "${i % 24 - 12} pm" }
+internal fun playedFor(seconds: Int): String { val m = seconds / 60; return if (seconds in 1..59) tr("under 1 min") else if (m >= 60) (if (m % 60 > 0) tr("{0} h {1} min", m / 60, m % 60) else tr("{0} h", m / 60)) else tr("{0} min", m) }
+private fun hour(i: Int) = if (Words.speech in listOf(Speech.Spanish, Speech.Portuguese, Speech.French, Speech.Russian, Speech.Chinese, Speech.Indonesian, Speech.Japanese)) "%d:00".format(i % 24) else when { i % 24 == 0 -> tr("{0} am", 12); i % 24 == 12 -> tr("{0} pm", 12); i % 24 < 12 -> tr("{0} am", i % 24); else -> tr("{0} pm", i % 24 - 12) }
 
 /** The hours of music that are heard most: the three in a row with the most in them. */
-internal fun peak(hours: List<Int>): String { val i = (0..23).maxBy { h -> (0..2).sumOf { hours[(h + it) % 24] } }; return "${hour(i)} to ${hour(i + 3)}" }
-internal fun change(now: Int, before: Int): String? = if (before < 60) null else ((now - before) * 100.0 / before).roundToInt().let { if (it == 0) "As much as" else if (it > 0) "${"%,d".format(it)}% more than" else "${-it}% less than" }
+internal fun peak(hours: List<Int>): String { val i = (0..23).maxBy { h -> (0..2).sumOf { hours[(h + it) % 24] } }; return tr("{0} to {1}", hour(i), hour(i + 3)) }
+internal fun change(now: Int, before: Int, span: Int): String? = if (before < 60) null else ((now - before) * 100.0 / before).roundToInt().let { val n = "%,d".format(abs(it)); when (span) {
+    0 -> if (it == 0) tr("As much as the 7 days before") else if (it > 0) tr("{0}% more than the 7 days before", n) else tr("{0}% less than the 7 days before", n)
+    1 -> if (it == 0) tr("As much as the 30 days before") else if (it > 0) tr("{0}% more than the 30 days before", n) else tr("{0}% less than the 30 days before", n)
+    else -> if (it == 0) tr("As much as the 12 months before") else if (it > 0) tr("{0}% more than the 12 months before", n) else tr("{0}% less than the 12 months before", n) } }
 
 /** The accent, as far from the card as a bar needs to be to be seen, yet well behind the chosen one. */
 internal fun hushed(c: Color, card: Color): Color { var a = 0.34f; while (a < 0.9f) { val x = c.copy(alpha = a).compositeOver(card); if (contrast(x, card) >= 1.9f) return x; a += 0.04f }; return c }
@@ -76,7 +82,7 @@ private fun Bars(title: String, bars: List<Stave>, tall: Dp, every: Int = 0, hea
     val lines = remember(bars) { rungs(bars.maxOf { it.seconds }) }; val pen = rememberTextMeasurer(); val st = Type.small.copy(fontSize = if (tv) 13.sp else 12.sp, lineHeight = 15.sp, fontFamily = LocalAppFont.current, color = p.soft)
     val sides = remember(lines, st) { lines.map { pen.measure(rung(it), st) } }; val feet = remember(bars, st) { bars.map { pen.measure(it.label, st) } }
     val quiet = remember(g, p.card) { hushed(g.to, p.card.copy(alpha = 1f)) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(here.name, Type.small, color = p.soft); T(if (here.seconds == 0) "No music" else playedFor(here.seconds), Type.item.copy(fontSize = 17.sp, lineHeight = 23.sp)) }; if (tv && on) { Hint("OK", if (inside) "Done" else "Look closer"); Spacer(Modifier.width(10.dp)) }; head?.invoke() }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(here.name, Type.small, color = p.soft); T(if (here.seconds == 0) tr("No music") else playedFor(here.seconds), Type.item.copy(fontSize = 17.sp, lineHeight = 23.sp)) }; if (tv && on) { Hint(tr("OK"), if (inside) tr("Done") else tr("Look closer")); Spacer(Modifier.width(10.dp)) }; head?.invoke() }
     Spacer(Modifier.height(12.dp))
     val gap = 8.dp
     fun Density.left() = sides.maxOf { it.size.width } + gap.toPx()
@@ -107,23 +113,23 @@ private fun Bars(title: String, bars: List<Stave>, tall: Dp, every: Int = 0, hea
 
 /** The week as a carpet: a row for each day, a field for each hour, the fuller the brighter. */
 @Composable
-private fun Carpet(week: List<List<Int>>) { val p = paint; val g = rememberGlow(); val tv = LocalForm.current == Form.Tv; val names = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"); val whole = listOf("Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays")
+private fun Carpet(week: List<List<Int>>) { val p = paint; val g = rememberGlow(); val tv = LocalForm.current == Form.Tv; val names = listOf(tr("Mon"), tr("Tue"), tr("Wed"), tr("Thu"), tr("Fri"), tr("Sat"), tr("Sun")); val whole = listOf(tr("Mondays"), tr("Tuesdays"), tr("Wednesdays"), tr("Thursdays"), tr("Fridays"), tr("Saturdays"), tr("Sundays"))
     val top = week.maxOf { it.max() }.coerceAtLeast(1); var picked by remember(week) { mutableStateOf((0 until 168).maxBy { week[it / 24][it % 24] }) }; val card = p.card.copy(alpha = 1f)
     val pen = rememberTextMeasurer(); val st = Type.small.copy(fontSize = if (tv) 13.sp else 12.sp, lineHeight = 15.sp, fontFamily = LocalAppFont.current, color = p.soft); val left = remember(st) { names.map { pen.measure(it, st) } }; val feet = remember(st) { listOf(0, 6, 12, 18).map { it to pen.measure(hour(it), st) } }
     // One colour in five steps; the emptiest is only just off the card.
     val steps = remember(g, p) { val low = p.disc; val full = readable(g.to, card, 3f); listOf(low) + (1..4).map { lerp(hushed(g.to, card), full, (it - 1) / 3f) } }
     fun step(s: Int) = if (s == 0) 0 else ceil(4.0 * s / top).toInt().coerceIn(1, 4)
-    T("${whole[picked / 24]}, ${hour(picked % 24)}", Type.small, color = p.soft); T(playedFor(week[picked / 24][picked % 24]).let { if (week[picked / 24][picked % 24] == 0) "No music" else it }, Type.item.copy(fontSize = 17.sp, lineHeight = 23.sp)); Spacer(Modifier.height(14.dp))
+    T("${whole[picked / 24]}, ${hour(picked % 24)}", Type.small, color = p.soft); T(playedFor(week[picked / 24][picked % 24]).let { if (week[picked / 24][picked % 24] == 0) tr("No music") else it }, Type.item.copy(fontSize = 17.sp, lineHeight = 23.sp)); Spacer(Modifier.height(14.dp))
     fun Density.lead() = left.maxOf { it.size.width } + 8.dp.toPx()
     fun PointerInputScope.at(o: Offset): Int { val l = lead(); return ((o.y / (size.height - 24.dp.toPx()) * 7).toInt().coerceIn(0, 6)) * 24 + ((o.x - l) / (size.width - l) * 24).toInt().coerceIn(0, 23) }
-    Canvas((if (tv) Modifier.stop(RoundedCornerShape(14.dp)).padding(6.dp) else Modifier).fillMaxWidth().height(7 * 19.dp + 24.dp).semantics { contentDescription = "Hour by hour. Most on ${whole[picked / 24]}, ${hour(picked % 24)}" }
+    Canvas((if (tv) Modifier.stop(RoundedCornerShape(14.dp)).padding(6.dp) else Modifier).fillMaxWidth().height(7 * 19.dp + 24.dp).semantics { contentDescription = tr("Hour by hour. Most on {0}, {1}", whole[picked / 24], hour(picked % 24)) }
         .pointerInput(week) { detectTapGestures { picked = at(it) } }
         .pointerInput(week) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); val c = e.changes.first(); if (c.type == PointerType.Mouse && !c.pressed && e.type == PointerEventType.Move) picked = at(c.position) } } }) {
         val l = lead(); val w = (size.width - l) / 24; val foot = size.height - 24.dp.toPx(); val h = foot / 7; val gap = 2.dp.toPx(); val round = CornerRadius(min(4.dp.toPx(), w / 3))
         for (d in 0..6) { drawText(left[d], topLeft = Offset(0f, h * d + (h - left[d].size.height) / 2)); for (x in 0..23) { val o = Offset(l + w * x + gap / 2, h * d + gap / 2); val z = Size(w - gap, h - gap); drawRoundRect(steps[step(week[d][x])], o, z, round)
             if (d * 24 + x == picked) drawRoundRect(p.text, o, z, round, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) } }
         feet.forEach { (x, t) -> drawText(t, topLeft = Offset(l + w * x + gap / 2, foot + 7.dp.toPx())) } }
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp).clearAndSetSemantics { }, Arrangement.End, Alignment.CenterVertically) { T("Less", st, color = p.soft); Spacer(Modifier.width(6.dp)); steps.forEach { Box(Modifier.padding(horizontal = 1.5.dp).size(12.dp).background(it, RoundedCornerShape(3.dp))) }; Spacer(Modifier.width(6.dp)); T("More", st, color = p.soft) }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp).clearAndSetSemantics { }, Arrangement.End, Alignment.CenterVertically) { T(tr("Less"), st, color = p.soft); Spacer(Modifier.width(6.dp)); steps.forEach { Box(Modifier.padding(horizontal = 1.5.dp).size(12.dp).background(it, RoundedCornerShape(3.dp))) }; Spacer(Modifier.width(6.dp)); T(tr("More"), st, color = p.soft) }
 }
 
 @Composable
@@ -142,7 +148,7 @@ private fun Placed(place: Int, name: String, sub: String, seconds: Int, most: In
             Box(Modifier.fillMaxWidth().height(6.dp).background(p.disc, CircleShape)) { Box(Modifier.fillMaxWidth((seconds.toFloat() / most.coerceAtLeast(1)).coerceIn(0.02f, 1f)).fillMaxHeight().background(if (place == 1) Brush.horizontalGradient(listOf(g.from, g.to)) else SolidColor(quiet), CircleShape)) } } } }
 
 /** The way to the numbers, beside the settings on every Home. */
-@Composable internal fun NumbersB() { val app = LocalApp.current; Stands { RoundB(Icons.Rounded.Insights, "My music in numbers", 46.dp, 25.dp) { app.nav.go(Page.Rotation) } } }
+@Composable internal fun NumbersB() { val app = LocalApp.current; Stands { RoundB(Icons.Rounded.Insights, tr("My music in numbers"), 46.dp, 25.dp) { app.nav.go(Page.Rotation) } } }
 
 /** What is on the page, together with the stretch it was counted for: the old numbers stay until the new ones are there. */
 private class Counted(val span: Int, val today: LocalDate, val n: Numbers)
@@ -165,41 +171,41 @@ fun LookBack() { val app = LocalApp.current; val h by app.library.history.collec
     val wide = LocalWide.current; val body = Modifier.graphicsLayer { translationX = slide.value * 72.dp.toPx(); alpha = 1f - abs(slide.value).coerceAtMost(1f) * 0.75f }.fillMaxWidth().padding(horizontal = side()).widthIn(max = 1240.dp)
     val card = Modifier.fillMaxWidth().raisedCard(RoundedCornerShape(28.dp)).padding(18.dp); val c = got
     Rows(Modifier.fillMaxSize().sweep { step -> val to = span + step; if (to in Spans.indices) { span = to; true } else if (step < 0) app.nav.back() else false }, contentPadding = pads(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { PageTop("In numbers", sub = "Counted on this device, seen by nobody else"); Spacer(Modifier.height(8.dp)); Segments(Spans, span, Modifier.padding(horizontal = side()).widthIn(max = 460.dp).fillMaxWidth(), 44.dp) { span = it } }
+        item { PageTop(tr("In numbers"), sub = tr("Counted on this device, seen by nobody else")); Spacer(Modifier.height(8.dp)); Segments(Spans, span, Modifier.padding(horizontal = side()).widthIn(max = 460.dp).fillMaxWidth(), 44.dp) { span = it } }
         if (c == null) return@Rows
         val l = c.n.look; val s = c.span
-        if (l.plays == 0) { item { Box(body) { Sorry(if (h.isEmpty()) "Play some music, and your story begins here" else listOf("Nothing played in the last 7 days", "Nothing played in the last 30 days", "Nothing played in the last 12 months", "Nothing played yet")[s], Icons.Rounded.Insights, null) } }; return@Rows }
+        if (l.plays == 0) { item { Box(body) { Sorry(if (h.isEmpty()) tr("Play some music, and your story begins here") else listOf(tr("Nothing played in the last 7 days"), tr("Nothing played in the last 30 days"), tr("Nothing played in the last 12 months"), tr("Nothing played yet"))[s], Icons.Rounded.Insights, null) } }; return@Rows }
         item { Box(body) { val ways = remember(c) { cuts(s, c.n.first, c.today) }; val way = ways[if (s == span) cut.coerceIn(ways.indices) else 0]; val bars = remember(c, way) { trend(l.days, s, c.today, way) }
-            val chart = @Composable { Bars(when (way) { Cut.Days -> "Day by day"; Cut.Weeks -> "Week by week"; Cut.Months -> "Month by month"; Cut.Years -> "Year by year" }, bars, if (wide) 180.dp else 124.dp, head = if (ways.size < 2) null else { { Segments(ways.map { it.name }, ways.indexOf(way), Modifier.width(166.dp), 38.dp) { cut = it } } }) }
-            val sum = @Composable { m: Modifier -> Column(m) { T(listOf("Last 7 days", "Last 30 days", "Last 12 months", "Since " + (c.n.first ?: c.today).format(DateTimeFormatter.ofPattern("d MMMM yyyy")))[s], Type.small, color = p.soft)
+            val chart = @Composable { Bars(when (way) { Cut.Days -> tr("Day by day"); Cut.Weeks -> tr("Week by week"); Cut.Months -> tr("Month by month"); Cut.Years -> tr("Year by year") }, bars, if (wide) 180.dp else 124.dp, head = if (ways.size < 2) null else { { Segments(ways.map { tr(it.name) }, ways.indexOf(way), Modifier.width(166.dp), 38.dp) { cut = it } } }) }
+            val sum = @Composable { m: Modifier -> Column(m) { T(listOf(tr("Last 7 days"), tr("Last 30 days"), tr("Last 12 months"), tr("Since {0}", (c.n.first ?: c.today).format(dates("d MMMM yyyy"))))[s], Type.small, color = p.soft)
                 Spacer(Modifier.height(4.dp)); Rolling(playedFor(l.seconds), if (wide) Type.hero else Type.title.copy(fontSize = 34.sp, lineHeight = 38.sp), p.text)
                 val days = (ChronoUnit.DAYS.between(maxOf(spanStart(s, c.today) ?: LocalDate.MIN, c.n.first ?: c.today), c.today) + 1).toInt().coerceAtLeast(1)
-                T("of music" + if (days > 1) ", about ${playedFor(l.seconds / days)} a day" else "", Type.item, color = p.soft, lines = 2)
-                val turn = c.n.before?.let { change(l.seconds, it) }
-                if (turn != null) { val up = l.seconds >= c.n.before; Spacer(Modifier.height(10.dp)); Row(Modifier.background(p.lit, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { val ink = readable(p.text, p.lit); Ic(if (up) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, 18.dp, ink); Spacer(Modifier.width(7.dp)); T("$turn ${listOf("the 7 days", "the 30 days", "the 12 months")[s]} before", Type.small, color = ink, lines = 2) } } } }
+                T(if (days > 1) tr("of music, about {0} a day", playedFor(l.seconds / days)) else tr("of music"), Type.item, color = p.soft, lines = 2)
+                val turn = c.n.before?.let { change(l.seconds, it, s) }
+                if (turn != null) { val up = l.seconds >= c.n.before; Spacer(Modifier.height(10.dp)); Row(Modifier.background(p.lit, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { val ink = readable(p.text, p.lit); Ic(if (up) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, 18.dp, ink); Spacer(Modifier.width(7.dp)); T(turn, Type.small, color = ink, lines = 2) } } } }
             if (wide) Row(card, verticalAlignment = Alignment.CenterVertically) { sum(Modifier.weight(0.38f)); Spacer(Modifier.width(24.dp)); Column(Modifier.weight(0.62f)) { chart() } } else Column(card) { sum(Modifier); Spacer(Modifier.height(14.dp)); chart() } } }
-        item { Box(body) { val facts = listOf(Triple(Icons.Rounded.MusicNote, "%,d".format(l.plays), if (l.plays == 1) "Song played" else "Songs played"), Triple(Icons.Rounded.Person, "${l.artists.size}", if (l.artists.size == 1) "Artist" else "Artists"),
-            if (s < 3) Triple(Icons.Rounded.NewReleases, "${l.fresh}", if (l.fresh == 1) "New artist" else "New artists") else Triple(Icons.Rounded.LibraryMusic, "%,d".format(l.songs.size), "Different songs"), Triple(Icons.Rounded.History, "${l.streak}", if (l.streak == 1) "Day in a row" else "Days in a row"))
+        item { Box(body) { val facts = listOf(Triple(Icons.Rounded.MusicNote, "%,d".format(l.plays), if (l.plays == 1) tr("Song played") else tr("Songs played")), Triple(Icons.Rounded.Person, "${l.artists.size}", if (l.artists.size == 1) tr("Artist") else tr("Artists")),
+            if (s < 3) Triple(Icons.Rounded.NewReleases, "${l.fresh}", if (l.fresh == 1) tr("New artist") else tr("New artists")) else Triple(Icons.Rounded.LibraryMusic, "%,d".format(l.songs.size), tr("Different songs")), Triple(Icons.Rounded.History, "${l.streak}", if (l.streak == 1) tr("Day in a row") else tr("Days in a row")))
             BoxWithConstraints { val each = if (maxWidth > 640.dp) 4 else 2; Column(Modifier.stop(RoundedCornerShape(24.dp)), verticalArrangement = Arrangement.spacedBy(10.dp)) { facts.chunked(each).forEach { r -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) { r.forEach { (i, n, t) -> Fact(i, n, t, Modifier.weight(1f).fillMaxHeight()) } } } } } } }
         val stars = l.artists.filter { it.name.isNotBlank() }
-        val artists = @Composable { m: Modifier -> Column(m.raisedCard(RoundedCornerShape(28.dp)).padding(horizontal = 12.dp, vertical = 16.dp)) { T("Your artists", Type.head, Modifier.padding(start = 6.dp, bottom = 6.dp).semantics { heading() })
-            val few = if (wide && s > 0) 7 else 5; stars.take(if (more) 15 else few).forEachIndexed { i, x -> val who = Card(Kind.Artist, x.id.orEmpty(), x.name, art = x.art); Placed(i + 1, x.name, if (x.plays == 1) "1 play" else "${x.plays} plays", x.seconds, stars[0].seconds, { Face(who, Modifier.fillMaxSize().border(1.dp, p.edge, CircleShape), 200) }, "Open ${x.name}") { app.open(who) } }
-            if (stars.size > few) Box(Modifier.padding(start = 6.dp, top = 10.dp)) { Pill(if (more) "Show fewer" else "Show ${minOf(15, stars.size)}") { more = !more } } } }
-        val clock = @Composable { m: Modifier -> Column(m.raisedCard(RoundedCornerShape(28.dp)).padding(18.dp)) { T("When you listen", Type.head, Modifier.semantics { heading() }); T("Mostly from ${peak(l.hours)}", Type.small, color = p.soft); Spacer(Modifier.height(14.dp))
-            val hours = remember(c) { l.hours.mapIndexed { i, x -> Stave(hour(i), "${hour(i)} to ${hour(i + 1)}", x) } }; Bars("Around the clock", hours, 92.dp, every = 6) } }
-        val carpet = @Composable { m: Modifier -> Column(m.raisedCard(RoundedCornerShape(28.dp)).padding(18.dp)) { T("Your week", Type.head, Modifier.semantics { heading() }); Spacer(Modifier.height(10.dp)); Carpet(c.n.week) } }
+        val artists = @Composable { m: Modifier -> Column(m.raisedCard(RoundedCornerShape(28.dp)).padding(horizontal = 12.dp, vertical = 16.dp)) { T(tr("Your artists"), Type.head, Modifier.padding(start = 6.dp, bottom = 6.dp).semantics { heading() })
+            val few = if (wide && s > 0) 7 else 5; stars.take(if (more) 15 else few).forEachIndexed { i, x -> val who = Card(Kind.Artist, x.id.orEmpty(), x.name, art = x.art); Placed(i + 1, x.name, (if (x.plays == 1) tr("1 play") else tr("{0} plays", x.plays)), x.seconds, stars[0].seconds, { Face(who, Modifier.fillMaxSize().border(1.dp, p.edge, CircleShape), 200) }, tr("Open {0}", x.name)) { app.open(who) } }
+            if (stars.size > few) Box(Modifier.padding(start = 6.dp, top = 10.dp)) { Pill(if (more) tr("Show fewer") else tr("Show {0}", minOf(15, stars.size))) { more = !more } } } }
+        val clock = @Composable { m: Modifier -> Column(m.raisedCard(RoundedCornerShape(28.dp)).padding(18.dp)) { T(tr("When you listen"), Type.head, Modifier.semantics { heading() }); T(tr("Mostly from {0}", peak(l.hours)), Type.small, color = p.soft); Spacer(Modifier.height(14.dp))
+            val hours = remember(c) { l.hours.mapIndexed { i, x -> Stave(hour(i), tr("{0} to {1}", hour(i), hour(i + 1)), x) } }; Bars(tr("Around the clock"), hours, 92.dp, every = 6) } }
+        val carpet = @Composable { m: Modifier -> Column(m.raisedCard(RoundedCornerShape(28.dp)).padding(18.dp)) { T(tr("Your week"), Type.head, Modifier.semantics { heading() }); Spacer(Modifier.height(10.dp)); Carpet(c.n.week) } }
         // A single week would only say again what the first graph says.
         if (wide) { item { Row(body, Arrangement.spacedBy(12.dp)) { if (stars.isNotEmpty()) artists(Modifier.weight(1f)); Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) { clock(Modifier.fillMaxWidth()); if (s > 0) carpet(Modifier.fillMaxWidth()) } } } }
         else if (stars.isNotEmpty()) item { Box(body) { artists(Modifier.fillMaxWidth()) } }
         if (c.n.albums.isNotEmpty()) item { AlbumRow(c.n.albums.take(15)) }
         if (!wide) { item { Box(body) { clock(Modifier.fillMaxWidth()) } }; if (s > 0) item { Box(body) { carpet(Modifier.fillMaxWidth()) } } }
-        val songs = c.n.songs; item { Heading("Your songs") }; items(if (allSongs) songs.size else min(10, songs.size)) { i -> val x = l.songs[i]; SongRow(songs[i], number = i + 1, gap = 0.dp, sub = (if (x.plays == 1) "1 play" else "${x.plays} plays").let { n -> if (LocalForm.current == Form.Phone && !wide) listOf(n, songs[i].artist) else listOf(songs[i].artist, n, playedFor(x.seconds)) }.filter { it.isNotEmpty() }.joinToString(" • ")) { app.player.play(songs, i, "Your songs") } }
-        if (songs.size > 10) item { Box(Modifier.padding(horizontal = side(), vertical = 6.dp)) { Pill(if (allSongs) "Show fewer" else "Show ${songs.size}") { allSongs = !allSongs } } } }
+        val songs = c.n.songs; item { Heading(tr("Your songs")) }; items(if (allSongs) songs.size else min(10, songs.size)) { i -> val x = l.songs[i]; SongRow(songs[i], number = i + 1, gap = 0.dp, sub = ((if (x.plays == 1) tr("1 play") else tr("{0} plays", x.plays))).let { n -> if (LocalForm.current == Form.Phone && !wide) listOf(n, songs[i].artist) else listOf(songs[i].artist, n, playedFor(x.seconds)) }.filter { it.isNotEmpty() }.joinToString(" • ")) { app.player.play(songs, i, word("Your songs")) } }
+        if (songs.size > 10) item { Box(Modifier.padding(horizontal = side(), vertical = 6.dp)) { Pill(if (allSongs) tr("Show fewer") else tr("Show {0}", songs.size)) { allSongs = !allSongs } } } }
 }
 
 /** The albums heard most, as covers. One that can't be opened plays the songs that were heard from it. */
 @Composable private fun AlbumRow(l: List<HeardAlbum>) { val app = LocalApp.current; val form = LocalForm.current; val st = shelfState(); val lead = remember { FocusRequester() }
-    Column(Modifier.fillMaxWidth()) { Steps(st, form == Form.Desk && LocalWide.current, false) { Heading("Your albums") }; Spacer(Modifier.height(4.dp))
+    Column(Modifier.fillMaxWidth()) { Steps(st, form == Form.Desk && LocalWide.current, false) { Heading(tr("Your albums")) }; Spacer(Modifier.height(4.dp))
         androidx.compose.foundation.lazy.LazyRow((if (form == Form.Tv) Modifier.lane().focusRestorer(lead) else Modifier.focusGroup()).grab(st, true), st, contentPadding = PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(if (form == Form.Tv) 20.dp else 15.dp)) {
             items(l.size) { i -> val x = l[i]; val c = Card(Kind.Album, x.top.id.orEmpty(), x.top.name, playedFor(x.top.seconds) + if (x.top.sub.isEmpty()) "" else " • ${x.top.sub}", x.top.art)
                 TileView(c, tile(), if (i == 0) Modifier.focusRequester(lead) else Modifier) { if (x.top.id != null) app.open(c) else app.player.play(x.songs, 0, x.top.name) } } } } }

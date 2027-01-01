@@ -57,7 +57,7 @@ private fun wide(n: Int) = .215f * 12 / n
         // Its shade falls on the covers.
         Spacer(Modifier.size(w * (HOLE + .07f)).background(Brush.radialGradient(.80f to Color.Black.copy(if (p.dark) .55f else .28f), 1f to Color.Transparent), CircleShape))
         Column(Modifier.size(w * HOLE).background(disc, CircleShape).border(1.dp, p.edge, CircleShape).semantics(true) { }, Arrangement.Center, Alignment.CenterHorizontally) { val t = count.toString(); val big = with(LocalDensity.current) { (w * if (t.length > 3) .095f else .125f).toSp() }; val small = with(LocalDensity.current) { (w * .046f).coerceAtLeast(12.dp).toSp() }
-            T(t, Type.hero.copy(fontSize = big, lineHeight = big * 1.1f), color = p.text); T(if (count == 1) "song" else "songs", Type.small.copy(fontSize = small, lineHeight = small * 1.3f), color = p.soft) }
+            T(t, Type.hero.copy(fontSize = big, lineHeight = big * 1.1f), color = p.text); T(if (count == 1) tr("song") else tr("songs", count), Type.small.copy(fontSize = small, lineHeight = small * 1.3f), color = p.soft) }
     }
 }
 
@@ -65,10 +65,10 @@ private fun wide(n: Int) = .215f * 12 / n
 internal fun singers(l: List<Track>, most: Int = 4): List<Ref> { val n = LinkedHashMap<String, Int>(); val r = HashMap<String, Ref>()
     for (t in l) t.artists.firstOrNull()?.takeIf { it.name.isNotBlank() }?.let { a -> val k = a.name.trim().lowercase(); n[k] = (n[k] ?: 0) + 1; if (r[k]?.id == null) r[k] = a }
     return n.entries.sortedByDescending { it.value }.take(most).map { r.getValue(it.key) } }
-internal fun faceCard(a: Ref) = Card(Kind.Artist, a.id.orEmpty(), a.name, "Artist", null)
+internal fun faceCard(a: Ref) = Card(Kind.Artist, a.id.orEmpty(), a.name, word("Artist"), null)
 
 /** The singers of a playlist: their faces, one over the edge of the other, and their names. */
 @Composable internal fun Singers(l: List<Track>, modifier: Modifier = Modifier) { val s = remember(l) { singers(l, 5) }; if (s.isEmpty()) return; val p = paint; val faces = s.take(4); val names = s.take(3).map { it.name }
     Row(modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy((-7).dp)) { faces.forEach { Face(faceCard(it), Modifier.size(34.dp).background(p.ground, CircleShape).padding(2.dp), 120) } }
-        Spacer(Modifier.width(10.dp)); T(if (s.size > 3) names.joinToString(", ") + " and more" else if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " & " + names.last(), Type.item.copy(fontSize = 14.sp), Modifier.weight(1f, false), p.soft, lines = 2) } }
+        Spacer(Modifier.width(10.dp)); T(if (s.size > 3) tr("{0} and more", names.joinToString(", ")) else if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " & " + names.last(), Type.item.copy(fontSize = 14.sp), Modifier.weight(1f, false), p.soft, lines = 2) } }

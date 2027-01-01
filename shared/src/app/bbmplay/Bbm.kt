@@ -207,7 +207,7 @@ class Bbm(val platform: Platform) {
                     if (cached == null) local else mergeDetail(local, cached, cached.art != null && platform.hasArt(local))
                 } }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { if (own == null) own = emptyList(); say("Could not read your music. Check folder access.") }
+            catch (_: Exception) { if (own == null) own = emptyList(); say(tr("Could not read your music. Check folder access.")) }
             finally { scanning = false; if (rescan && isActive) { rescan = false; readOwn() } }
         }
     }
@@ -310,11 +310,12 @@ class Bbm(val platform: Platform) {
                     total += found.size
                     if (errors >= 5) break
                 }
-                say("Updated " + songCount(total) + if (errors > 0) " · Some lookups failed" else "")
+                say(if (errors > 0) tr("{0} songs updated. Some could not be looked up", total) else tr("{0} songs updated", total))
             } finally { lookupProgress = null }
         }
     }
-    private fun market() = library.data.value.settings.let { YtMusic.region = it.region ?: platform.country; YtMusic.language = it.language ?: platform.language }
+    /** Country and language, for what is asked of YouTube Music and for the words of the app itself. */
+    fun market() = library.data.value.settings.let { YtMusic.region = it.region ?: platform.country; val own = Speech.of(it.language ?: platform.language); YtMusic.language = own?.tube ?: platform.language; Words.use(it.language, platform.language) }
     /** Takes a backup in. Its country counts at once, not only after the next start. */
     fun restore(backup: String): Int = library.import(backup).also { market() }
     val verse = Verse(this)
@@ -326,8 +327,8 @@ class Bbm(val platform: Platform) {
         scope.launch { covers.open(); delay(6000); downloads.fetchCovers() }
         // The song that was playing last is looked up before anybody presses play; the first search of a session takes longest.
         scope.launch { delay(1500); val t = player.queue.value.current; if (t?.source == Source.YouTube && !player.state.value.playing) try { streams.of(t) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Play asks again and says why. */ } }
-        player.last = { say("That was the last song") }
-        scope.launch { library.unsaved.collect { if (it) say("Your library couldn't be saved. Check the free space on this device") } }
+        player.last = { say(tr("That was the last song")) }
+        scope.launch { library.unsaved.collect { if (it) say(tr("Your library couldn't be saved. Check the free space on this device")) } }
         // Words are fetched while the song begins, and those of the next one before it does: opening them never waits for the network.
         scope.launch { player.queue.map { q -> q.current to q.upNext.firstOrNull() }.distinctUntilChangedBy { (a, b) -> a?.id to b?.id }.collectLatest { (now, next) ->
             if (now == null) return@collectLatest
@@ -354,11 +355,11 @@ class Bbm(val platform: Platform) {
     } }
     fun link(text: String): Boolean {
         val t = text.trim()
-        Import.youtubeList(t)?.let { nav.go(Page.Opened(Card(Kind.Playlist, "VL${it.removePrefix("VL")}", "Playlist"))); return true }
-        Import.youtubeVideo(t)?.let { id -> scope.launch { runCatching { YtMusic.track(id) }.getOrNull()?.let { player.playSong(it, "Link") } ?: say("This link can't be opened") }; return true }
-        Regex("music\\.youtube\\.com/(browse|channel)/([\\w-]+)").find(t)?.let { m -> val id = m.groupValues[2]; nav.go(if (id.startsWith("UC")) Page.ArtistPage(id, "") else Page.Opened(Card(Kind.Album, id, "Album"))); return true }
+        Import.youtubeList(t)?.let { nav.go(Page.Opened(Card(Kind.Playlist, "VL${it.removePrefix("VL")}", word("Playlist")))); return true }
+        Import.youtubeVideo(t)?.let { id -> scope.launch { runCatching { YtMusic.track(id) }.getOrNull()?.let { player.playSong(it, word("Link")) } ?: say(tr("This link can't be opened")) }; return true }
+        Regex("music\\.youtube\\.com/(browse|channel)/([\\w-]+)").find(t)?.let { m -> val id = m.groupValues[2]; nav.go(if (id.startsWith("UC")) Page.ArtistPage(id, "") else Page.Opened(Card(Kind.Album, id, word("Album")))); return true }
         // One song from another service plays at once, found again among the app's own sources; a list goes to the page that brings it in.
-        Import.service(t)?.let { l -> if (Regex("/(track|song)/|[?&]i=\\d").containsMatchIn(l)) { say("Looking for this song…"); scope.launch { try { val w = Import.read(l).wanted.first(); YtMusic.match(w.title, w.artist, w.seconds)?.let { player.playSong(it, "Link") } ?: say("“${w.title}” wasn't found") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { say(app.bbmplay.ui.plain(e)) } } } else nav.go(Page.ImportPage(l)); return true }
+        Import.service(t)?.let { l -> if (Regex("/(track|song)/|[?&]i=\\d").containsMatchIn(l)) { say(tr("Looking for this song…")); scope.launch { try { val w = Import.read(l).wanted.first(); YtMusic.match(w.title, w.artist, w.seconds)?.let { player.playSong(it, word("Link")) } ?: say("“${w.title}” wasn't found") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { say(app.bbmplay.ui.plain(e)) } } } else nav.go(Page.ImportPage(l)); return true }
         return false
     }
     fun open(c: Card) = nav.go(if (c.kind == Kind.Artist) Page.ArtistPage(c.id, c.title, c.art) else Page.Opened(c))
@@ -390,8 +391,8 @@ fun Bbm.tongue(t: Track): Clue? = library.tongue(t)
 
 /** Plays a list from elsewhere to its real end: [next] leads to the songs that are not here yet, and they are added behind as they arrive. */
 fun Bbm.playAll(name: String, songs: List<Track>, next: String?, at: Int = 0, shuffle: Boolean = false) {
-    if (songs.isEmpty()) { say("Nothing to play here"); return }
-    player.play(songs, at, name, shuffle = shuffle); if (next != null) { val turn = player.turn; player.fill(turn, true); scope.launch { try { rest(next, { player.turn == turn }) { player.extend(turn, it) } } catch (e: CancellationException) { throw e } catch (_: Exception) { if (player.turn == turn) say("The rest of this list didn't load") } finally { player.fill(turn, false) } } }
+    if (songs.isEmpty()) { say(tr("Nothing to play here")); return }
+    player.play(songs, at, name, shuffle = shuffle); if (next != null) { val turn = player.turn; player.fill(turn, true); scope.launch { try { rest(next, { player.turn == turn }) { player.extend(turn, it) } } catch (e: CancellationException) { throw e } catch (_: Exception) { if (player.turn == turn) say(tr("The rest of this list didn't load")) } finally { player.fill(turn, false) } } }
 }
 /** Reads the parts of a long list that are still missing, one by one. */
 private suspend fun rest(from: String, wanted: () -> Boolean = { true }, part: suspend (List<Track>) -> Unit) {
@@ -409,8 +410,8 @@ fun Bbm.continueListening() {
     if (player.queue.value.current != null) player.resume()
     else {
         val recent = library.data.value.recent
-        if (recent.isNotEmpty()) player.play(recent, 0, "Recently played")
-        else say("Play a song first")
+        if (recent.isNotEmpty()) player.play(recent, 0, word("Recently played"))
+        else say(tr("Play a song first"))
     }
 }
 
@@ -425,7 +426,7 @@ class Verse(app: Bbm) { private val _line = MutableStateFlow<String?>(null); val
 sealed interface Page {
     data object Home : Page; data object Explore : Page; data object Mine : Page
     data class Opened(val card: Card) : Page
-    data class ArtistPage(val id: String, val name: String, val art: String? = null, val part: String = "Overview") : Page
+    data class ArtistPage(val id: String, val name: String, val art: String? = null, val part: String = word("Overview")) : Page
     data class Listing(val title: String, val more: More) : Page
     data class Mine2(val what: String) : Page
     data class OwnList(val id: String) : Page
@@ -525,7 +526,7 @@ data class Loading(val left: Int, val name: String, val share: Float, val speed:
 /** The names of all sounds that can be chosen with one touch, and what each does to the present one. */
 fun Bbm.sounds(): List<String> = Presets.equaliser.keys.toList() + library.data.value.sounds.map { it.name }
 fun Bbm.sound(name: String, s: SoundSettings): SoundSettings = library.data.value.sounds.firstOrNull { it.name == name }?.sound?.copy(on = true) ?: Presets.equaliser[name]?.let { s.copy(on = true, sliders = it) } ?: s
-fun Bbm.soundNow(): String? { val d = library.data.value; val s = d.sound; if (!s.on) return "Flat"; return d.sounds.firstOrNull { it.sound.copy(on = true) == s }?.name ?: Presets.equaliser.entries.firstOrNull { it.value == s.sliders }?.key }
+fun Bbm.soundNow(): String? { val d = library.data.value; val s = d.sound; if (!s.on) return word("Flat"); return d.sounds.firstOrNull { it.sound.copy(on = true) == s }?.name ?: Presets.equaliser.entries.firstOrNull { it.value == s.sliders }?.key }
 /** The car has come or gone: its sound comes and goes with it. */
 fun Bbm.inCar(on: Boolean) { car = on; val d = library.data.value; val x = d.settings
     if (on) { if (x.carSound.isNotEmpty() && x.homeSound == null) { val was = d.sound; library.settings { it.copy(homeSound = was) }; library.sound { sound(x.carSound, it) } }; if (x.carPlay && player.queue.value.current != null && !player.state.value.playing) player.resume() }
@@ -539,10 +540,10 @@ class Downloads(private val app: Bbm) {
         val failed: String? get() = why.takeIf { at == At.Failed }; val seconds: Long get() = if (speed <= 0 || total <= 0) -1 else (total - got) / speed
         val busy get() = at == At.Finding || at == At.Loading || at == At.Writing; val open get() = at != At.Failed && at != At.Paused
         /** "3.1 of 8.4 MB • 1.2 MB/s • 5 s" */
-        val words: String get() = when (at) { At.Waiting -> "Waiting"; At.Finding -> "Looking for the best sound"; At.Writing -> "Writing names and cover • ${mb(total)}"; At.Failed -> why ?: "Didn't work"; At.Paused -> if (total > 0) "Paused • ${mb(got)} of ${mb(total)}" else "Paused"
-            At.Loading -> listOfNotNull(if (total > 0) "${mb(got, false)} of ${mb(total)}" else null, if (speed > 0) "${mb(speed)}/s" else null, seconds.takeIf { it >= 0 }?.let { if (it < 60) "$it s" else "${it / 60} min" }).joinToString(" • ") }
+        val words: String get() = when (at) { At.Waiting -> tr("Waiting"); At.Finding -> tr("Looking for the best sound"); At.Writing -> tr("Writing names and cover • {0}", mb(total)); At.Failed -> why ?: tr("Didn't work"); At.Paused -> if (total > 0) tr("Paused • {0} of {1}", mb(got), mb(total)) else tr("Paused")
+            At.Loading -> listOfNotNull(if (total > 0) tr("{0} of {1}", mb(got, false), mb(total)) else null, if (speed > 0) "${mb(speed)}/s" else null, seconds.takeIf { it >= 0 }?.let { if (it < 60) "$it s" else tr("{0} min", it / 60) }).joinToString(" • ") }
     }
-    companion object { fun mb(b: Long, unit: Boolean = true): String = when { b >= 1L shl 30 -> "%.1f".format(java.util.Locale.ROOT, b / 1073741824.0) + if (unit) " GB" else ""; b >= 100L shl 20 -> "${b shr 20}" + if (unit) " MB" else ""; b >= 100 shl 10 || !unit -> "%.1f".format(java.util.Locale.ROOT, b / 1048576.0) + if (unit) " MB" else ""; else -> "${b shr 10} KB" } }
+    companion object { fun mb(b: Long, unit: Boolean = true): String = when { b >= 1L shl 30 -> "%.1f".format(java.util.Locale.ROOT, b / 1073741824.0) + if (unit) tr(" GB") else ""; b >= 100L shl 20 -> "${b shr 20}" + if (unit) tr(" MB") else ""; b >= 100 shl 10 || !unit -> "%.1f".format(java.util.Locale.ROOT, b / 1048576.0) + if (unit) tr(" MB") else ""; else -> tr("{0} KB", b shr 10) } }
     val jobs = mutableStateListOf<Job>()
     /** What has arrived since the app was opened, the newest first. */
     val fresh = mutableStateListOf<String>()
@@ -557,9 +558,9 @@ class Downloads(private val app: Bbm) {
     fun has(id: String) = app.library.data.value.downloads.containsKey(id)
     fun add(all: List<Track>) {
         val l = all.filter { it.rights?.save != false }
-        if (l.isEmpty() && all.isNotEmpty()) { app.say("This may be played here, but not downloaded"); return }
+        if (l.isEmpty() && all.isNotEmpty()) { app.say(tr("This may be played here, but not downloaded")); return }
         val new = l.filter { !it.live && it.source != Source.File && !has(it.id) && jobs.none { j -> j.track.id == it.id && j.failed == null } }.distinctBy { it.id }
-        if (new.isEmpty()) { app.say("Already on this device"); return }
+        if (new.isEmpty()) { app.say(tr("Already on this device")); return }
         if (jobs.isEmpty()) round = 0
         jobs.removeAll { j -> new.any { it.id == j.track.id } }; jobs += new.map { Job(it) }; note(); run()
     }
@@ -577,7 +578,7 @@ class Downloads(private val app: Bbm) {
     fun retry() { val failed = jobs.any { it.at == At.Failed }; jobs.toList().filter { if (failed) it.at == At.Failed else it.at == At.Paused }.forEach { j -> set(j.track.id) { it.copy(at = At.Waiting, why = null) } }; run() }
     private fun tell() = app.platform.loading(if (jobs.none { it.at != At.Failed }) null else { val j = jobs.firstOrNull { it.busy } ?: jobs.first { it.at != At.Failed }; Loading(left, j.track.title, share, speed, jobs.none { it.open }) })
     private fun run() { tell(); val s = app.library.data.value.settings
-        if (s.downloadWifi && app.platform.metered()) { if (jobs.any { it.at == At.Waiting }) { if (!told) { told = true; app.say("Downloads wait for Wi-Fi") }; later?.cancel(); later = app.scope.launch { delay(15_000); run() } }; return }
+        if (s.downloadWifi && app.platform.metered()) { if (jobs.any { it.at == At.Waiting }) { if (!told) { told = true; app.say(tr("Downloads wait for Wi-Fi")) }; later?.cancel(); later = app.scope.launch { delay(15_000); run() } }; return }
         told = false; while (jobs.count { it.busy } < s.downloadMany.coerceIn(1, 4)) { val j = jobs.firstOrNull { it.at == At.Waiting } ?: break; set(j.track.id) { it.copy(at = At.Finding) }; start(j.track) }; watch() }
     /** Wi-Fi can go while songs are on their way. Then they wait where they are instead of going on over mobile data. */
     private fun watch() { if (guard?.isActive == true) return; guard = app.scope.launch { while (jobs.any { it.busy }) { delay(2_000)
@@ -585,7 +586,7 @@ class Downloads(private val app: Bbm) {
     private fun start(t: Track) { work[t.id] = app.scope.launch { try {
         val s = if (t.source == Source.YouTube) {
             val options = app.streams.options(t.id).filterNot { it.hls }
-            if (options.isEmpty()) throw java.io.IOException("Only streaming is available for this track")
+            if (options.isEmpty()) throw java.io.IOException(tr("Only streaming is available for this track"))
             Streams.choose(options, app.library.data.value.settings.downloads)
         } else app.streams.of(t)
         val e = if (s.local) null else (parts[t.id]?.takeIf { it.error == null } ?: app.songs.get("dl:${t.id}:${s.codec}:${s.kbps}", s.url, s.headers).also { n -> n.hold(); parts.put(t.id, n)?.drop() }).also { it.halted = false }
@@ -596,7 +597,7 @@ class Downloads(private val app: Bbm) {
         val details = if (t.flac || s.codec.contains("FLAC", true)) withContext(Dispatchers.IO) {
             if (t.source == Source.Server) {
                 f.inputStream().use { serverFlacDetails(it) }
-                    ?: throw java.io.IOException("Expected a FLAC file. Check the original on your music server and retry.")
+                    ?: throw java.io.IOException(tr("Expected a FLAC file. Check the original on your music server and retry."))
             } else f.inputStream().use { flacDetails(it) }
         } else null
         val track = if (details != null) t.copy(quality = details) else t
@@ -610,13 +611,13 @@ class Downloads(private val app: Bbm) {
         work.remove(t.id)
         leave(t.id)
         val message = when (status) {
-            401, 403 -> if (t.source == Source.Server) "Your music server refused it ($status). Check the password in Settings" else "It was refused for now ($status). Try again in a few minutes"
-            404, 410 -> "The song has moved ($status). Try again to look for it anew"
-            429 -> "Too many downloads at once. Try again in a few minutes"
-            else -> inWords(e, "It didn't arrive. Try again")
+            401, 403 -> if (t.source == Source.Server) tr("Your music server refused it ({0}). Check the password in Settings", status) else tr("It was refused for now ({0}). Try again in a few minutes", status)
+            404, 410 -> tr("The song has moved ({0}). Try again to look for it anew", status)
+            429 -> tr("Too many downloads at once. Try again in a few minutes")
+            else -> inWords(e, tr("It didn't arrive. Try again"))
         }
         set(t.id) { it.copy(at = At.Failed, why = message, speed = 0, got = 0, total = 0) }
-        if (jobs.none { it.open }) app.say("Check Downloads for unfinished songs")
+        if (jobs.none { it.open }) app.say(tr("Check Downloads for unfinished songs"))
         run()
     } } }
     /** Songs that an earlier version downloaded get their covers too, without being downloaded again. */
@@ -628,7 +629,7 @@ class Downloads(private val app: Bbm) {
             delay(150) } }
     /** The songs leave the list at once, and their files a little later: until then it can be taken back. */
     fun delete(ids: Set<String>) { val l = ids.mapNotNull { app.library.data.value.downloads[it] }; if (l.isEmpty()) return; val files = l.mapTo(HashSet()) { it.file }; app.library.leave(ids)
-        app.say(if (l.size == 1) "Download removed" else "${l.size} downloads removed") { app.library.takeBack(files) }
+        app.say(if (l.size == 1) tr("Download removed") else tr("{0} downloads removed", l.size)) { app.library.takeBack(files) }
         app.scope.launch { delay(UNDO + 1500); sweep(files) } }
     /** Removes the files of songs that left. What was taken back in the meantime stays. */
     fun sweep(files: Set<String>) { val d = app.library.data.value; val go = d.leaving.filter { it.file in files }; if (go.isEmpty()) return
@@ -666,14 +667,14 @@ class Updates(private val app: Bbm) {
                 note = null
                 if (!quiet) shown = true else { offer(); if (ready == null && app.library.data.value.settings.updateLoad && !app.platform.metered()) fetch(byHand = false) } }
             else if (newer(v, app.platform.version)) {
-                if (!quiet) note = "The package for this device is not ready yet"
+                if (!quiet) note = tr("The package for this device is not ready yet")
             } else if (v.isNotBlank() && (previous == null || !newer(previous.version, v))) {
-                note = "You have the newest version"
+                note = tr("You have the newest version")
                 found = null
                 ready = null
                 card = false
             }
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { if (!quiet && !stale()) note = if ((e as? HttpError)?.code == 404) "You have the newest version" else "Couldn't look for updates: ${e.message}" }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { if (!quiet && !stale()) note = if ((e as? HttpError)?.code == 404) tr("You have the newest version") else tr("Couldn't look for updates: {0}", e.message) }
     }
     private val dir get() = File(app.platform.cache, "update"); private var offered = ""; private var hand = false
     private fun sum(f: File): String { val md = java.security.MessageDigest.getInstance("SHA-256"); f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val k = i.read(b); if (k < 0) break; md.update(b, 0, k) } }; return md.digest().joinToString("") { "%02x".format(it) } }
@@ -688,7 +689,7 @@ class Updates(private val app: Bbm) {
     val left: Int? get() = found?.let { if (speed > 0) ((it.size - got).coerceAtLeast(0) / speed).toInt() else null }
     /** Holds the download; what is here stays, and the next start goes on from there. */
     fun stop() { revision++; job?.cancel(); job = null; progress = null; speed = 0; note = null; if (app.downloads.jobs.isEmpty()) app.platform.loading(null) }
-    fun install() { val f = ready ?: return; if (!f.exists()) { ready = null; fetch(); return }; installing = true; note = null; runCatching { app.platform.install(f) }.onFailure { over("The new version couldn't be installed: ${it.message ?: "try again"}"); return }; app.scope.launch { delay(60_000); installing = false } }
+    fun install() { val f = ready ?: return; if (!f.exists()) { ready = null; fetch(); return }; installing = true; note = null; runCatching { app.platform.install(f) }.onFailure { over(tr("The new version couldn't be installed: {0}", it.message ?: tr("try again"))); return }; app.scope.launch { delay(60_000); installing = false } }
     /** Runs on when the window is closed, and after a break in the network. What the user started by hand is installed at once; what came by itself waits to be asked. */
     fun fetch(byHand: Boolean = true) { if (byHand) hand = true
         val r = found ?: return; if (job?.isActive == true || installing || ready != null) return; revision++; hand = byHand; progress = (got.toFloat() / r.size.coerceAtLeast(1)).coerceIn(0f, 1f); note = null
@@ -700,19 +701,19 @@ class Updates(private val app: Bbm) {
                     dir.mkdirs(); dir.listFiles()?.filter { it != part }?.forEach { it.deleteRecursively() }; if (part.length() > r.size) part.delete(); var misses = 0; var furthest = part.length()
                     while (part.length() < r.size) try { val from = part.length()
                         Net.media.newCall(Net.request(r.url, if (from > 0) mapOf("Range" to "bytes=$from-") else emptyMap())).execute().use { x -> if (!x.isSuccessful) throw HttpError(x.code, r.url); val on = x.code == 206
-                            if (on && x.header("Content-Range")?.startsWith("bytes $from-") != true) throw java.io.IOException("Unexpected update range")
+                            if (on && x.header("Content-Range")?.startsWith("bytes $from-") != true) throw java.io.IOException(tr("Unexpected update range"))
                             var n = if (on) from else 0L; val b = ByteArray(1 shl 16); var told = 0L; var mark = n; var at = System.nanoTime(); var pace = 0.0
-                            java.io.FileOutputStream(part, on).use { o -> val i = x.body.byteStream(); while (true) { val k = i.read(b); if (k < 0) { if (n < r.size) throw java.io.EOFException("Incomplete update"); break }; ensureActive(); if (n + k > r.size) throw java.io.IOException("Unexpected update size"); o.write(b, 0, k); n += k; if (n > furthest) { furthest = n; misses = 0 }; val now = System.nanoTime(); if (now - told > 200_000_000L || n >= r.size) { told = now; val dt = (now - at) / 1e9; if (dt > 0.5) { val v = (n - mark) / dt; pace = if (pace == 0.0) v else pace * 0.6 + v * 0.4; mark = n; at = now }; val s = pace.toLong(); withContext(Dispatchers.Main) { got = n; speed = s; progress = (n.toFloat() / r.size.coerceAtLeast(1)).coerceIn(0f, 1f); if ((hand || app.platform.form != Form.Desk) && app.downloads.jobs.isEmpty()) app.platform.loading(Loading(1, "1-wave ${r.version}", progress ?: 0f, s, false, update = true)) } } } } }
-                        if (part.length() < r.size) throw java.io.IOException("The network stopped") } catch (e: CancellationException) { throw e } catch (e: java.io.IOException) { ensureActive(); if (++misses > 5) throw e; delay(1500L * misses) }
-                    ensureActive(); if (sum(part) != r.sha) { part.delete(); withContext(Dispatchers.Main) { got = 0 }; throw java.io.IOException("The file arrived damaged") }
-                    f.delete(); if (!part.renameTo(f)) throw java.io.IOException("There is no room for the file")
+                            java.io.FileOutputStream(part, on).use { o -> val i = x.body.byteStream(); while (true) { val k = i.read(b); if (k < 0) { if (n < r.size) throw java.io.EOFException(tr("Incomplete update")); break }; ensureActive(); if (n + k > r.size) throw java.io.IOException(tr("Unexpected update size")); o.write(b, 0, k); n += k; if (n > furthest) { furthest = n; misses = 0 }; val now = System.nanoTime(); if (now - told > 200_000_000L || n >= r.size) { told = now; val dt = (now - at) / 1e9; if (dt > 0.5) { val v = (n - mark) / dt; pace = if (pace == 0.0) v else pace * 0.6 + v * 0.4; mark = n; at = now }; val s = pace.toLong(); withContext(Dispatchers.Main) { got = n; speed = s; progress = (n.toFloat() / r.size.coerceAtLeast(1)).coerceIn(0f, 1f); if ((hand || app.platform.form != Form.Desk) && app.downloads.jobs.isEmpty()) app.platform.loading(Loading(1, "1-wave ${r.version}", progress ?: 0f, s, false, update = true)) } } } } }
+                        if (part.length() < r.size) throw java.io.IOException(tr("The network stopped")) } catch (e: CancellationException) { throw e } catch (e: java.io.IOException) { ensureActive(); if (++misses > 5) throw e; delay(1500L * misses) }
+                    ensureActive(); if (sum(part) != r.sha) { part.delete(); withContext(Dispatchers.Main) { got = 0 }; throw java.io.IOException(tr("The file arrived damaged")) }
+                    f.delete(); if (!part.renameTo(f)) throw java.io.IOException(tr("There is no room for the file"))
                 }
                 ready = f; if (hand && app.platform.front) install() else offer()
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { if (hand) note = "The update didn't arrive: ${plain(e)}" }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { if (hand) note = tr("The update didn't arrive: {0}", plain(e)) }
             progress = null; speed = 0; if (app.downloads.jobs.isEmpty()) app.platform.loading(null)
         }
     }
-    private fun plain(e: Exception) = if (e is java.net.UnknownHostException) "no connection" else e.message ?: "try again"
+    private fun plain(e: Exception) = if (e is java.net.UnknownHostException) tr("no connection") else e.message ?: tr("try again")
     companion object { const val REPO = "xskysharma/1-wave"
         fun newer(a: String, b: String): Boolean { fun p(v: String) = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
             val x = p(a); val y = p(b); for (i in 0 until maxOf(x.size, y.size)) { val d = (x.getOrNull(i) ?: 0) - (y.getOrNull(i) ?: 0); if (d != 0) return d > 0 }; return false } }

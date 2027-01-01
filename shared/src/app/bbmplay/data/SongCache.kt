@@ -81,7 +81,7 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
                     try { fetch() }
                     catch (e: CancellationException) { throw e }
                     catch (e: Exception) {
-                        synchronized(lock) { error = e as? IOException ?: IOException("Unable to cache this track", e); lock.notifyAll() }
+                        synchronized(lock) { error = e as? IOException ?: IOException(tr("Unable to cache this track"), e); lock.notifyAll() }
                     }
                 }
             }
@@ -135,12 +135,12 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
                 val whole = r.code == 200
                 val range = r.header("Content-Range").orEmpty().substringAfter("bytes ", "")
                 val total = if (whole) r.body.contentLength() else range.substringAfter('/').toLongOrNull() ?: -1L
-                if (total <= 0 || total > Int.MAX_VALUE.toLong() * PIECE) throw IOException("Invalid song size")
+                if (total <= 0 || total > Int.MAX_VALUE.toLong() * PIECE) throw IOException(tr("Invalid song size"))
                 val last = if (whole) total - 1 else range.substringAfter('-').substringBefore('/').toLongOrNull() ?: -1L
                 if (!whole && (r.code != 206 || range.substringBefore('-').toLongOrNull() != from || last !in from until total))
-                    throw IOException("Unexpected audio range")
+                    throw IOException(tr("Unexpected audio range"))
                 synchronized(lock) {
-                    if (length >= 0 && length != total) throw IOException("The song size changed during transfer")
+                    if (length >= 0 && length != total) throw IOException(tr("The song size changed during transfer"))
                     pieces = count(total)
                     length = total
                     lock.notifyAll()
@@ -165,14 +165,14 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
             }
         }
         /** Waits until the song's size is known. */
-        fun size(): Long { synchronized(lock) { val until = System.currentTimeMillis() + 25_000; while (length < 0 && error == null && !closed) { val w = until - System.currentTimeMillis(); if (w <= 0) throw IOException("No answer"); lock.wait(w) }; if (length < 0) error?.let { throw it }; return length } }
+        fun size(): Long { synchronized(lock) { val until = System.currentTimeMillis() + 25_000; while (length < 0 && error == null && !closed) { val w = until - System.currentTimeMillis(); if (w <= 0) throw IOException(tr("No answer")); lock.wait(w) }; if (length < 0) error?.let { throw it }; return length } }
         /** Reads up to [n] bytes at [at], waiting for them; -1 at the end. */
         fun read(at: Long, b: ByteArray, off: Int, n: Int): Int {
             if (size() <= at) return -1
             synchronized(lock) {
                 touched = System.currentTimeMillis(); val i = (at / PIECE).toInt(); want = i
                 val until = System.currentTimeMillis() + 30_000
-                while (ready(at) <= at) { error?.let { throw it }; if (closed) throw IOException("Closed"); val w = until - System.currentTimeMillis(); if (w <= 0) throw IOException("The network is too slow"); lock.wait(w) }
+                while (ready(at) <= at) { error?.let { throw it }; if (closed) throw IOException(tr("Closed")); val w = until - System.currentTimeMillis(); if (w <= 0) throw IOException(tr("The network is too slow")); lock.wait(w) }
                 val end = ready(at); val k = minOf(n.toLong(), end - at).toInt()
                 file!!.seek(at); file!!.readFully(b, off, k); return k
             }
@@ -180,7 +180,7 @@ class SongCache(private val dir: File, private val scope: CoroutineScope, privat
         fun hold() = synchronized(lock) { readers++; touched = System.currentTimeMillis() }
         fun drop() = synchronized(lock) { readers--; touched = System.currentTimeMillis() }
         /** Waits for the whole song. */
-        suspend fun whole(progress: (Float) -> Unit): File { while (!complete || !done.exists()) { if (synchronized(lock) { closed }) throw IOException("Download closed"); error?.let { throw it }; progress(synchronized(lock) { if (pieces <= 0) 0f else have.cardinality().toFloat() / pieces }); delay(200) }; return done }
+        suspend fun whole(progress: (Float) -> Unit): File { while (!complete || !done.exists()) { if (synchronized(lock) { closed }) throw IOException(tr("Download closed")); error?.let { throw it }; progress(synchronized(lock) { if (pieces <= 0) 0f else have.cardinality().toFloat() / pieces }); delay(200) }; return done }
         fun close() { job.cancel(); synchronized(lock) { if (closed) return; closed = true; runCatching { file?.close() }; lock.notifyAll() }; if (part.exists()) part.delete() }
     }
 }

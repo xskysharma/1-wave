@@ -51,7 +51,7 @@ private fun shortName(t: Track): String = Radio.frequency(t.title)?.first ?: t.t
     val list = if (alone) remember(t, more) { listOf(t) + more.map { it.track }.filter { it.id != t.id } } else q.tracks; val index = if (alone) 0 else q.index
     val dial = remember { Dial(sc, index) }; dial.size = list.size
     LaunchedEffect(index, list) { if (!dial.held && dial.goal != index || dial.at.targetValue.roundToInt() != index && !dial.held) { dial.goal = index; if (still) dial.at.snapTo(index.toFloat()) else dial.at.animateTo(index.toFloat(), spring(0.82f, 320f)) } }
-    val tune: (Int) -> Unit = { i -> if (i in list.indices && list[i].id != app.player.queue.value.current?.id) { if (alone) app.player.play(list, i, "Popular near you") else app.player.jump(i) } }
+    val tune: (Int) -> Unit = { i -> if (i in list.indices && list[i].id != app.player.queue.value.current?.id) { if (alone) app.player.play(list, i, word("Popular near you")) else app.player.jump(i) } }
     val shown = list.getOrNull(if (dial.held) dial.at.value.roundToInt() else dial.goal) ?: t; val turning = shown.id != t.id
     val backdrop = remember { HazeState() }; val frost = !tv && app.platform.blurs && !app.light && app.library.data.collectAsState().value.settings.navigationGlass
     val side = nav.side == "queue"; val play = remember { FocusRequester() }; val chosen = remember { FocusRequester() }
@@ -59,22 +59,22 @@ private fun shortName(t: Track): String = Radio.frequency(t.title)?.first ?: t.t
         Box(Modifier.fillMaxSize().then(if (frost) Modifier.hazeSource(backdrop) else Modifier).background(p.ground))
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { val w = maxWidth; val h = maxHeight
             val top = @Composable { m: Modifier -> Row(m.fillMaxWidth().arriving().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (form == Form.Desk) { RoundB(Icons.Rounded.KeyboardArrowDown, "Close the player", 46.dp, 28.dp, fill = p.high, onClick = close); Spacer(Modifier.width(14.dp)) }
-                Column(Modifier.weight(1f)) { T(if (side && w < 640.dp) "Stations" else "Receiver", Type.head); T(q.from.ifBlank { "Live radio" } + if (list.size > 1) " · ${list.size} stations" else "", Type.small, color = p.soft) }
-                if (app.casts) RoundB(Icons.Rounded.Cast, app.cast.on?.let { "Playing on ${it.name}" } ?: "Play on another device", 46.dp, 23.dp, if (app.cast.on != null || app.cast.joining != null) p.accent else p.text, p.high) { menu(CastSheet) } } }
+                if (form == Form.Desk) { RoundB(Icons.Rounded.KeyboardArrowDown, tr("Close the player"), 46.dp, 28.dp, fill = p.high, onClick = close); Spacer(Modifier.width(14.dp)) }
+                Column(Modifier.weight(1f)) { T(if (side && w < 640.dp) tr("Stations") else tr("Receiver"), Type.head); T(queueName(q.from).ifBlank { tr("Live radio") } + if (list.size > 1) " · " + tr("{0} stations", list.size) else "", Type.small, color = p.soft) }
+                if (app.casts) RoundB(Icons.Rounded.Cast, app.cast.on?.let { tr("Playing on {0}", it.name) } ?: tr("Play on another device"), 46.dp, 23.dp, if (app.cast.on != null || app.cast.joining != null) p.accent else p.text, p.high) { menu(CastSheet) } } }
             val screen = @Composable { m: Modifier, big: Float -> Screen(shown, turning, s, m, big) { app.player.resume() } }
             val scale = @Composable { m: Modifier -> Scale(list, dial, m, tune) }
             val hands = @Composable { small: Boolean -> Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { val kept = saved.any { it.id == t.id }; val by = if (small) 48.dp else 56.dp
-                RoundB(if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (kept) "Remove from your stations" else "Keep this station", 48.dp, 25.dp, if (kept) starred(p) else p.text) { keepStation(app, t, menu); app.platform.tick() }
-                RoundB(Icons.Rounded.SkipPrevious, "Previous", by, by * .56f) { dial.go(dial.goal - 1, 0, still, tune) }
+                RoundB(if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (kept) tr("Remove from your stations") else tr("Keep this station"), 48.dp, 25.dp, if (kept) starred(p) else p.text) { keepStation(app, t, menu); app.platform.tick() }
+                RoundB(Icons.Rounded.SkipPrevious, tr("Previous"), by, by * .56f) { dial.go(dial.goal - 1, 0, still, tune) }
                 PlayPause(if (small) 58.dp else 72.dp, p.fill, p.onFill, play)
-                RoundB(Icons.Rounded.SkipNext, "Next", by, by * .56f) { dial.go(dial.goal + 1, 0, still, tune) }
-                RoundB(Icons.AutoMirrored.Rounded.VolumeUp, "Volume and controls", 48.dp, 24.dp) { menu(Menu.Controls) } } }
-            val keys = @Composable { m: Modifier -> Presets(saved, t, m) { x -> val i = list.indexOfFirst { it.id == x.id }; if (i >= 0) dial.go(i, 0, still, tune) else { val l = saved.asReversed(); app.player.play(l, l.indexOfFirst { it.id == x.id }.coerceAtLeast(0), "Your stations") } } }
-            val stations = @Composable { m: Modifier -> StationList(list, t, saved, m, chosen) { x -> val i = list.indexOfFirst { it.id == x.id }; if (i >= 0) dial.go(i, 0, true, tune) else { val l = saved.asReversed(); app.player.play(l, l.indexOfFirst { it.id == x.id }.coerceAtLeast(0), "Your stations") } } }
+                RoundB(Icons.Rounded.SkipNext, tr("Next"), by, by * .56f) { dial.go(dial.goal + 1, 0, still, tune) }
+                RoundB(Icons.AutoMirrored.Rounded.VolumeUp, tr("Volume and controls"), 48.dp, 24.dp) { menu(Menu.Controls) } } }
+            val keys = @Composable { m: Modifier -> Presets(saved, t, m) { x -> val i = list.indexOfFirst { it.id == x.id }; if (i >= 0) dial.go(i, 0, still, tune) else { val l = saved.asReversed(); app.player.play(l, l.indexOfFirst { it.id == x.id }.coerceAtLeast(0), word("Your stations")) } } }
+            val stations = @Composable { m: Modifier -> StationList(list, t, saved, m, chosen) { x -> val i = list.indexOfFirst { it.id == x.id }; if (i >= 0) dial.go(i, 0, true, tune) else { val l = saved.asReversed(); app.player.play(l, l.indexOfFirst { it.id == x.id }.coerceAtLeast(0), word("Your stations")) } } }
             val foot = @Composable { CompositionLocalProvider(LocalHaze provides backdrop) { OnSmoke {
                 // The search and the menu lie at the thumb, one on each side of the bar.
-                Row(Modifier.widthIn(max = 500.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { FootKey(Icons.Rounded.Search, "Find a station") { stationSought = true; nav.close(); nav.go(Page.RadioPage) }; Box(Modifier.weight(1f)) { HomeAndFaces(true) }; FootKey(Icons.Rounded.MoreHoriz, "More") { menu(Menu.ForSong(t, playing = true)) } } } } }
+                Row(Modifier.widthIn(max = 500.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { FootKey(Icons.Rounded.Search, tr("Find a station")) { stationSought = true; nav.close(); nav.go(Page.RadioPage) }; Box(Modifier.weight(1f)) { HomeAndFaces(true) }; FootKey(Icons.Rounded.MoreHoriz, tr("More")) { menu(Menu.ForSong(t, playing = true)) } } } } }
             val bend = app.fold?.takeIf { it.level && !tv }
             if (tv) { val grip = remember { Grip() }; var held by remember { mutableStateOf(false) }
                 fun hands() = grip.take() || runCatching { play.requestFocus() }.getOrDefault(false)
@@ -85,7 +85,7 @@ private fun shortName(t: Track): String = Radio.frequency(t.title)?.first ?: t.t
                     Column(Modifier.weight(1f).fillMaxHeight().focusGroup(), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) {
                         if (side) screen(Modifier.fillMaxWidth(), 40f)
                         scale(Modifier.fillMaxWidth()); hands(false); if (!side) keys(Modifier.fillMaxWidth())
-                        Row(verticalAlignment = Alignment.CenterVertically) { Pill(if (side) "Receiver" else "Stations", if (side) Icons.Rounded.Radio else Icons.AutoMirrored.Rounded.QueueMusic) { nav.side = if (side) "cover" else "queue" }; Spacer(Modifier.width(12.dp)); Hint("Back", if (!side || nav.leads) "mini player" else "receiver") } } } } }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Pill(if (side) tr("Receiver") else tr("Stations"), if (side) Icons.Rounded.Radio else Icons.AutoMirrored.Rounded.QueueMusic) { nav.side = if (side) "cover" else "queue" }; Spacer(Modifier.width(12.dp)); Hint(tr("Back"), if (!side || nav.leads) tr("mini player") else "receiver") } } } } }
             else if (bend == null && w > 600.dp && w > h * .92f) { val low = h < 520.dp; val touch = form == Form.Phone; val pad = if (w > 900.dp) 44.dp else 22.dp
                 Column(Modifier.padding(horizontal = pad).padding(top = if (touch) 14.dp else 8.dp, bottom = 10.dp)) { if (!low) top(Modifier)
                     Row(Modifier.weight(1f).padding(vertical = 8.dp), Arrangement.spacedBy(if (w > 900.dp) 48.dp else 24.dp), Alignment.CenterVertically) {
@@ -111,16 +111,16 @@ private fun shortName(t: Track): String = Radio.frequency(t.title)?.first ?: t.t
 /** What an old radio would show in its window: the number if the station has one, or else its name. */
 @Composable private fun Screen(t: Track, turning: Boolean, s: PlayState, modifier: Modifier, big: Float, again: () -> Unit) {
     val p = paint; val f = remember(t.title) { Radio.frequency(t.title) }; val bad = s.error != null && !turning; val sh = RoundedCornerShape(28.dp); val tight = big < 50f
-    val say = when { turning -> "TUNING"; bad -> "OFF AIR"; s.waiting -> "CONNECTING"; s.playing -> "ON AIR"; else -> "PAUSED" }
+    val say = when { turning -> tr("TUNING"); bad -> tr("OFF AIR"); s.waiting -> tr("CONNECTING"); s.playing -> tr("ON AIR"); else -> tr("PAUSED") }
     Column(modifier.raisedCard(sh).padding(horizontal = if (tight) 16.dp else 22.dp, vertical = if (tight) 10.dp else 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).clip(CircleShape).background(if (say == "ON AIR") Needle else p.faint)); Spacer(Modifier.width(8.dp)); T(say, Type.tag.copy(fontSize = 12.sp), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }); T((t.quality?.removeSuffix(" lossless")?.let { if (t.lossless) "$it · LOSSLESS" else it } ?: "LIVE").uppercase(), Type.tag.copy(fontSize = 12.sp), color = p.soft) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).clip(CircleShape).background(if (say == "ON AIR") Needle else p.faint)); Spacer(Modifier.width(8.dp)); T(say, Type.tag.copy(fontSize = 12.sp), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }); T((t.quality?.removeSuffix(" lossless")?.let { if (t.lossless) tr("{0} · LOSSLESS", it) else it } ?: tr("LIVE")).uppercase(), Type.tag.copy(fontSize = 12.sp), color = p.soft) }
         val name = t.title
         if (f != null) { val (n, band) = f; val lead = if (band == "FM" && n.length < 5) "0" else ""
             Row(verticalAlignment = Alignment.Bottom) { T(n, TextStyle(fontSize = big.sp, lineHeight = (big * 1.08f).sp, fontWeight = FontWeight.Medium, letterSpacing = (-big * .055f).sp), Modifier.semantics { contentDescription = "$n $band" }.drawFront(lead, big)); T(band, Type.item, Modifier.padding(start = 8.dp, bottom = (big * .16f).dp), p.soft) }
             T(name, Type.head, align = TextAlign.Center) }
         else { val z = max(if (name.length > 24) big * .36f else if (name.length > 13) big * .44f else big * .52f, 24f)
             T(name, TextStyle(fontSize = z.sp, lineHeight = (z * 1.1f).sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-z * .035f).sp), Modifier.padding(vertical = if (tight) 4.dp else (big * .14f).dp), lines = 2, align = TextAlign.Center) }
-        if (bad) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) { T(s.error.orEmpty(), Type.small, Modifier.weight(1f, false), p.soft, 2); Spacer(Modifier.width(10.dp)); Pill("Try again", Icons.Rounded.Refresh, onClick = again) }
+        if (bad) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) { T(s.error.orEmpty(), Type.small, Modifier.weight(1f, false), p.soft, 2); Spacer(Modifier.width(10.dp)); Pill(tr("Try again"), Icons.Rounded.Refresh, onClick = again) }
         else T(t.artist, Type.small, color = p.soft, align = TextAlign.Center)
     }
 }
@@ -148,7 +148,7 @@ private fun shortName(t: Track): String = Radio.frequency(t.title)?.first ?: t.t
     val style = LocalTextStyle.current.copy(fontFamily = LocalAppFont.current, fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold); val names = remember(list) { list.map(::shortName) }; val ground = p.ground
     val drag = rememberDraggableState { d -> dial.scope.launch { val was = dial.at.value.roundToInt(); dial.at.snapTo((dial.at.value - d / dialGap).coerceIn(-.35f, dial.size - .65f)); if (dial.at.value.roundToInt() != was) app.platform.tick() } }
     Canvas(modifier.height(78.dp).spotted().onFocusChanged { focus = it.isFocused }.onPreviewKeyEvent { e -> val d = when (e.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> 0 }; if (d == 0 || dial.goal + d !in list.indices) false else { if (e.type == KeyEventType.KeyDown) dial.go(dial.goal + d, 650, still, now); true } }.focusable()
-        .semantics { contentDescription = "Tuner"; stateDescription = list.getOrNull(dial.goal)?.title.orEmpty(); progressBarRangeInfo = ProgressBarRangeInfo(dial.goal.toFloat(), 0f..(list.size - 1).coerceAtLeast(1).toFloat(), (list.size - 2).coerceAtLeast(0)); setProgress { dial.go(it.roundToInt(), 0, still, now); true } }
+        .semantics { contentDescription = tr("Tuner"); stateDescription = list.getOrNull(dial.goal)?.title.orEmpty(); progressBarRangeInfo = ProgressBarRangeInfo(dial.goal.toFloat(), 0f..(list.size - 1).coerceAtLeast(1).toFloat(), (list.size - 2).coerceAtLeast(0)); setProgress { dial.go(it.roundToInt(), 0, still, now); true } }
         .draggable(drag, Orientation.Horizontal, onDragStarted = { dial.held = true }, onDragStopped = { v -> val to = (dial.at.value - v / dialGap * .16f).roundToInt(); dial.go(to, 260, still, now); dial.held = false })
         .pointerInput(list) { detectTapGestures { o -> dial.go((dial.at.value + (o.x - size.width / 2f) / dialGap).roundToInt(), 120, still, now) } }) {
         if (focus && tv) { val e = 9.dp.toPx(); drawRoundRect(p.text, Offset(-e, -e / 2), Size(size.width + 2 * e, size.height + e), CornerRadius(16.dp.toPx()), style = Stroke(3.dp.toPx())) }
@@ -166,9 +166,9 @@ private fun shortName(t: Track): String = Radio.frequency(t.title)?.first ?: t.t
         T(tag, Type.tag, color = if (lit) p.ground else p.soft); T(name, Type.item.copy(fontSize = 13.sp, letterSpacing = (-.2).sp), color = if (lit) p.ground else p.text) }
     LaunchedEffect(on) { if (on >= 0) st.scrollToItem((on - 1).coerceAtLeast(0)) }
     LazyRow(Modifier.widthIn(max = 430.dp).then(modifier).focusGroup().grab(st, true), st, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-        items(l.size, { l[it].id }) { i -> Key("P${i + 1}", shortName(l[i]), i == on, "Preset ${i + 1}, ${l[i].title}", Modifier.fillParentMaxWidth(.234f), { menu(Menu.ForSong(l[i])) }) { go(l[i]) } }
+        items(l.size, { l[it].id }) { i -> Key("P${i + 1}", shortName(l[i]), i == on, tr("Preset {0}, {1}", i + 1, l[i].title), Modifier.fillParentMaxWidth(.234f), { menu(Menu.ForSong(l[i])) }) { go(l[i]) } }
         // Up to four places stand open, as on the radio in a new car.
-        val free = max(if (on < 0) 1 else 0, 4 - l.size); items(free) { k -> val next = k == 0 && on < 0; Key("P${l.size + k + 1}", if (next) "Keep" else "Free", false, if (next) "Keep this station on preset ${l.size + 1}" else "Preset ${l.size + k + 1} is free", Modifier.fillParentMaxWidth(.234f)) { if (on < 0) { app.library.station(now); app.platform.tick() } else app.say("Tune to a station first, then keep it here") } } } }
+        val free = max(if (on < 0) 1 else 0, 4 - l.size); items(free) { k -> val next = k == 0 && on < 0; Key("P${l.size + k + 1}", if (next) tr("Keep") else tr("Free"), false, if (next) tr("Keep this station on preset {0}", l.size + 1) else tr("Preset {0} is free", l.size + k + 1), Modifier.fillParentMaxWidth(.234f)) { if (on < 0) { app.library.station(now); app.platform.tick() } else app.say(tr("Tune to a station first, then keep it here")) } } } }
 
 private val Spoken = listOf("news", "talk", "politic", "sport", "information", "comedy", "culture", "education", "religio", "christian", "catholic", "islam", "quran", "speech"); private val Tuneful = listOf("music", "pop", "rock", "jazz", "classic", "hits", "bollywood", "dance", "electro", "house", "techno", "trance", "lofi", "lo-fi", "chill", "ambient", "metal", "country", "blues", "reggae", "hip", "rap", "soul", "folk", "indie", "oldies", "80", "90", "70", "60", "latin", "disco", "funk", "love", "romantic", "top", "adult", "lounge", "punk", "r&b", "rnb")
 /** What a station says of itself: 1 music, 2 talk, 3 news, 0 nothing that would settle it. */
@@ -180,11 +180,11 @@ internal fun soundOf(t: Track): Int { val x = (t.artist.split(" • ").drop(1).l
     // A station can stand in the queue twice, but two rows of one name would close the app.
     val l = remember(list, saved, pick) { when (pick) { 0 -> list; 4 -> saved.asReversed(); else -> list.filter { soundOf(it) == pick } }.distinctBy { it.id } }
     LaunchedEffect(pick) { val i = l.indexOfFirst { it.id == now.id }; st.scrollToItem((i - 1).coerceAtLeast(0)) }
-    Column(modifier) { Chips(listOf("All", "Music", "Talk", "News", "Saved"), pick, Modifier.padding(vertical = 8.dp), pad = 2.dp) { pick = it }
-        if (l.isEmpty()) Sorry(if (pick == 4) "Stations you keep appear here" else "None on this list", if (pick == 4) Icons.Rounded.StarBorder else Icons.Rounded.Radio, if (pick == 4) "Keep ${now.title}" else null) { app.library.station(now) }
+    Column(modifier) { Chips(listOf(tr("All"), tr("Music"), tr("Talk"), tr("News"), tr("Saved")), pick, Modifier.padding(vertical = 8.dp), pad = 2.dp) { pick = it }
+        if (l.isEmpty()) Sorry(if (pick == 4) tr("Stations you keep appear here") else tr("None on this list"), if (pick == 4) Icons.Rounded.StarBorder else Icons.Rounded.Radio, if (pick == 4) tr("Keep {0}", now.title) else null) { app.library.station(now) }
         else LazyColumn(Modifier.weight(1f).focusGroup().grab(st), st, PaddingValues(top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(l.size, { l[it].id }) { i -> val t = l[i]; val on = t.id == now.id; val ink = if (on) p.ground else p.text; val f = remember(t.title) { Radio.frequency(t.title) }
-            Row((if (on || i == 0 && l.none { it.id == now.id }) Modifier.focusRequester(focus) else Modifier).fillMaxWidth().tap(sh, sink = .985f, label = "Play ${t.title}", hold = { menu(Menu.ForSong(t)) }) { if (on) app.player.toggle() else play(t) }.clip(sh).background(if (on) p.text else p.card).border(1.dp, if (on) Color.Transparent else p.edge, sh).padding(start = 14.dp, end = 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row((if (on || i == 0 && l.none { it.id == now.id }) Modifier.focusRequester(focus) else Modifier).fillMaxWidth().tap(sh, sink = .985f, label = tr("Play {0}", t.title), hold = { menu(Menu.ForSong(t)) }) { if (on) app.player.toggle() else play(t) }.clip(sh).background(if (on) p.text else p.card).border(1.dp, if (on) Color.Transparent else p.edge, sh).padding(start = 14.dp, end = 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(76.dp)) { if (f != null) T(f.first, TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium, letterSpacing = (-1).sp), color = ink) else StationLogo(t, 44.dp, RoundedCornerShape(12.dp)) }
-                Column(Modifier.weight(1f).padding(end = 10.dp)) { T(t.title, Type.item, color = ink); T(listOfNotNull(if (on) "On air" else null, t.artist.ifEmpty { null }).joinToString(" • "), Type.small, color = if (on) p.ground.copy(.86f) else p.soft) }
+                Column(Modifier.weight(1f).padding(end = 10.dp)) { T(t.title, Type.item, color = ink); T(listOfNotNull(if (on) tr("On air") else null, t.artist.ifEmpty { null }).joinToString(" • "), Type.small, color = if (on) p.ground.copy(.86f) else p.soft) }
                 if (on) Dancing(18.dp, ink) else if (saved.any { it.id == t.id }) Ic(Icons.Rounded.Star, 18.dp, starred(p)) } } } }
 }

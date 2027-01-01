@@ -50,6 +50,6 @@ class Listens(private val dir: File, private val token: () -> String?, private v
         /** Half the song or four minutes, as ListenBrainz asks; very short pieces don't count. */
         fun enough(heardMs: Long, lengthMs: Long) = lengthMs >= 30_000 && heardMs >= minOf(240_000L, lengthMs / 2)
         /** The user's name for a token; an error when it isn't valid. */
-        suspend fun check(host: String, token: String): String { val r = Net.json(root(host) + "validate-token", mapOf("Authorization" to "Token $token"), tries = 1); if (r["valid"].str != "true") throw java.io.IOException("This token isn't valid"); return r["user_name"].str.orEmpty() }
+        suspend fun check(host: String, token: String): String { val r = Net.json(root(host) + "validate-token", mapOf("Authorization" to "Token $token"), tries = 1); if (r["valid"].str != "true") throw java.io.IOException(tr("This token isn't valid")); return r["user_name"].str.orEmpty() }
     }
 }

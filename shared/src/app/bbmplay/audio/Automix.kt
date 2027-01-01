@@ -1,5 +1,6 @@
 package app.bbmplay.audio
 
+import app.bbmplay.data.tr
 import app.bbmplay.data.Track
 import java.io.IOException
 import kotlin.math.*
@@ -46,7 +47,7 @@ object Automix {
         d.open(44 + max(0, from) * f.rate / 1000 * frame).use { s -> val b = ByteArray(step * frame * 512); while (got < n) { var k = 0; while (k < b.size) { val r = s.read(b, k, b.size - k); if (r < 0) break; k += r }; val whole = k / (step * frame); if (whole == 0) break
             for (i in 0 until min(whole, n - got)) { var sum = 0f; var at = i * step * frame; repeat(step * 2) { sum += if (w == 3) (((b[at + 2].toInt() shl 16) or ((b[at + 1].toInt() and 255) shl 8) or (b[at].toInt() and 255)) / 8388608f) else ((b[at + 1].toInt() shl 8) or (b[at].toInt() and 255)) / 32768f; at += w }; out[got + i] = sum / (step * 2) }
             got += min(whole, n - got); if (k < b.size) break } }
-        if (got < f.rate / step) throw IOException("Nothing to listen to"); return Pcm(if (got == n) out else out.copyOf(got), f.rate / step) }
+        if (got < f.rate / step) throw IOException(tr("Nothing to listen to")); return Pcm(if (got == n) out else out.copyOf(got), f.rate / step) }
 
     internal fun edge(p: Pcm, offset: Long): Edge { val hop = p.rate * HOP / 1000.0; val n = (p.data.size / hop).toInt(); val level = FloatArray(n); val rise = FloatArray(n)
         // Three parts of the sound, deep, middle and high: a beat is where they grow together.

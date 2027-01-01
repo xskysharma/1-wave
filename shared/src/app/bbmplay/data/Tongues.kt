@@ -4,15 +4,15 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** The languages songs are told apart by. */
 enum class Tongue(val code: String, val label: String) {
-    Hindi("hi", "Hindi"), Punjabi("pa", "Punjabi"), English("en", "English"), Bhojpuri("bho", "Bhojpuri"), Haryanvi("bgc", "Haryanvi"), Urdu("ur", "Urdu"), Bengali("bn", "Bengali"), Marathi("mr", "Marathi"),
-    Gujarati("gu", "Gujarati"), Tamil("ta", "Tamil"), Telugu("te", "Telugu"), Kannada("kn", "Kannada"), Malayalam("ml", "Malayalam"), Odia("or", "Odia"), Assamese("as", "Assamese"), Rajasthani("raj", "Rajasthani"), Nepali("ne", "Nepali"),
-    Korean("ko", "Korean"), Japanese("ja", "Japanese"), Spanish("es", "Spanish");
+    Hindi("hi", word("Hindi")), Punjabi("pa", word("Punjabi")), English("en", word("English")), Bhojpuri("bho", word("Bhojpuri")), Haryanvi("bgc", word("Haryanvi")), Urdu("ur", word("Urdu")), Bengali("bn", word("Bengali")), Marathi("mr", word("Marathi")),
+    Gujarati("gu", word("Gujarati")), Tamil("ta", word("Tamil")), Telugu("te", word("Telugu")), Kannada("kn", word("Kannada")), Malayalam("ml", word("Malayalam")), Odia("or", word("Odia")), Assamese("as", word("Assamese")), Rajasthani("raj", word("Rajasthani")), Nepali("ne", word("Nepali")),
+    Korean("ko", word("Korean")), Japanese("ja", word("Japanese")), Spanish("es", word("Spanish"));
     companion object { private val by = entries.associateBy { it.code }; fun of(code: String?) = by[code] }
 }
 /** Where the language of a song is known from. What is only [likely] can be wrong, and the app says so. */
 enum class Hint(val words: String, val likely: Boolean) {
-    You("Set by you", false), Title("From the title", false), Lyrics("From the lyrics", false),
-    Sounds("Read from the title, may be wrong", true), Singer("From the singer, may be wrong", true), Words("Read from the lyrics, may be wrong", true)
+    You(word("Set by you"), false), Title(word("From the title"), false), Lyrics(word("From the lyrics"), false),
+    Sounds(word("Read from the title, may be wrong"), true), Singer(word("From the singer, may be wrong"), true), Words(word("Read from the lyrics, may be wrong"), true)
 }
 data class Clue(val tongue: Tongue, val from: Hint)
 

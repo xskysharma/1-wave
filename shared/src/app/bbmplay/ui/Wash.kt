@@ -59,4 +59,4 @@ private fun beside(c: Color): Color { val (h, s, l) = hsl(c); return Color.hsl((
         Art(c.art, Modifier.fillMaxSize(), sh, 640)
         CoverVeil(c.art, sh, 0.54f)
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 12.dp)) { T(c.title, Type.item.copy(fontSize = if (tv) 16.sp else 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold), color = Color.White, lines = 2)
-            val sub = c.subtitle.removePrefix("Album • ").removePrefix("Playlist • "); if (sub.isNotEmpty()) T(sub, Type.small.copy(fontSize = 13.sp), color = Color.White.copy(.84f)) } } }
+            val sub = kindless(c); if (sub.isNotEmpty()) T(sub, Type.small.copy(fontSize = 13.sp), color = Color.White.copy(.84f)) } } }

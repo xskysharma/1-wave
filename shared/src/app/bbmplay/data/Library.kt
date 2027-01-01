@@ -294,11 +294,11 @@ internal fun <T> putBack(was: List<T>, now: List<T>, ids: Set<String>, key: (T) 
 /** How much of a queue outlasts the app: long playlists are to go on with their own songs. */
 private const val KEPT = 1500
 
-internal fun songCount(size: Int) = if (size == 1) "1 song" else "$size songs"
+internal fun songCount(size: Int) = if (size == 1) tr("1 song") else tr("{0} songs", size)
 
 /** Older versions saved a searched queue under the name "Search": it is called after its first song. */
 internal fun playlistTitle(list: Playlist): String = if (list.name.trim().equals("Search", true))
-    list.tracks.firstOrNull()?.title?.takeIf { it.isNotBlank() }?.plus(" mix") ?: "Saved mix" else list.name
+    list.tracks.firstOrNull()?.title?.takeIf { it.isNotBlank() }?.let { tr("{0} mix", it) } ?: tr("Saved mix") else list.name
 
 /** The same playlist saved twice: one name, and the same beginning or at least half of the shorter one in common. */
 internal fun isCopy(a: Playlist, b: Playlist): Boolean {

@@ -43,7 +43,7 @@ class Importer(
         scope.launch {
             val old = withContext(Dispatchers.IO) { if (!file.exists()) null else runCatching { json.decodeFromString(ImportState.serializer(), file.readText()) }.getOrNull() } ?: return@launch
             if (old.lists.isEmpty()) return@launch
-            _state.compareAndSet(ImportState(), old.copy(at = if (old.at == Bringing.Matching) Bringing.Paused else old.at, note = if (old.at == Bringing.Matching) "This import was interrupted." else old.note))
+            _state.compareAndSet(ImportState(), old.copy(at = if (old.at == Bringing.Matching) Bringing.Paused else old.at, note = if (old.at == Bringing.Matching) tr("This import was interrupted.") else old.note))
         }
     }
     private suspend fun keep() = withContext(NonCancellable + Dispatchers.IO) { writing.withLock { runCatching {
@@ -65,7 +65,7 @@ class Importer(
             try {
                 old?.join()
                 val lists = read().map { f -> bring(f, flac) }
-                if (lists.all { it.rows.isEmpty() }) throw IOException("This list is empty.")
+                if (lists.all { it.rows.isEmpty() }) throw IOException(tr("This list is empty."))
                 // One list starts at once; of several, the user says which.
                 _state.value = ImportState(if (lists.size > 1) Bringing.Choose else Bringing.Matching, lists, flac = flac)
                 keep()
@@ -75,10 +75,10 @@ class Importer(
         }
     }
     private suspend fun bring(f: Import.Found, flac: Boolean): BroughtList {
-        val card = f.card ?: return withContext(Dispatchers.Default) { BroughtList(f.name.ifBlank { "Imported songs" }, f.wanted.map { Brought(it) }, f.origin, f.liked, f.notice) }
-        val c = open(card) { n -> _state.update { it.copy(note = "${songCount(n)} found") } }
+        val card = f.card ?: return withContext(Dispatchers.Default) { BroughtList(f.name.ifBlank { tr("Imported songs") }, f.wanted.map { Brought(it) }, f.origin, f.liked, f.notice) }
+        val c = open(card) { n -> _state.update { it.copy(note = tr("{0} found", songCount(n))) } }
         return BroughtList(c.card.title, c.tracks.take(PlaylistFiles.LIMIT).map { t -> val w = Import.Wanted(t.title, t.artist, t.seconds, t.id, t.album?.name.orEmpty()); if (flac) Brought(w) else Brought(w, Fit.Sure, t) }, f.origin,
-            notice = if (c.next != null || c.tracks.size > PlaylistFiles.LIMIT) "Only the first songs of this list could be read." else null)
+            notice = if (c.next != null || c.tracks.size > PlaylistFiles.LIMIT) tr("Only the first songs of this list could be read.") else null)
     }
 
     private fun list(i: Int, f: (BroughtList) -> BroughtList) { _state.update { s -> if (i !in s.lists.indices) s else s.copy(lists = s.lists.mapIndexed { n, l -> if (n == i) f(l) else l }) } }
@@ -117,7 +117,7 @@ class Importer(
                     todo = got.filter { it.second == null }.map { it.first }
                     // One refused question is let go for now. When none is answered, the network or YouTube wants a rest.
                     if (todo.isEmpty() || todo.size < got.size) break
-                    if (turn == waits.size) { show(); _state.update { it.copy(at = Bringing.Paused, note = why?.let { e -> app.bbmplay.ui.plain(e) } ?: "No connection") }; keep(); return@withContext }
+                    if (turn == waits.size) { show(); _state.update { it.copy(at = Bringing.Paused, note = why?.let { e -> app.bbmplay.ui.plain(e) } ?: tr("No connection")) }; keep(); return@withContext }
                     delay(waits[turn++])
                 }
                 failed += todo.size
@@ -126,7 +126,7 @@ class Importer(
                 if (now - kept > 8_000_000_000L) { kept = now; show(); keep() }
             }
             show(); ensureActive()
-            _state.update { it.copy(at = if (failed > 0) Bringing.Paused else Bringing.Review, note = if (failed > 0) "${songCount(failed)} could not be looked up." else "") }
+            _state.update { it.copy(at = if (failed > 0) Bringing.Paused else Bringing.Review, note = if (failed > 0) tr("{0} could not be looked up.", songCount(failed)) else "") }
             keep()
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { show(); _state.update { it.copy(at = Bringing.Paused, note = app.bbmplay.ui.plain(e)) }; keep() }

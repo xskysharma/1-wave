@@ -1,5 +1,6 @@
 package app.bbmplay
 
+import app.bbmplay.data.tr
 import android.app.*
 import android.app.job.*
 import android.content.*
@@ -18,9 +19,9 @@ class Lookout : JobService() {
     override fun onStopJob(p: JobParameters): Boolean { work?.cancel(); return true }
     companion object { private const val ID = 61; private const val WAY = "versions"
         fun plan(c: Context) { val s = c.getSystemService(JobScheduler::class.java) ?: return; if (s.getPendingJob(ID) == null) s.schedule(JobInfo.Builder(ID, ComponentName(c, Lookout::class.java)).setPeriodic(12 * 3_600_000L).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build()) }
-        fun tell(c: Context, title: String, text: String, update: Boolean) { val n = c.getSystemService(NotificationManager::class.java) ?: return; n.createNotificationChannel(NotificationChannel(WAY, "New versions", NotificationManager.IMPORTANCE_DEFAULT))
+        fun tell(c: Context, title: String, text: String, update: Boolean) { val n = c.getSystemService(NotificationManager::class.java) ?: return; n.createNotificationChannel(NotificationChannel(WAY, tr("New versions"), NotificationManager.IMPORTANCE_DEFAULT))
             val open = PendingIntent.getActivity(c, if (update) 8 else 9, Intent(c, MainActivity::class.java).putExtra("update", update), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val b = Notification.Builder(c, WAY).setSmallIcon(R.drawable.ic_load).setContentTitle(title).setContentText(text).setContentIntent(open).setAutoCancel(true).setColor(0xFF6A5CFF.toInt()); if (update) b.addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_load), "Install", open).build()); runCatching { n.notify(ID, b.build()) } }
+            val b = Notification.Builder(c, WAY).setSmallIcon(R.drawable.ic_load).setContentTitle(title).setContentText(text).setContentIntent(open).setAutoCancel(true).setColor(0xFF6A5CFF.toInt()); if (update) b.addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_load), tr("Install"), open).build()); runCatching { n.notify(ID, b.build()) } }
         fun quiet(c: Context) { c.getSystemService(NotificationManager::class.java)?.cancel(ID) }
     }
 }
@@ -40,14 +41,14 @@ object Installer {
 /** What the system says about it: a question for the user, a refusal, or the new version itself waking up. */
 class Installed : BroadcastReceiver() {
     @Suppress("DEPRECATION") override fun onReceive(c: Context, i: Intent) { val app = (c.applicationContext as BbmApplication).bbm; val droid = (c.applicationContext as BbmApplication).droid
-        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) return Lookout.tell(c, "1-wave is now ${BuildConfig.VERSION_NAME}", "Everything of yours is where it was. Touch to open", false)
+        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) return Lookout.tell(c, tr("1-wave is now {0}", BuildConfig.VERSION_NAME), tr("Everything of yours is where it was. Touch to open"), false)
         if (i.action != Installer.DONE) return; val file = i.getStringExtra("file")?.let(::File)
         when (val s = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> { val ask = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT); app.updates.over(null); if (ask == null || runCatching { (droid.activity ?: c).startActivity(if (droid.activity == null) ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else ask) }.isFailure) file?.let { Installer.window(c, it) } }
             PackageInstaller.STATUS_SUCCESS -> app.updates.over(null)
             PackageInstaller.STATUS_FAILURE_ABORTED -> app.updates.over(null)
-            PackageInstaller.STATUS_FAILURE_STORAGE -> app.updates.over("There isn't enough room for the new version")
-            PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INVALID, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> app.updates.over("Android refused this file (${i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: s})")
+            PackageInstaller.STATUS_FAILURE_STORAGE -> app.updates.over(tr("There isn't enough room for the new version"))
+            PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INVALID, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> app.updates.over(tr("Android refused this file ({0})", i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: s))
             // Some makers block this way: then their own window opens.
             else -> { app.updates.over(null); file?.let { Installer.window(c, it) } } } }
 }

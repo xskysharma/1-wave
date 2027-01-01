@@ -1,5 +1,6 @@
 package app.bbmplay
 
+import app.bbmplay.data.tr
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -46,7 +47,7 @@ private val Keys = 118.dp
 
 /** Back and Forward, always at the same place above the sidebar. What leads nowhere at the moment is only a faint sign. */
 @Composable internal fun Ways(nav: Nav, ink: Color) = Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-    Arrow("Back", false, nav.canBack, ink) { nav.back() }; Spacer(Modifier.width(2.dp)); Arrow("Forward", true, nav.canNext, ink) { nav.next() } }
+    Arrow(tr("Back"), false, nav.canBack, ink) { nav.back() }; Spacer(Modifier.width(2.dp)); Arrow(tr("Forward"), true, nav.canNext, ink) { nav.next() } }
 @Composable private fun Arrow(label: String, right: Boolean, on: Boolean, ink: Color, go: () -> Unit) { val hand = remember { MutableInteractionSource() }; val over by hand.collectIsHoveredAsState(); var down by remember { mutableStateOf(false) }; val act by rememberUpdatedState(go)
     val c by animateColorAsState(ink.copy(if (on) 0.92f else 0.28f), tween(120), label = "arrow"); val pane by animateFloatAsState(if (!on) 0f else if (down) 0.18f else if (over) 0.10f else 0f, tween(110), label = "pane")
     // The keyboard has Alt with the arrows for this, and stays with the page.
@@ -59,9 +60,9 @@ private enum class Light(val face: Color, val rim: Color, val sign: Color) { Min
 @Composable internal fun WindowKeys(ground: Color, ink: Color, active: Boolean, large: Boolean, minimise: () -> Unit, resize: () -> Unit, close: () -> Unit) {
     val hand = remember { MutableInteractionSource() }; val near by hand.collectIsHoveredAsState()
     Row(Modifier.width(Keys).fillMaxHeight().hoverable(hand)) {
-        Key(Light.Minimise, "Minimise", ground, ink, active, near, false, 0.dp, minimise)
-        Key(Light.Resize, if (large) "Restore" else "Maximise", ground, ink, active, near, large, 0.dp, resize)
-        Key(Light.Close, "Close", ground, ink, active, near, false, 13.dp, close) } }
+        Key(Light.Minimise, tr("Minimise"), ground, ink, active, near, false, 0.dp, minimise)
+        Key(Light.Resize, if (large) tr("Restore") else tr("Maximise"), ground, ink, active, near, large, 0.dp, resize)
+        Key(Light.Close, tr("Close"), ground, ink, active, near, false, 13.dp, close) } }
 
 @Composable private fun Key(light: Light, label: String, ground: Color, ink: Color, active: Boolean, near: Boolean, large: Boolean, rim: Dp, action: () -> Unit) {
     val source = remember { MutableInteractionSource() }; val over by source.collectIsHoveredAsState(); val down by source.collectIsPressedAsState(); val ways = LocalFocusManager.current

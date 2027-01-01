@@ -133,8 +133,8 @@ data class Artist(
 )
 
 enum class SearchKind(val label: String, val params: String?) {
-    All("All", null), Songs("Songs", "EgWKAQIIAWoKEAkQBRAKEAMQBA=="), Albums("Albums", "EgWKAQIYAWoKEAkQChAFEAMQBA=="),
-    Artists("Artists", "EgWKAQIgAWoKEAkQChAFEAMQBA=="), Playlists("Playlists", "Eg-KAQwIABAAGAAgACgBMABqChAEEAMQCRAFEAo="), Videos("Videos", "EgWKAQIQAWoKEAkQChAFEAMQBA=="),
+    All(word("All"), null), Songs(word("Songs"), "EgWKAQIIAWoKEAkQBRAKEAMQBA=="), Albums(word("Albums"), "EgWKAQIYAWoKEAkQChAFEAMQBA=="),
+    Artists(word("Artists"), "EgWKAQIgAWoKEAkQChAFEAMQBA=="), Playlists(word("Playlists"), "Eg-KAQwIABAAGAAgACgBMABqChAEEAMQCRAFEAo="), Videos(word("Videos"), "EgWKAQIQAWoKEAkQChAFEAMQBA=="),
 }
 data class Suggestions(val words: List<String>, val hits: List<Entry>)
 data class Results(val top: Entry?, val entries: List<Entry>, val next: String? = null)

@@ -13,15 +13,15 @@ object OwnCovers {
     fun moving(art: String?): File? = file(art)?.let { File(it.parentFile, it.nameWithoutExtension + ".move") }?.takeIf { it.isFile }
     /** Throws with words for the user when it can't be used. */
     fun keep(dir: File, from: InputStream, still: (ByteArray, Int) -> ByteArray?): String {
-        val b = read(from); val s = still(b, SIDE) ?: throw IOException("This file isn't a picture")
-        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("The picture couldn't be kept"); val name = java.util.UUID.randomUUID().toString(); val f = File(dir, "$name.jpg")
-        try { if (b.size <= MOVES && moves(b)) File(dir, "$name.move").writeBytes(b); f.writeBytes(s) } catch (e: IOException) { drop(f.toURI().toString()); throw IOException("There is no room for the picture") }
+        val b = read(from); val s = still(b, SIDE) ?: throw IOException(tr("This file isn't a picture"))
+        if (!dir.isDirectory && !dir.mkdirs()) throw IOException(tr("The picture couldn't be kept")); val name = java.util.UUID.randomUUID().toString(); val f = File(dir, "$name.jpg")
+        try { if (b.size <= MOVES && moves(b)) File(dir, "$name.move").writeBytes(b); f.writeBytes(s) } catch (e: IOException) { drop(f.toURI().toString()); throw IOException(tr("There is no room for the picture")) }
         return f.toURI().toString()
     }
     /** Only what was kept here is ever deleted: a name in a backup may point anywhere. */
     fun drop(art: String?) { val f = file(art) ?: return; if (f.parentFile?.name != DIR || f.extension != "jpg") return; moving(art)?.delete(); f.delete() }
     const val DIR = "playlist-covers"
-    private fun read(i: InputStream): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > MOST) throw IOException("This picture is too large") }; return o.toByteArray() }
+    private fun read(i: InputStream): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > MOST) throw IOException(tr("This picture is too large")) }; return o.toByteArray() }
     /** Whether a GIF or a WebP has more than one picture. */
     fun moves(b: ByteArray): Boolean { fun at(i: Int, s: String) = i + s.length <= b.size && s.indices.all { b[i + it] == s[it].code.toByte() }
         if (at(0, "RIFF") && at(8, "WEBP")) return at(12, "VP8X") && b.size > 20 && b[20].toInt() and 2 != 0

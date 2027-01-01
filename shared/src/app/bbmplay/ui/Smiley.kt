@@ -1,5 +1,7 @@
 package app.bbmplay.ui
 
+import app.bbmplay.data.tr
+import app.bbmplay.data.word
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.*
@@ -21,7 +23,8 @@ import java.time.LocalTime
 import kotlin.math.*
 
 /** The part of the day by the device's own clock, which needs no network. It changes by itself while the page is open. */
-enum class Daytime(val words: String) { Morning("Good morning"), Afternoon("Good afternoon"), Evening("Good evening"), Night("Good night");
+enum class Daytime(private val said: String) { Morning(word("Good morning")), Afternoon(word("Good afternoon")), Evening(word("Good evening")), Night(word("Good night"));
+    val words get() = tr(said)
     companion object { fun at(hour: Int) = when (hour) { in 5..11 -> Morning; in 12..16 -> Afternoon; in 17..20 -> Evening; else -> Night } } }
 @Composable fun daytime(): Daytime { if (LocalStill.current) return Daytime.Evening; val t = remember { mutableStateOf(Daytime.at(LocalTime.now().hour)) }; LaunchedEffect(Unit) { while (true) { t.value = Daytime.at(LocalTime.now().hour); delay(15_000) } }; return t.value }
 
@@ -36,7 +39,7 @@ private val Daytime?.prop get() = when (this) { Daytime.Morning -> Prop.Sun; Day
     val spot = LocalSpot.current
     suspend fun look(x: Float, y: Float) = coroutineScope { launch { m.yaw.animateTo(x, spring(0.55f, 130f)) }; launch { m.pitch.animateTo(y, spring(0.55f, 130f)) } }
     // Three touches make a round: the tongue comes out and stays, then a beaming smile, then the face as it always is. A new touch takes over from wherever the last movement was.
-    var mood by rememberSaveable { mutableIntStateOf(0) }; val names = listOf("Quiet face", "Tongue out", "Big smile")
+    var mood by rememberSaveable { mutableIntStateOf(0) }; val names = listOf(tr("Quiet face"), tr("Tongue out"), tr("Big smile"))
     fun touch() { mood = (mood + 1) % 3; app.platform.tick(); val side = if (turn++ % 2 == 0) 1f else -1f; act?.cancel(); act = sc.launch { coroutineScope {
         // The ball gives under the finger and springs back.
         launch { m.wide.animateTo(if (mood == 1) 0.86f else 0.91f, tween(70)); m.wide.animateTo(1f, spring(0.26f, 380f)) }
@@ -70,6 +73,6 @@ private val Daytime?.prop get() = when (this) { Daytime.Morning -> Prop.Sun; Day
                 null -> {} }
             m.lid.animateTo(1f, tween(70)); m.lid.animateTo(if (asleep && mood == 0) 1f else 0f, tween(130)); if ((0..2).random() == 0) { look((-22..22).random() / 100f, (-10..12).random() / 100f); delay(900); if (act?.isActive != true) look(0f, 0f) } } }
     val watch = if (tv || still) Modifier else Modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); val c = e.changes.firstOrNull() ?: continue; val away = e.type == PointerEventType.Exit || e.type == PointerEventType.Release; val x = if (away) 0f else ((c.position.x / this.size.width - 0.5f) * 0.7f).coerceIn(-0.4f, 0.4f); val y = if (away) 0f else ((c.position.y / this.size.height - 0.5f) * 0.6f).coerceIn(-0.35f, 0.35f); if (act?.isActive != true) sc.launch { look(x, y) } } } }
-    Canvas(modifier.size(size).then(if (tv) Modifier.focusProperties { canFocus = spot?.value != null } else Modifier).then(watch).tap(CircleShape, sink = 0.92f, grow = 1.08f, label = "Change the face") { touch() }.semantics { contentDescription = "Smiley"; stateDescription = names[mood] }) { val g = m.mug; g.yaw = m.yaw.value; g.pitch = m.pitch.value; g.roll = m.roll.value; g.wide = m.wide.value; g.hop = m.hop.value; g.lid = m.lid.value; g.wink = m.wink.value; g.open = m.open.value; g.beam = m.beam.value; g.tongue = m.tongue.value; g.wag = m.wag.value; g.turn = m.turn.value
+    Canvas(modifier.size(size).then(if (tv) Modifier.focusProperties { canFocus = spot?.value != null } else Modifier).then(watch).tap(CircleShape, sink = 0.92f, grow = 1.08f, label = tr("Change the face")) { touch() }.semantics { contentDescription = tr("Smiley"); stateDescription = names[mood] }) { val g = m.mug; g.yaw = m.yaw.value; g.pitch = m.pitch.value; g.roll = m.roll.value; g.wide = m.wide.value; g.hop = m.hop.value; g.lid = m.lid.value; g.wink = m.wink.value; g.open = m.open.value; g.beam = m.beam.value; g.tongue = m.tongue.value; g.wag = m.wag.value; g.turn = m.turn.value
         g.merry = ((m.joy.value - 0.6f) * 2.5f).coerceIn(0f, 1f); g.blush = 0.30f + 0.70f * m.joy.value; g.prop = day.prop; g.gear = m.gear.value; g.lift = m.lift.value; g.glint = m.glint.value
         val r = this.size.minDimension * 0.385f; emoji(g, Offset(this.size.width * 0.47f, this.size.height * 0.55f), r) } }

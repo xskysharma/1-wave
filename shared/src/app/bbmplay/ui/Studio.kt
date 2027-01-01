@@ -70,31 +70,31 @@ fun StudioView(modifier: Modifier = Modifier, padding: PaddingValues = PaddingVa
     val nav = LocalApp.current.nav; var tab by nav::studio
     BoxWithConstraints(modifier.fillMaxWidth()) { val wide = maxWidth >= 760.dp; val side = if (maxWidth < 420.dp) 18.dp else 24.dp; val tall = maxHeight
         val head = @Composable { Row(Modifier.fillMaxWidth().padding(start = side, end = if (close != null) 14.dp else side, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (close == null && !tv && !LocalWide.current) { RoundB(Icons.AutoMirrored.Rounded.ArrowBack, "Back", 44.dp, 23.dp, fill = p.high.part(0.8f)) { nav.back() }; Spacer(Modifier.width(12.dp)) }; Column(Modifier.weight(1f)) { T("Studio", Type.title.copy(fontSize = 28.sp), Modifier.semantics { heading() }); T(app.player.format?.ifEmpty { null } ?: "Shape the sound of everything you play", Type.small, color = p.soft) }
-            Stands { RoundB(Icons.AutoMirrored.Rounded.Undo, "Undo", 40.dp, 20.dp, if (back.isEmpty()) p.faint else p.text) { back.removeLastOrNull()?.let { o -> ahead += d.sound.studioSafe(); live = null; app.library.sound { o } } }
-            RoundB(Icons.AutoMirrored.Rounded.Redo, "Redo", 40.dp, 20.dp, if (ahead.isEmpty()) p.faint else p.text) { ahead.removeLastOrNull()?.let { o -> back += d.sound.studioSafe(); live = null; app.library.sound { o } } } }
-            Spacer(Modifier.width(6.dp)); Box(Modifier.tap(CircleShape, role = Role.Switch, label = if (s.on) "Turn the studio off" else "Turn the studio on") { app.library.sound { it.copy(on = !it.on) } }.padding(6.dp)) { Switch(s.on) }
-            if (close != null && !tv) { Spacer(Modifier.width(8.dp)); RoundB(Icons.Rounded.Close, "Close", 42.dp, 22.dp, fill = p.text.copy(0.10f), onClick = close) } } }
+            if (close == null && !tv && !LocalWide.current) { RoundB(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back"), 44.dp, 23.dp, fill = p.high.part(0.8f)) { nav.back() }; Spacer(Modifier.width(12.dp)) }; Column(Modifier.weight(1f)) { T(tr("Studio"), Type.title.copy(fontSize = 28.sp), Modifier.semantics { heading() }); T(app.player.format?.ifEmpty { null } ?: tr("Shape the sound of everything you play"), Type.small, color = p.soft) }
+            Stands { RoundB(Icons.AutoMirrored.Rounded.Undo, tr("Undo"), 40.dp, 20.dp, if (back.isEmpty()) p.faint else p.text) { back.removeLastOrNull()?.let { o -> ahead += d.sound.studioSafe(); live = null; app.library.sound { o } } }
+            RoundB(Icons.AutoMirrored.Rounded.Redo, tr("Redo"), 40.dp, 20.dp, if (ahead.isEmpty()) p.faint else p.text) { ahead.removeLastOrNull()?.let { o -> back += d.sound.studioSafe(); live = null; app.library.sound { o } } } }
+            Spacer(Modifier.width(6.dp)); Box(Modifier.tap(CircleShape, role = Role.Switch, label = if (s.on) tr("Turn the studio off") else tr("Turn the studio on")) { app.library.sound { it.copy(on = !it.on) } }.padding(6.dp)) { Switch(s.on) }
+            if (close != null && !tv) { Spacer(Modifier.width(8.dp)); RoundB(Icons.Rounded.Close, tr("Close"), 42.dp, 22.dp, fill = p.text.copy(0.10f), onClick = close) } } }
         val scope1 = @Composable { h: Dp, edit: Boolean -> Scope(s, h, edit, { i, v -> slide { it.copy(sliders = it.sliders.toMutableList().also { l -> l[i] = v }) } }, { i, b -> slide { it.copy(parametric = it.parametric.toMutableList().also { l -> if (i in l.indices) l[i] = b }) } }, ::done) }
         val eq = @Composable { val own = d.sounds; Column(Modifier.fillMaxWidth()) {
             Curves(s, side) { l -> set { it.copy(sliders = l) } }
             // The user's own sounds: everything the studio does, under one name.
-            Column(Modifier.padding(horizontal = side)) { Label("My sounds"); val at = own.indexOfFirst { it.sound.copy(on = true) == s.copy(on = true) }
+            Column(Modifier.padding(horizontal = side)) { Label(tr("My sounds")); val at = own.indexOfFirst { it.sound.copy(on = true) == s.copy(on = true) }
                 @OptIn(ExperimentalLayoutApi::class) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    own.forEachIndexed { i, x -> Chip(x.name, i == at, if (i == at) Icons.Rounded.Close else null, if (i == at) "Delete ${x.name}" else null) { if (i == at) app.library.dropSound(x.name) else set { x.sound.copy(on = true) } } }
-                    if (at < 0) Chip("Keep this sound", false, Icons.Rounded.Add) { var n = own.size + 1; while (own.any { it.name == "My sound $n" }) n++; app.library.keepSound("My sound $n", s); app.say("Kept as My sound $n") } } } } }
-        val bands = @Composable { Column(Modifier.padding(horizontal = side)) { if (!tv) Faders(s, { i, v -> slide { it.copy(sliders = it.sliders.toMutableList().also { l -> l[i] = v }) } }, ::done) { set { it.copy(sliders = Presets.equaliser.getValue("Flat")) } }; Row(verticalAlignment = Alignment.CenterVertically) { Label("Fine bands", Modifier.weight(1f)); if (s.parametric.size < 12) Pill("Add", Icons.Rounded.Add) { set { it.copy(parametric = it.parametric + EqBand(BandType.Peak, 1000f, 3f, 1f)) } } }
-            if (s.parametric.isEmpty()) T(if (tv) "One exact correction at a frequency of your choice" else "One exact correction at a frequency of your choice. Each gets a ring on the curve that you can drag.", Type.small, Modifier.padding(vertical = 6.dp), p.soft, 3)
+                    own.forEachIndexed { i, x -> Chip(x.name, i == at, if (i == at) Icons.Rounded.Close else null, if (i == at) tr("Delete {0}", x.name) else null) { if (i == at) app.library.dropSound(x.name) else set { x.sound.copy(on = true) } } }
+                    if (at < 0) Chip(tr("Keep this sound"), false, Icons.Rounded.Add) { var n = own.size + 1; while (own.any { it.name == "My sound $n" }) n++; app.library.keepSound(tr("My sound {0}", n), s); app.say(tr("Kept as My sound {0}", n)) } } } } }
+        val bands = @Composable { Column(Modifier.padding(horizontal = side)) { if (!tv) Faders(s, { i, v -> slide { it.copy(sliders = it.sliders.toMutableList().also { l -> l[i] = v }) } }, ::done) { set { it.copy(sliders = Presets.equaliser.getValue(tr("Flat"))) } }; Row(verticalAlignment = Alignment.CenterVertically) { Label(tr("Fine bands"), Modifier.weight(1f)); if (s.parametric.size < 12) Pill(tr("Add"), Icons.Rounded.Add) { set { it.copy(parametric = it.parametric + EqBand(BandType.Peak, 1000f, 3f, 1f)) } } }
+            if (s.parametric.isEmpty()) T(if (tv) tr("One exact correction at a frequency of your choice") else tr("One exact correction at a frequency of your choice. Each gets a ring on the curve that you can drag."), Type.small, Modifier.padding(vertical = 6.dp), p.soft, 3)
             s.parametric.forEachIndexed { i, b -> BandView(b, { n -> slide { it.copy(parametric = it.parametric.toMutableList().also { l -> if (i in l.indices) l[i] = n }) } }, ::done) { set { it.copy(parametric = it.parametric.filterIndexed { k, _ -> k != i }) } } }
-            Column(Modifier.padding(vertical = 10.dp).pane(RoundedCornerShape(28.dp))) { CompositionLocalProvider(LocalInset provides 20.dp) { Toggle("Clean headroom", "Turns everything down by as much as the curve goes up, so that loud songs stay clean", s.headroom) { set { it.copy(headroom = !it.headroom) } } } }
-            if (!tv) Pill("Load a curve from a file", Icons.Rounded.FileOpen) { app.platform.pickText { x -> runCatching { AutoEq.parse(x, "My curve") }.onSuccess { c -> set { it.copy(headphones = c) } }.onFailure { app.say("No equaliser in this file") } } } } }
+            Column(Modifier.padding(vertical = 10.dp).pane(RoundedCornerShape(28.dp))) { CompositionLocalProvider(LocalInset provides 20.dp) { Toggle(tr("Clean headroom"), tr("Turns everything down by as much as the curve goes up, so that loud songs stay clean"), s.headroom) { set { it.copy(headroom = !it.headroom) } } } }
+            if (!tv) Pill(tr("Load a curve from a file"), Icons.Rounded.FileOpen) { app.platform.pickText { x -> runCatching { AutoEq.parse(x, "My curve") }.onSuccess { c -> set { it.copy(headphones = c) } }.onFailure { app.say(tr("No equaliser in this file")) } } } } }
         val body = @Composable { Box(Modifier.fillMaxWidth()) { AnimatedContent(tab, transitionSpec = { (fadeIn(tween(160), 0.3f) + slideInHorizontally(spring(1f, 700f)) { (if (targetState > initialState) 1 else -1) * it / 16 }) togetherWith fadeOut(tween(70)) using SizeTransform(false) { _, _ -> spring(1f, 500f) } }, label = "studio") { v -> Column(Modifier.fillMaxWidth()) { when (v) {
             0 -> SoundTab(s, side, ::set, ::slide, ::done)
             1 -> { if (!wide) { eq(); Spacer(Modifier.height(14.dp)) }; bands() }
             2 -> MoodTab(s, side, ::set, ::slide, ::done)
             else -> PlayTab(s, side, ::set, ::slide, ::done) } } } } }
-        val foot = @Composable { Row(Modifier.fillMaxWidth().padding(20.dp), Arrangement.Center, Alignment.CenterVertically) { if (!tv) { Compare(s.on) { app.library.sound { x -> x.copy(on = it) } }; Spacer(Modifier.width(10.dp)) }; Pill("Reset everything", Icons.Rounded.RestartAlt) { set { SoundSettings() } } } }
-        val tabs = @Composable { Segments(listOf("Sound", "Equaliser", "Moods", "Playback"), tab, Modifier.padding(horizontal = side, vertical = 10.dp).fillMaxWidth(), 44.dp) { tab = it } }
+        val foot = @Composable { Row(Modifier.fillMaxWidth().padding(20.dp), Arrangement.Center, Alignment.CenterVertically) { if (!tv) { Compare(s.on) { app.library.sound { x -> x.copy(on = it) } }; Spacer(Modifier.width(10.dp)) }; Pill(tr("Reset everything"), Icons.Rounded.RestartAlt) { set { SoundSettings() } } } }
+        val tabs = @Composable { Segments(listOf(tr("Sound"), tr("Equaliser"), tr("Moods"), tr("Playback")), tab, Modifier.padding(horizontal = side, vertical = 10.dp).fillMaxWidth(), 44.dp) { tab = it } }
         if (wide) Column(Modifier.padding(top = padding.calculateTopPadding())) { head(); Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1.12f).roll().padding(bottom = padding.calculateBottomPadding())) { Box(Modifier.padding(start = side, end = 4.dp, top = 4.dp)) { scope1(if (tall < 640.dp) 210.dp else 290.dp, true) }; eq(); foot() }
             Column(Modifier.weight(1f).roll().padding(bottom = padding.calculateBottomPadding())) { tabs(); body(); Spacer(Modifier.height(20.dp)) } } }
@@ -106,22 +106,22 @@ fun StudioView(modifier: Modifier = Modifier, padding: PaddingValues = PaddingVa
 /** The original for as long as this is held. */
 @Composable private fun Compare(on: Boolean, set: (Boolean) -> Unit) { val p = paint; val now by rememberUpdatedState(set); val was by rememberUpdatedState(on); var held by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { if (held) now(true) } }
-    Row(Modifier.height(38.dp).clip(CircleShape).background(p.text.copy(if (held) 0.24f else 0.10f)).semantics { contentDescription = "Hold to hear the original" }.pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); if (was) { held = true; now(false); try { while (true) { val e = awaitPointerEvent(); e.changes.forEach { it.consume() }; if (e.changes.none { it.pressed }) break } } finally { held = false; now(true) } } } }.padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Icons.Rounded.Hearing, 18.dp); Spacer(Modifier.width(8.dp)); T(if (held) "The original" else "Hold to compare", Type.item.copy(fontSize = 13.5.sp)) } }
+    Row(Modifier.height(38.dp).clip(CircleShape).background(p.text.copy(if (held) 0.24f else 0.10f)).semantics { contentDescription = tr("Hold to hear the original") }.pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); if (was) { held = true; now(false); try { while (true) { val e = awaitPointerEvent(); e.changes.forEach { it.consume() }; if (e.changes.none { it.pressed }) break } } finally { held = false; now(true) } } } }.padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Icons.Rounded.Hearing, 18.dp); Spacer(Modifier.width(8.dp)); T(if (held) tr("The original") else tr("Hold to compare"), Type.item.copy(fontSize = 13.5.sp)) } }
 
 @Composable private fun SoundTab(s: SoundSettings, side: Dp, set: ((SoundSettings) -> SoundSettings) -> Unit, slide: ((SoundSettings) -> SoundSettings) -> Unit, done: () -> Unit) { val app = LocalApp.current; val menu = LocalMenu.current; val p = paint
     Column(Modifier.padding(horizontal = side), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         class D(val name: String, val about: String, val v: Float, val from: Float, val put: (SoundSettings, Float) -> SoundSettings)
-        val l = listOf(D("Bass", "Deep and round, never muddy", s.bass, 0f) { x, v -> x.copy(bass = v) }, D("Clarity", "Voices and strings step forward", s.clarity, 0f) { x, v -> x.copy(clarity = v) }, D("Warmth", "The soft glow of a valve amplifier", s.warmth, 0f) { x, v -> x.copy(warmth = v) },
-            D("Width", "How far apart left and right stand", s.width, -1f) { x, v -> x.copy(width = v) }, D("Speakers", "Lets each ear hear a little of the other side. For headphones", s.crossfeed, 0f) { x, v -> x.copy(crossfeed = v) }, D("Room", "From dry to a concert hall", s.room, 0f) { x, v -> x.copy(room = v) })
+        val l = listOf(D(tr("Bass"), tr("Deep and round, never muddy"), s.bass, 0f) { x, v -> x.copy(bass = v) }, D(tr("Clarity"), tr("Voices and strings step forward"), s.clarity, 0f) { x, v -> x.copy(clarity = v) }, D(tr("Warmth"), tr("The soft glow of a valve amplifier"), s.warmth, 0f) { x, v -> x.copy(warmth = v) },
+            D(tr("Width"), tr("How far apart left and right stand"), s.width, -1f) { x, v -> x.copy(width = v) }, D(tr("Speakers"), tr("Lets each ear hear a little of the other side. For headphones"), s.crossfeed, 0f) { x, v -> x.copy(crossfeed = v) }, D(tr("Room"), tr("From dry to a concert hall"), s.room, 0f) { x, v -> x.copy(room = v) })
         if (LocalForm.current == Form.Tv) Grouped { l.forEach { x -> Knob(x.name, x.about, x.v, x.from..1f, 0f) { v -> set { x.put(it, v) } } } }
         else Column(Modifier.fillMaxWidth().pane(RoundedCornerShape(28.dp)).padding(vertical = 14.dp, horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { l.chunked(3).forEach { r -> Row { r.forEach { x -> Dial(x.name, x.about, x.v, x.from, Modifier.weight(1f), done) { v -> slide { x.put(it, v) } } } } } }
         val h = s.headphones
         Row(Modifier.fillMaxWidth().tap(RoundedCornerShape(28.dp), sink = 0.98f) { menu(Menu.Headphones) }.pane(RoundedCornerShape(28.dp), if (h != null) 0.7f else 0f).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(46.dp).clip(CircleShape).background(p.warm), contentAlignment = Alignment.Center) { Ic(Icons.Rounded.Headphones, 25.dp, p.onFill) }; Spacer(Modifier.width(15.dp))
-            Column(Modifier.weight(1f)) { T(h?.name ?: "Tune to my headphones", Type.item.copy(fontSize = 16.sp)); T(if (h != null) "Corrected from measurements" else "Made for 8,800 models", Type.small, color = p.soft) }
-            if (h != null) RoundB(Icons.Rounded.Close, "Remove the correction", 40.dp, 20.dp, p.soft) { set { it.copy(headphones = null) } } else Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 24.dp, p.faint) }
+            Column(Modifier.weight(1f)) { T(h?.name ?: tr("Tune to my headphones"), Type.item.copy(fontSize = 16.sp)); T(if (h != null) tr("Corrected from measurements") else tr("Made for 8,800 models"), Type.small, color = p.soft) }
+            if (h != null) RoundB(Icons.Rounded.Close, tr("Remove the correction"), 40.dp, 20.dp, p.soft) { set { it.copy(headphones = null) } } else Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 24.dp, p.faint) }
         Glassed {
-            Toggle("Same loudness for every song", "Quiet songs come up, loud ones go down, at -14 LUFS", s.even) { set { it.copy(even = !it.even) } } }
+            Toggle(tr("Same loudness for every song"), tr("Quiet songs come up, loud ones go down, at -14 LUFS"), s.even) { set { it.copy(even = !it.even) } } }
     } }
 @Composable private fun Glassed(content: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().pane(RoundedCornerShape(28.dp)).padding(vertical = 4.dp)) { CompositionLocalProvider(LocalInset provides 20.dp, content) }
 private fun face(name: String) = when (name) { "Original" -> Icons.Rounded.GraphicEq; "Slowed" -> Icons.Rounded.NightsStay; "Nightcore" -> Icons.Rounded.Bolt; "8D" -> Icons.Rounded.Headphones; "Sing" -> Icons.Rounded.Mic; "Concert" -> Icons.Rounded.Stadium; "Vinyl" -> Icons.Rounded.Album; else -> Icons.Rounded.Speaker }
@@ -131,29 +131,29 @@ private fun face(name: String) = when (name) { "Original" -> Icons.Rounded.Graph
         Presets.remixes.chunked(2).forEach { row -> Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { r -> val on = r.change(s) == s; val lit = animateFloatAsState(if (on) 1f else 0f, tween(220), label = "mood"); val sh = RoundedCornerShape(28.dp)
             Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = 82.dp).tap(sh, role = Role.RadioButton) { set(r.change) }.semantics { selected = on }.pane(sh, lit.value).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(if (on) p.warm else SolidColor(p.text.copy(0.09f))), contentAlignment = Alignment.Center) { Ic(face(r.name), 23.dp, if (on) p.onFill else p.text) }; Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) { T(r.name, Type.item.copy(fontSize = 15.5.sp)); T(r.about, Type.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = p.soft, lines = 3) } } }; if (row.size == 1) Spacer(Modifier.weight(1f)) } }
-        Glassed { Knob("Speed", "%.2f x".format(s.speed), s.speed, 0.5f..2f, 1f, 0.05f) { v -> set { it.copy(speed = round2(v)) } }
+                Column(Modifier.weight(1f)) { T(tr(r.name), Type.item.copy(fontSize = 15.5.sp)); T(tr(r.about), Type.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = p.soft, lines = 3) } } }; if (row.size == 1) Spacer(Modifier.weight(1f)) } }
+        Glassed { Knob(tr("Speed"), "%.2f x".format(s.speed), s.speed, 0.5f..2f, 1f, 0.05f) { v -> set { it.copy(speed = round2(v)) } }
             val half = 12 * ln(s.pitch) / ln(2f)
-            Knob("Pitch", if (abs(half) < 0.05f) "As recorded" else "%+.1f semitones".format(half), half, -6f..6f, 0f, 0.5f) { v -> set { it.copy(pitch = 2f.pow((v * 2).roundToInt() / 24f)) } }
-            Toggle("Around your head", "The music circles slowly. For headphones", s.orbit) { set { it.copy(orbit = !it.orbit) } }
-            Toggle("Sing along", "Turns down voices in the middle of the mix. Works well on most studio songs", s.sing) { set { it.copy(sing = !it.sing) } } }
+            Knob(tr("Pitch"), if (abs(half) < 0.05f) tr("As recorded") else "%+.1f semitones".format(half), half, -6f..6f, 0f, 0.5f) { v -> set { it.copy(pitch = 2f.pow((v * 2).roundToInt() / 24f)) } }
+            Toggle(tr("Around your head"), tr("The music circles slowly. For headphones"), s.orbit) { set { it.copy(orbit = !it.orbit) } }
+            Toggle(tr("Sing along"), tr("Turns down voices in the middle of the mix. Works well on most studio songs"), s.sing) { set { it.copy(sing = !it.sing) } } }
     } }
 @Composable private fun PlayTab(s: SoundSettings, side: Dp, set: ((SoundSettings) -> SoundSettings) -> Unit, slide: ((SoundSettings) -> SoundSettings) -> Unit, done: () -> Unit) { val app = LocalApp.current; val d by app.library.data.collectAsState(); val q = d.settings
     Column(Modifier.padding(horizontal = side), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label("Between songs") ; Glassed {
-        Knob("Crossfade", if (s.crossfade == 0) "Off: albums play without gaps" else "${s.crossfade} seconds", s.crossfade.toFloat(), 0f..12f, step = 1f) { v -> set { it.copy(crossfade = v.roundToInt()) } }
-        Toggle("Automix", "Listens ahead, leaves out silence and joins songs beat on beat where they fit. Albums stay as they are", s.automix) { set { it.copy(automix = !it.automix) } }
-        Toggle("Skip silence", "Cuts long pauses inside songs", s.skipSilence) { set { it.copy(skipSilence = !it.skipSilence) } }
-        Toggle("Endless music", "Similar songs follow a song you pick by itself", q.autoplay) { val on = !q.autoplay; app.library.settings { it.copy(autoplay = on) }; if (!on) app.player.goOn(false) }
-        if (q.autoplay) Toggle("Endless after playlists too", if (q.listsGoOn) "Similar songs also follow playlists, albums and other lists" else "Playlists, albums and other lists play only their own songs, then stop", q.listsGoOn) { val on = !q.listsGoOn; app.library.settings { it.copy(listsGoOn = on) }; if (!on) app.player.goOn(false) }
-        }; Label("Output"); Glassed {
-            Knob("Balance", if (abs(s.balance) < 0.01f) "In the middle" else "${(abs(s.balance) * 100).roundToInt()} % to the ${if (s.balance < 0) "left" else "right"}", s.balance, -1f..1f, 0f) { v -> set { it.copy(balance = v) } }
-            Toggle("Mono", "Both sides on both ears. For one earphone or a single speaker", s.mono) { set { it.copy(mono = !it.mono) } }
-            Toggle("Leave lossless untouched", "FLAC goes to the output as it is, without studio or volume matching", s.pure) { set { it.copy(pure = !it.pure, exact = false) } }
-            if (app.platform.exact) Toggle("Exact sound to a USB DAC", "Lossless songs skip the phone's mixer and keep their own rate. The volume keys may do nothing then, so turn your DAC or amplifier down first", s.exact) { set { it.copy(exact = !it.exact, pure = it.pure || !it.exact) } }
-        }; Label("Streaming"); Glassed {
-        Choice("Streaming on Wi-Fi", Quality.entries.map { it.label }, q.quality.ordinal) { i -> app.library.settings { it.copy(quality = Quality.entries[i]) } }
-        if (LocalForm.current == Form.Phone) Choice("Streaming on mobile data", Quality.entries.map { it.label }, q.mobile.ordinal) { i -> app.library.settings { it.copy(mobile = Quality.entries[i]) } } } } }
+        Label(tr("Between songs")) ; Glassed {
+        Knob(tr("Crossfade"), if (s.crossfade == 0) tr("Off: albums play without gaps") else tr("{0} seconds", s.crossfade), s.crossfade.toFloat(), 0f..12f, step = 1f) { v -> set { it.copy(crossfade = v.roundToInt()) } }
+        Toggle(tr("Automix"), tr("Listens ahead, leaves out silence and joins songs beat on beat where they fit. Albums stay as they are"), s.automix) { set { it.copy(automix = !it.automix) } }
+        Toggle(tr("Skip silence"), tr("Cuts long pauses inside songs"), s.skipSilence) { set { it.copy(skipSilence = !it.skipSilence) } }
+        Toggle(tr("Endless music"), tr("Similar songs follow a song you pick by itself"), q.autoplay) { val on = !q.autoplay; app.library.settings { it.copy(autoplay = on) }; if (!on) app.player.goOn(false) }
+        if (q.autoplay) Toggle(tr("Endless after playlists too"), if (q.listsGoOn) tr("Similar songs also follow playlists, albums and other lists") else tr("Playlists, albums and other lists play only their own songs, then stop"), q.listsGoOn) { val on = !q.listsGoOn; app.library.settings { it.copy(listsGoOn = on) }; if (!on) app.player.goOn(false) }
+        }; Label(tr("Output")); Glassed {
+            Knob(tr("Balance"), if (abs(s.balance) < 0.01f) tr("In the middle") else if (s.balance < 0) tr("{0}% to the left", (-s.balance * 100).roundToInt()) else tr("{0}% to the right", (s.balance * 100).roundToInt()), s.balance, -1f..1f, 0f) { v -> set { it.copy(balance = v) } }
+            Toggle(tr("Mono"), tr("Both sides on both ears. For one earphone or a single speaker"), s.mono) { set { it.copy(mono = !it.mono) } }
+            Toggle(tr("Leave lossless untouched"), tr("FLAC goes to the output as it is, without studio or volume matching"), s.pure) { set { it.copy(pure = !it.pure, exact = false) } }
+            if (app.platform.exact) Toggle(tr("Exact sound to a USB DAC"), tr("Lossless songs skip the phone's mixer and keep their own rate. The volume keys may do nothing then, so turn your DAC or amplifier down first"), s.exact) { set { it.copy(exact = !it.exact, pure = it.pure || !it.exact) } }
+        }; Label(tr("Streaming")); Glassed {
+        Choice(tr("Streaming on Wi-Fi"), Quality.entries.map { tr(it.label) }, q.quality.ordinal) { i -> app.library.settings { it.copy(quality = Quality.entries[i]) } }
+        if (LocalForm.current == Form.Phone) Choice(tr("Streaming on mobile data"), Quality.entries.map { tr(it.label) }, q.mobile.ordinal) { i -> app.library.settings { it.copy(mobile = Quality.entries[i]) } } } } }
 private fun round2(v: Float) = (v * 20).roundToInt() / 20f
 
 @Composable
@@ -192,7 +192,7 @@ private fun Scope(s: SoundSettings, height: Dp, edit: Boolean, band: (Int, Float
     val sh = RoundedCornerShape(26.dp); val path = remember { Path() }; val fill = remember { Path() }
     Column(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(height).clip(sh).background(if (p.dark) Brush.verticalGradient(listOf(Color.Black.copy(0.34f), Color.Black.copy(0.20f))) else Brush.verticalGradient(listOf(p.text.copy(0.055f), p.text.copy(0.025f)))).border(1.dp, Brush.verticalGradient(listOf(Color.Black.copy(if (p.dark) 0.4f else 0.06f), Color.White.copy(if (p.dark) 0.16f else 0.9f))), sh)) { val wide = maxWidth
-            Canvas(Modifier.fillMaxSize().semantics { contentDescription = "The curve of the sound" }.then(if (!edit || tv) Modifier else Modifier.pointerInput(Unit) {
+            Canvas(Modifier.fillMaxSize().semantics { contentDescription = tr("The curve of the sound") }.then(if (!edit || tv) Modifier else Modifier.pointerInput(Unit) {
                 fun gain(y: Float) = ((size.height / 2 - y) / (size.height / 2 / 15f)).coerceIn(-12f, 12f).let { if (abs(it) < 0.5f) 0f else (it * 10).roundToInt() / 10f }
     fun hz(x: Float) = 20f * 1000f.pow((x / size.width).coerceIn(0f, 1f))
                 awaitEachGesture { val f = awaitFirstDown(); val o = f.position; val mid = size.height / 2f; val db = mid / 15f; val ring = now.parametric.indices.filter { now.parametric[it].type.ordinal < 3 }.minByOrNull { val b = now.parametric[it]; (Offset(size.width * log10(b.hz / 20f) / 3f, mid - b.gain * db) - o).getDistance() }?.takeIf { val b = now.parametric[it]; (Offset(size.width * log10(b.hz / 20f) / 3f, mid - b.gain * db) - o).getDistance() < 24.dp.toPx() }
@@ -222,8 +222,8 @@ private fun Scope(s: SoundSettings, height: Dp, edit: Boolean, band: (Int, Float
             if (edit) SoundSettings.HZ.forEachIndexed { i, h -> val g = s.sliders[i]; val w = wide * 0.1003f; Box(Modifier.padding(start = (wide * (log10(h / 20f) / 3f) - w / 2).coerceIn(0.dp, wide - w)).width(w).fillMaxHeight().onFocusChanged { if (it.isFocused) focus = i else if (focus == i) focus = -1 }.onPreviewKeyEvent { e -> val v = when (e.key) { Key.PageUp, Key.Equals, Key.ChannelUp -> 1f; Key.PageDown, Key.Minus, Key.ChannelDown -> -1f; Key.DirectionUp -> if ((!tv || grip) && now.sliders[i] < 12f) 1f else 0f; Key.DirectionDown -> if ((!tv || grip) && now.sliders[i] > -12f) -1f else 0f; else -> 0f }
                 // A remote only passes by until OK takes hold of a point.
                 if (tv && (e.key == Key.DirectionCenter || e.key == Key.Enter)) { if (e.type == KeyEventType.KeyUp) grip = !grip; true } else if (tv && grip && v == 0f && (e.key == Key.DirectionUp || e.key == Key.DirectionDown)) true else if (v != 0f) { if (e.type == KeyEventType.KeyDown) { set(i, (now.sliders[i] + v).coerceIn(-12f, 12f)); end() }; true } else false }.spotted().focusable()
-                .semantics { contentDescription = "${tone(h)} hertz"; progressBarRangeInfo = ProgressBarRangeInfo(g, -12f..12f); setProgress { set(i, it); end(); true } }) }
-            val at = if (hold >= 0) hold else focus; if (at >= 0) { val b = s.parametric.getOrNull(at - 10); val hz = b?.hz ?: SoundSettings.HZ[at.coerceAtMost(9)]; val g = b?.gain ?: s.sliders[at.coerceAtMost(9)]; Box(Modifier.align(Alignment.TopCenter).padding(9.dp).clip(CircleShape).background(Color.Black.copy(0.62f)).padding(horizontal = 13.dp, vertical = 6.dp)) { T("${tone(hz)} Hz   %+.1f dB".format(g) + (if (!tv) "" else if (grip) "   OK: done" else "   OK, then up and down"), Type.item.copy(fontSize = 13.sp, fontFeatureSettings = "tnum"), color = Color.White) } }
+                .semantics { contentDescription = tr("{0} hertz", tone(h)); progressBarRangeInfo = ProgressBarRangeInfo(g, -12f..12f); setProgress { set(i, it); end(); true } }) }
+            val at = if (hold >= 0) hold else focus; if (at >= 0) { val b = s.parametric.getOrNull(at - 10); val hz = b?.hz ?: SoundSettings.HZ[at.coerceAtMost(9)]; val g = b?.gain ?: s.sliders[at.coerceAtMost(9)]; Box(Modifier.align(Alignment.TopCenter).padding(9.dp).clip(CircleShape).background(Color.Black.copy(0.62f)).padding(horizontal = 13.dp, vertical = 6.dp)) { T("${tone(hz)} Hz   %+.1f dB".format(g) + (if (!tv) "" else "   " + if (grip) tr("OK: done") else tr("OK, then up and down")), Type.item.copy(fontSize = 13.sp, fontFeatureSettings = "tnum"), color = Color.White) } }
         }
         Layout({ SoundSettings.HZ.forEach { T(tone(it), Type.tag.copy(letterSpacing = 0.sp), color = p.faint) } }, Modifier.fillMaxWidth().padding(top = 6.dp).clearAndSetSemantics { }) { l, c -> val x = l.map { it.measure(Constraints()) }; layout(c.maxWidth, x.maxOf { it.height }) { x.forEachIndexed { i, q -> q.place((c.maxWidth * log10(SoundSettings.HZ[i] / 20f) / 3f - q.width / 2f).roundToInt().coerceIn(0, (c.maxWidth - q.width).coerceAtLeast(0)), 0) } } }
     }
@@ -233,21 +233,21 @@ private fun Scope(s: SoundSettings, height: Dp, edit: Boolean, band: (Int, Float
 @Composable private fun Curves(s: SoundSettings, side: Dp, pick: (List<Float>) -> Unit) { val p = paint; val l = Presets.equaliser.entries.toList(); val at = l.indexOfFirst { it.value == s.sliders }; val st = rememberLazyListState(); val sh = RoundedCornerShape(22.dp)
     LaunchedEffect(at) { if (at >= 0 && st.layoutInfo.visibleItemsInfo.let { v -> v.isNotEmpty() && v.none { it.index == at && it.offset >= 0 && it.offset + it.size <= st.layoutInfo.viewportEndOffset } }) st.animateScrollToItem(at) }
     LazyRow(Modifier.padding(vertical = 10.dp).focusGroup().grab(st, true), st, PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(9.dp)) { items(l.size) { i -> val on = i == at; val lit = animateFloatAsState(if (on) 1f else 0f, tween(220), label = "curve"); val v = l[i].value
-        Column(Modifier.width(104.dp).tap(sh, role = Role.RadioButton, label = l[i].key) { pick(v) }.semantics { selected = on }.pane(sh, lit.value).padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.width(104.dp).tap(sh, role = Role.RadioButton, label = tr(l[i].key)) { pick(v) }.semantics { selected = on }.pane(sh, lit.value).padding(horizontal = 12.dp, vertical = 10.dp)) {
             Canvas(Modifier.fillMaxWidth().height(34.dp)) { val mid = size.height / 2; val k = mid / 7f
                 fun x(n: Int) = size.width * n / (v.size - 1)
                 fun y(n: Int) = mid - v[n].coerceIn(-6.5f, 6.5f) * k
                 val a = Path().apply { moveTo(0f, y(0)); for (n in 1 until v.size) { val h = (x(n) + x(n - 1)) / 2; cubicTo(h, y(n - 1), h, y(n), x(n), y(n)) } }
                 val f = Path().apply { addPath(a); lineTo(size.width, mid); lineTo(0f, mid); close() }; drawLine(p.text.copy(0.14f), Offset(0f, mid), Offset(size.width, mid)); drawPath(f, Brush.horizontalGradient(listOf(p.glow.copy(0.34f), p.second.copy(0.34f)))); drawPath(a, if (on) SolidColor(p.text) else SolidColor(p.text.copy(0.62f)), style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) }
-            Spacer(Modifier.height(7.dp)); T(l[i].key, Type.item.copy(fontSize = 13.5.sp)) } } } }
+            Spacer(Modifier.height(7.dp)); T(tr(l[i].key), Type.item.copy(fontSize = 13.5.sp)) } } } }
 
 /** Ten faders of glass. A hand may sweep across all of them in one movement and draws the curve as it goes. */
 @Composable private fun Faders(s: SoundSettings, change: (Int, Float) -> Unit, done: () -> Unit, flat: () -> Unit) { val p = paint; val app = LocalApp.current; val n = SoundSettings.HZ.size; val set by rememberUpdatedState(change); val end by rememberUpdatedState(done); var hold by remember { mutableIntStateOf(-1) }; var over by remember { mutableIntStateOf(-1) }
     val v = s.sliders.mapIndexed { i, g -> animateFloatAsState(g, if (hold >= 0) spring(1f, 5000f) else spring(0.78f, 380f), label = "fader") }
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).pane(RoundedCornerShape(28.dp)).padding(horizontal = 10.dp, vertical = 14.dp)) {
-        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { T("10-band EQ", Type.item.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), Modifier.weight(1f)); if (s.sliders.any { it != 0f }) Pill("Flat", Icons.Rounded.RestartAlt, onClick = flat) else Spacer(Modifier.height(36.dp)) }
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { T(tr("10-band EQ"), Type.item.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), Modifier.weight(1f)); if (s.sliders.any { it != 0f }) Pill(tr("Flat"), Icons.Rounded.RestartAlt, onClick = flat) else Spacer(Modifier.height(36.dp)) }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).clearAndSetSemantics { }) { s.sliders.forEachIndexed { i, g -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { T(if (g == 0f) "0" else "%+.0f".format(g), Type.small.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"), color = if (i == hold) p.text else if (g == 0f) p.faint else p.accent) } } }
-        Canvas(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(176.dp).semantics { contentDescription = "Ten faders" }.pointerInput(Unit) {
+        Canvas(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(176.dp).semantics { contentDescription = tr("Ten faders") }.pointerInput(Unit) {
             val pad = 13.dp.toPx()
             fun at(x: Float) = (x / size.width * n).toInt().coerceIn(0, n - 1)
             fun gain(y: Float) = ((size.height / 2f - y) / (size.height / 2f - pad).coerceAtLeast(1f) * 12f).coerceIn(-12f, 12f).let { if (abs(it) < 0.6f) 0f else (it * 2).roundToInt() / 2f }
@@ -284,15 +284,15 @@ private fun Dial(name: String, about: String, value: Float, from: Float, modifie
             val k = r * 0.70f; drawCircle(Brush.radialGradient(listOf(Color.Black.copy(if (p.dark) 0.55f else 0.22f), Color.Transparent), c + Offset(0f, 5.dp.toPx()), k * 1.28f), k * 1.28f, c + Offset(0f, 5.dp.toPx()))
             val top = if (p.dark) Color(0xFF4B4A53) else p.card; val low = if (p.dark) Color(0xFF17161B) else lerp(p.card, p.text, .16f); drawCircle(Brush.linearGradient(listOf(top, low), Offset(c.x - k * 0.5f, c.y - k), Offset(c.x + k * 0.5f, c.y + k)), k, c); drawCircle(Brush.verticalGradient(listOf(Color.White.copy(if (p.dark) 0.42f else 1f), Color.Black.copy(if (p.dark) 0.35f else 0.10f)), c.y - k, c.y + k), k - 0.5.dp.toPx(), c, style = Stroke(1.dp.toPx())); drawCircle(Brush.linearGradient(listOf(low, top), Offset(c.x, c.y - k), Offset(c.x, c.y + k)), k * 0.80f, c, alpha = 0.55f)
             val g = (135f + share) * PI.toFloat() / 180; val dir = Offset(cos(g), sin(g)); drawLine(if (p.dark) Color.White else p.accent, c + dir * (k * 0.48f), c + dir * (k * 0.86f), 3.2.dp.toPx(), StrokeCap.Round); if (focus) drawCircle(p.text, k + 2.dp.toPx(), c, style = Stroke(1.5.dp.toPx())) }
-        T(name, Type.item.copy(fontSize = 14.sp)); T(if (from < 0 && value != 0f) "%+d %%".format((value * 100).roundToInt()) else if (value == 0f) "Off" else "${(value * 100).roundToInt()} %", Type.small.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"), color = if (value == 0f) p.faint else p.accent) } }
+        T(name, Type.item.copy(fontSize = 14.sp)); T(if (from < 0 && value != 0f) "%+d %%".format((value * 100).roundToInt()) else if (value == 0f) tr("Off") else "${(value * 100).roundToInt()} %", Type.small.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"), color = if (value == 0f) p.faint else p.accent) } }
 
 @Composable
 private fun BandView(b: EqBand, move: (EqBand) -> Unit, done: () -> Unit, remove: () -> Unit) { val change = { x: EqBand -> move(x); done() }
-    val menu = LocalMenu.current; val names = listOf("Bell", "Low shelf", "High shelf", "Low pass", "High pass")
+    val menu = LocalMenu.current; val names = listOf(tr("Bell"), tr("Low shelf"), tr("High shelf"), tr("Low pass"), tr("High pass"))
     Column(Modifier.padding(vertical = 6.dp).pane(RoundedCornerShape(28.dp)).padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Pill(names[b.type.ordinal], Icons.Rounded.UnfoldMore) { menu(Menu.Pick("Shape", names, b.type.ordinal) { change(b.copy(type = BandType.entries[it])) }) }; Spacer(Modifier.weight(1f)); RoundB(Icons.Rounded.Close, "Remove the band", 40.dp, 20.dp, paint.soft, onClick = remove) }
-        Knob("Frequency", "${b.hz.roundToInt()} Hz", log10(b.hz), log10(20f)..log10(20_000f), step = 0.05f) { change(b.copy(hz = 10f.pow(it))) }
-        if (b.type.ordinal < 3) Knob("Gain", "%+.1f dB".format(b.gain), b.gain, -15f..15f, 0f, 0.5f) { change(b.copy(gain = it)) }
+        Row(verticalAlignment = Alignment.CenterVertically) { Pill(names[b.type.ordinal], Icons.Rounded.UnfoldMore) { menu(Menu.Pick(tr("Shape"), names, b.type.ordinal) { change(b.copy(type = BandType.entries[it])) }) }; Spacer(Modifier.weight(1f)); RoundB(Icons.Rounded.Close, tr("Remove the band"), 40.dp, 20.dp, paint.soft, onClick = remove) }
+        Knob(tr("Frequency"), tr("{0} Hz", b.hz.roundToInt()), log10(b.hz), log10(20f)..log10(20_000f), step = 0.05f) { change(b.copy(hz = 10f.pow(it))) }
+        if (b.type.ordinal < 3) Knob(tr("Gain"), "%+.1f dB".format(b.gain), b.gain, -15f..15f, 0f, 0.5f) { change(b.copy(gain = it)) }
         Knob("Q", "%.2f".format(b.q), b.q, 0.2f..8f, step = 0.1f) { change(b.copy(q = it)) }
     }
 }
@@ -301,13 +301,13 @@ private fun BandView(b: EqBand, move: (EqBand) -> Unit, done: () -> Unit, remove
 fun HeadphonePicker(close: () -> Unit) {
     val app = LocalApp.current; var q by remember { mutableStateOf("") }; val all = load("autoeq", 24 * 60) { AutoEq.all() }; val sc = rememberCoroutineScope(); var busy by remember { mutableStateOf<String?>(null) }; val p = paint
     Column(Modifier.fillMaxHeight()) {
-        Column(Modifier.padding(horizontal = 24.dp)) { T("Your headphones", Type.head, Modifier.padding(vertical = 8.dp)); Field(q, "Brand or model", Modifier.fillMaxWidth()) { q = it }; Spacer(Modifier.height(10.dp)) }
+        Column(Modifier.padding(horizontal = 24.dp)) { T(tr("Your headphones"), Type.head, Modifier.padding(vertical = 8.dp)); Field(q, tr("Brand or model"), Modifier.fillMaxWidth()) { q = it }; Spacer(Modifier.height(10.dp)) }
         when (val s = all.state.value) {
             Load.Busy -> Busy(); is Load.Failed -> Sorry(s.why) { all.again() }
             is Load.Done -> { val words = q.lowercase().split(' ').filter { it.isNotEmpty() }; val hits = remember(q, s.v) { s.v.asSequence().filter { x -> val n = x.name.lowercase(); words.all { it in n } }.take(80).toList() }
                 Rows(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) { items(hits.size) { i -> val h = hits[i]
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).tap(RoundedCornerShape(14.dp), sink = 0.98f) { busy = h.path; sc.launch { runCatching { AutoEq.load(h) }.also { ensureActive() }.onSuccess { c -> app.library.sound { it.copy(headphones = c, on = true) }; app.library.keepCurve(c); app.say("Tuned to ${h.name}"); close() }.onFailure { app.say("That didn't load"); busy = null } } }.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(h.name, Type.item); T("Measured by ${h.by}", Type.small, color = p.soft) }; if (busy == h.path) CircularProgressIndicator(Modifier.size(20.dp), p.accent, strokeWidth = 2.dp) } }
-                    if (hits.isEmpty()) item { Sorry("Nobody has measured these yet", Icons.Rounded.HeadsetOff, null) } } }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).tap(RoundedCornerShape(14.dp), sink = 0.98f) { busy = h.path; sc.launch { runCatching { AutoEq.load(h) }.also { ensureActive() }.onSuccess { c -> app.library.sound { it.copy(headphones = c, on = true) }; app.library.keepCurve(c); app.say(tr("Tuned to {0}", h.name)); close() }.onFailure { app.say(tr("That didn't load")); busy = null } } }.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(h.name, Type.item); T(tr("Measured by {0}", h.by), Type.small, color = p.soft) }; if (busy == h.path) CircularProgressIndicator(Modifier.size(20.dp), p.accent, strokeWidth = 2.dp) } }
+                    if (hits.isEmpty()) item { Sorry(tr("Nobody has measured these yet"), Icons.Rounded.HeadsetOff, null) } } }
         }
     }
 }

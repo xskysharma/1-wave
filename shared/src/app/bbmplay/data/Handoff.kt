@@ -33,7 +33,7 @@ class Handoff(private val dir: File, private val host: Inet4Address? = where(), 
     }
     fun close() { runCatching { socket?.close() }; socket = null }
 
-    private fun line(s: InputStream): String { val b = StringBuilder(); while (true) { val c = s.read(); if (c < 0 || c == '\n'.code) return b.toString().trimEnd('\r'); if (b.length > 4096) throw java.io.IOException("too long"); b.append(c.toChar()) } }
+    private fun line(s: InputStream): String { val b = StringBuilder(); while (true) { val c = s.read(); if (c < 0 || c == '\n'.code) return b.toString().trimEnd('\r'); if (b.length > 4096) throw java.io.IOException(tr("too long")); b.append(c.toChar()) } }
     private fun answer(c: Socket, status: String, body: String, type: String = "text/plain") {
         val b = body.toByteArray()
         c.getOutputStream().apply { write("HTTP/1.1 $status\r\nContent-Type: $type; charset=utf-8\r\nContent-Length: ${b.size}\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n".toByteArray()); write(b); flush() }
@@ -42,24 +42,24 @@ class Handoff(private val dir: File, private val host: Inet4Address? = where(), 
         val s = c.getInputStream().buffered(); val ask = line(s).split(' '); val head = HashMap<String, String>()
         while (true) { val l = line(s); if (l.isEmpty()) break; if (head.size >= 64) return; head[l.substringBefore(':').trim().lowercase()] = l.substringAfter(':').trim() }
         // Another site that points its own name at this address is not let in.
-        if (head["host"] != address?.removePrefix("http://")) return answer(c, "403 Forbidden", "Open the address that the television shows.")
+        if (head["host"] != address?.removePrefix("http://")) return answer(c, "403 Forbidden", tr("Open the address that the television shows."))
         when {
             ask.getOrNull(0) == "GET" && ask.getOrNull(1) == "/" -> answer(c, "200 OK", PAGE, "text/html")
             // One after the other: there is one file to write to, and wrong codes are counted.
             ask.getOrNull(0) == "POST" && ask.getOrNull(1) == "/send" -> synchronized(this) {
                 if (wrong >= 8) return
                 // A header of its own: a form on a foreign page can't send one.
-                if (!MessageDigest.isEqual(head["x-code"].orEmpty().toByteArray(), code.toByteArray())) { answer(c, "403 Forbidden", "That is not the code on the television."); if (++wrong >= 8) close(); return }
-                val size = head["content-length"]?.toLongOrNull() ?: return answer(c, "411 Length Required", "Nothing was sent.")
-                if (size !in 1..MAX) return answer(c, "413 Too Large", "This file is too large. Unpack it and send the playlist file inside.")
+                if (!MessageDigest.isEqual(head["x-code"].orEmpty().toByteArray(), code.toByteArray())) { answer(c, "403 Forbidden", tr("That is not the code on the television.")); if (++wrong >= 8) close(); return }
+                val size = head["content-length"]?.toLongOrNull() ?: return answer(c, "411 Length Required", tr("Nothing was sent."))
+                if (size !in 1..MAX) return answer(c, "413 Too Large", tr("This file is too large. Unpack it and send the playlist file inside."))
                 val name = head["x-name"]?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }?.substringAfterLast('/')?.take(200)
-                if (name == null && size > 1_000_000) return answer(c, "413 Too Large", "Send a long list as a file.")
+                if (name == null && size > 1_000_000) return answer(c, "413 Too Large", tr("Send a long list as a file."))
                 dir.mkdirs(); val f = File(dir, "handoff.bin"); var left = size; val b = ByteArray(65536)
                 f.outputStream().use { o -> while (left > 0) { val n = s.read(b, 0, minOf(b.size.toLong(), left).toInt()); if (n < 0) throw java.io.EOFException(); o.write(b, 0, n); left -= n } }
                 if (name == null) { val t = f.readText(); f.delete(); link(t) } else file(Picked(name) { f.inputStream() })
-                answer(c, "200 OK", "Sent. Look at the television.")
+                answer(c, "200 OK", tr("Sent. Look at the television."))
             }
-            else -> answer(c, "404 Not Found", "Nothing here.")
+            else -> answer(c, "404 Not Found", tr("Nothing here."))
         }
     }
 

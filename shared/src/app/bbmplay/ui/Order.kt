@@ -13,7 +13,7 @@ import app.bbmplay.data.*
 // One way to put songs in order, for every list of the user's own. The library keeps what was chosen for each list.
 
 /** The orders a list of songs can stand in. The names are kept in the library file. */
-internal enum class Order(val label: String) { Own("List order"), Added("Newest"), Title("Title"), Artist("Artist"), Album("Album"), Length("Longest"), Plays("Most played") }
+internal enum class Order(val label: String) { Own(word("List order")), Added(word("Newest")), Title(word("Title")), Artist(word("Artist")), Album(word("Album")), Length(word("Longest")), Plays(word("Most played")) }
 
 /** For lists that stand with the newest song first, and for playlists, which have an order of their own. */
 internal val datedOrders = Order.entries - Order.Own
@@ -47,8 +47,8 @@ internal fun orderOf(d: LibraryData, key: String, orders: List<Order>): Order = 
 /** Says how a list is sorted, and changes it. It looks and works the same everywhere. */
 @Composable internal fun SortKey(orders: List<String>, order: Int, modifier: Modifier = Modifier, onOrder: (Int) -> Unit) { val menu = LocalMenu.current
     // On a television nothing lies beside it: Right stays here, instead of on to another row.
-    Box(if (LocalForm.current == Form.Tv) modifier.lane().focusGroup() else modifier) { Row(Modifier.height(44.dp).tap(CircleShape, label = "Sorted by ${orders[order]}. Change the order") { menu(Menu.Pick("Sort by", orders, order, run = onOrder)) }.padding(start = 14.dp, end = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Box(if (LocalForm.current == Form.Tv) modifier.lane().focusGroup() else modifier) { Row(Modifier.height(44.dp).tap(CircleShape, label = tr("Sorted by {0}. Change the order", orders[order])) { menu(Menu.Pick(tr("Sort by"), orders, order, run = onOrder)) }.padding(start = 14.dp, end = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         T(orders[order], Type.item.copy(fontSize = 14.5.sp), color = paint.soft); Ic(Icons.Rounded.UnfoldMore, 18.dp, paint.soft) } } }
 /** The same for a list of songs whose order is remembered under [key]. */
 @Composable internal fun SongSort(key: String, orders: List<Order>, order: Order, modifier: Modifier = Modifier) { val app = LocalApp.current
-    SortKey(orders.map { it.label }, orders.indexOf(order).coerceAtLeast(0), modifier) { app.library.order(key, orders[it].name.takeIf { n -> n != orders[0].name }) } }
+    SortKey(orders.map { tr(it.label) }, orders.indexOf(order).coerceAtLeast(0), modifier) { app.library.order(key, orders[it].name.takeIf { n -> n != orders[0].name }) } }
