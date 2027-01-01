@@ -5,7 +5,7 @@ It is built with these components. Their licences follow below.
 GNU General Public License 3
   NewPipe Extractor (https://github.com/TeamNewPipe/NewPipeExtractor)
   youtubedl-android, Android only (https://github.com/yausername/youtubedl-android)
-  tinyasr, Windows and Linux only, and the voice pack it reads (https://github.com/dkaraush/tinyasr), trained mainly on YODAS (CC BY 3.0)
+  tinyasr, on computers only, and the voice pack it reads (https://github.com/dkaraush/tinyasr), trained mainly on YODAS (CC BY 3.0)
 
 GNU Lesser General Public License 3
   FFmpeg n9.0.3 (https://ffmpeg.org), built from its own source for sound, and on computers for the pictures of music videos (VP9, H.264): packaging/sound.sh has the source and every option

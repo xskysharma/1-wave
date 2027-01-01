@@ -55,6 +55,20 @@ def icon(n):
     k = side / (TILE[2] - TILE[0]); g = k * (1.16 if n <= 24 else 1.08 if n <= 48 else 1.0)  # it stands a little to the right of the middle, as drawn
     return draw(n, n, g, n / 2 + (7.5 * k if n > 48 else 0), n / 2 - (4 * k if n > 48 else 0), side, n > 20, 0.238, n > 48)
 
+def mac(n):
+    """The square as the Dock wants it: a tenth of the picture stays free on every side."""
+    side = n * 824 / 1024; k = side / (TILE[2] - TILE[0])
+    return draw(n, n, k * (1.08 if n <= 32 else 1.0), n / 2 + 7.5 * k, n / 2 - 4 * k, side, n > 32, 0.238, n > 64)
+
+def icns(to):
+    """An .icns is a row of named PNGs. Every size is drawn for itself; the names say which screen it is for."""
+    import io, struct
+    def png(n): b = io.BytesIO(); mac(n).save(b, 'PNG', optimize=True); return b.getvalue()
+    pics = {n: png(n) for n in (16, 32, 64, 128, 256, 512, 1024)}
+    parts = [(b'icp4', 16), (b'icp5', 32), (b'ic11', 32), (b'ic12', 64), (b'ic07', 128), (b'ic13', 256), (b'ic08', 256), (b'ic14', 512), (b'ic09', 512), (b'ic10', 1024)]
+    body = b''.join(k + struct.pack('>I', len(pics[n]) + 8) + pics[n] for k, n in parts)
+    open(to, 'wb').write(b'icns' + struct.pack('>I', len(body) + 8) + body)
+
 def place(d, s, dx, dy): return re.sub(r'(-?[\d.]+) (-?[\d.]+)', lambda m: f'{float(m[1])*s+dx:.2f},{float(m[2])*s+dy:.2f}', d)
 
 if __name__ == '__main__':
@@ -63,6 +77,7 @@ if __name__ == '__main__':
     # Every size is drawn for itself, not shrunk.
     sizes = (256, 128, 64, 48, 40, 32, 24, 20, 16); pics = [icon(n) for n in sizes]
     pics[0].save(P + 'desktop/icons/1-wave.ico', sizes=[(n, n) for n in sizes], append_images=pics[1:])
+    icns(P + 'desktop/icons/1-wave.icns')
     R = P + 'android/src/main/res/'; icon(288).save(R + 'drawable-nodpi/ic_badge.webp', lossless=True)
     # Android cuts the shape itself: 108 dp, of which the middle 66 always show.
     X = '<vector xmlns:android="http://schemas.android.com/apk/res/android"'; s = 51 / 509; dx, dy = 54 - 634.5 * s, 54 - 466.5 * s

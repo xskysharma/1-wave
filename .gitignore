@@ -9,3 +9,7 @@ keystore/
 __pycache__/
 # Built by the workflow from packaging/sound.sh
 android/src/main/jniLibs/
+# Made on a Mac by the steps in the README
+/tools-mac/
+/app/
+/dist/

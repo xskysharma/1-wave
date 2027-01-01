@@ -16,15 +16,15 @@ import java.io.File
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-/** Windows and Linux. */
+/** Windows, macOS and Linux. */
 class Desk(override val dir: File = home(), override val cache: File = cacheHome()) : Platform {
     companion object {
-        val windows = System.getProperty("os.name").startsWith("Windows")
+        val windows = System.getProperty("os.name").startsWith("Windows"); val mac = System.getProperty("os.name").startsWith("Mac")
         private val user = System.getProperty("user.home")
         /** What the app kept under its first name comes along. */
         private fun moved(to: File, old: String): File { val was = File(to.parentFile, old); if (!to.exists() && was.isDirectory) { to.parentFile.mkdirs(); was.renameTo(to) }; return to }
-        fun home() = if (windows) File(System.getenv("APPDATA") ?: user, "1-wave").let { moved(it, "BBM-play") } else File(System.getenv("XDG_DATA_HOME")?.ifEmpty { null } ?: "$user/.local/share", "1-wave").let { moved(it, "bbm-play") }
-        fun cacheHome() = if (windows) File(System.getenv("LOCALAPPDATA") ?: user, "1-wave/cache") else File(System.getenv("XDG_CACHE_HOME")?.ifEmpty { null } ?: "$user/.cache", "1-wave")
+        fun home() = if (mac) Mac.home else if (windows) File(System.getenv("APPDATA") ?: user, "1-wave").let { moved(it, "BBM-play") } else File(System.getenv("XDG_DATA_HOME")?.ifEmpty { null } ?: "$user/.local/share", "1-wave").let { moved(it, "bbm-play") }
+        fun cacheHome() = if (mac) Mac.cache else if (windows) File(System.getenv("LOCALAPPDATA") ?: user, "1-wave/cache") else File(System.getenv("XDG_CACHE_HOME")?.ifEmpty { null } ?: "$user/.cache", "1-wave")
         /** Files that travel with the app. */
         val parts: File? = System.getProperty("bbmplay.parts")?.let(::File)?.takeIf { it.isDirectory }
         val ffmpeg: String = parts?.let { File(it, if (windows) "ffmpeg.exe" else "ffmpeg") }?.takeIf { it.exists() }?.path ?: "ffmpeg"
@@ -47,7 +47,7 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     override fun wide(on: Boolean) { wider?.invoke(on) }
     override val films = listOf("VP9", "H264")
     @androidx.compose.runtime.Composable override fun Film(show: Cinema.Show, modifier: androidx.compose.ui.Modifier, ready: () -> Unit) = FilmScreen(ffmpeg, show, modifier, ready)
-    override fun open(url: String) { runCatching { if (windows) ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start() else ProcessBuilder("xdg-open", url).start() } }
+    override fun open(url: String) { if (mac) return Mac.open(url); runCatching { if (windows) ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start() else ProcessBuilder("xdg-open", url).start() } }
     override val floats get() = true
     var small by androidx.compose.runtime.mutableStateOf(false)
     override fun float() { small = true }
@@ -70,35 +70,35 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     @androidx.compose.runtime.Composable override fun Moving(file: File, modifier: androidx.compose.ui.Modifier) = MovingPicture(file, modifier)
     override fun saveText(name: String, text: String, done: (Boolean) -> Unit) { val f = ask("Save", FileDialog.SAVE, name) ?: return; done(runCatching { f.writeText(text) }.isSuccess) }
     /** The system's own window for choosing a folder; the plain one of Java only where there is no other. */
-    override fun pickFolder(done: (String) -> Unit) { val w = window; val hand = if (windows && w != null) com.sun.jna.Native.getComponentPointer(w) else null
+    override fun pickFolder(done: (String) -> Unit) { val w = window; if (mac) { javax.swing.SwingUtilities.invokeLater { Mac.folder(w, "Choose a folder", music())?.let { done(it.path) } }; return }; val hand = if (windows && w != null) com.sun.jna.Native.getComponentPointer(w) else null
         Thread({ val got: File? = runCatching { if (windows) FolderPick.ask(hand, "Choose a folder") else zenity() }.getOrElse { null.also { _ -> javax.swing.SwingUtilities.invokeLater { val c = javax.swing.JFileChooser(music()).apply { fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY; dialogTitle = "Choose a folder" }; if (c.showOpenDialog(w) == javax.swing.JFileChooser.APPROVE_OPTION) done(c.selectedFile.path) } } }
             if (got != null) javax.swing.SwingUtilities.invokeLater { done(got.path) } }, "folder").apply { isDaemon = true; start() } }
     private fun zenity(): File? { for (c in listOf(listOf("zenity", "--file-selection", "--directory", "--title=Choose a folder", "--filename=${music().path}/"), listOf("kdialog", "--getexistingdirectory", music().path, "--title", "Choose a folder"))) { val p = try { ProcessBuilder(c).redirectError(ProcessBuilder.Redirect.DISCARD).start() } catch (_: java.io.IOException) { continue }; val s = p.inputStream.bufferedReader().readText().trim(); return if (p.waitFor() == 0 && s.isNotEmpty()) File(s) else null }; throw java.io.IOException("No folder window") }
-    private fun music(): File { if (!windows) runCatching { ProcessBuilder("xdg-user-dir", "MUSIC").start().inputStream.bufferedReader().readText().trim().ifEmpty { null }?.let { val f = File(it); if (f.path != user) return f } }; return File(user, "Music") }
+    private fun music(): File { if (!windows && !mac) runCatching { ProcessBuilder("xdg-user-dir", "MUSIC").start().inputStream.bufferedReader().readText().trim().ifEmpty { null }?.let { val f = File(it); if (f.path != user) return f } }; return File(user, "Music") }
 
     // ---- own files
     override fun orderKeys(keys: List<String>): IntArray? = LocalOrder.sort(keys)
     private val files = OwnFiles(cache) { a, f -> ProcessBuilder(listOf(ffmpeg) + a).apply { f?.let { redirectInput(it) } }.start() }
     override suspend fun ownMusic(folders: List<String>): List<Track> = scanMusic(folders, true)
-    override suspend fun scanMusic(folders: List<String>, includeDefault: Boolean): List<Track> { val l = withContext(Dispatchers.IO) { beside.clear(); ((if (includeDefault) listOf(music()) else emptyList()) + folders.map(::File)).distinct().filter { it.isDirectory }.flatMap { r -> r.walkTopDown().maxDepth(12).onEnter { !it.name.startsWith(".") }.filter { it.isFile && it.extension.lowercase() in Formats.all }.take(50_000).toList() }.distinctBy { it.path }.map(::found) }; return files.read(l, "own.json") }
+    override suspend fun scanMusic(folders: List<String>, includeDefault: Boolean): List<Track> { val l = withContext(Dispatchers.IO) { beside.clear(); ((if (includeDefault) listOf(music()) else emptyList()) + folders.map(::File)).distinct().filter { it.isDirectory }.flatMap { r -> r.walkTopDown().maxDepth(12).onEnter { !it.name.startsWith(".") && !(mac && Mac.closed(it)) }.filter { it.isFile && it.extension.lowercase() in Formats.all }.take(50_000).toList() }.distinctBy { it.path }.map(::found) }; return files.read(l, "own.json") }
     private val beside = java.util.concurrent.ConcurrentHashMap<String, String>()
     private fun found(f: File) = OwnFiles.Found(f.path, f.name, f.lastModified(), { f.path }, beside.getOrPut(f.parent) { f.parentFile.listFiles { x -> x.extension.lowercase() in listOf("jpg", "jpeg", "png") }?.minByOrNull { if (Regex("cover|folder|front", RegexOption.IGNORE_CASE).containsMatchIn(it.name)) 0 else 1 }?.toURI()?.toString().orEmpty() }.ifEmpty { null }, open = { f.inputStream() })
     internal fun read(f: File): Track = files.one(found(f))
 
     private fun place(id: String) = if (id.isEmpty()) File(music(), "1-wave") else File(id)
     override fun places(): List<Place> { val l = mutableListOf(Place("", "Music/1-wave", place("").path, room(place("")))); File(user, "Downloads").takeIf { it.isDirectory }?.let { val f = File(it, "1-wave"); l += Place(f.path, "Downloads/1-wave", f.path, room(f)) }
-        val drives = if (windows) File.listRoots().filter { !it.path.startsWith(System.getenv("SystemDrive") ?: "C:", true) } else listOf("/media/${System.getProperty("user.name")}", "/run/media/${System.getProperty("user.name")}").flatMap { File(it).listFiles()?.toList().orEmpty() }
+        val drives = if (mac) Mac.drives() else if (windows) File.listRoots().filter { !it.path.startsWith(System.getenv("SystemDrive") ?: "C:", true) } else listOf("/media/${System.getProperty("user.name")}", "/run/media/${System.getProperty("user.name")}").flatMap { File(it).listFiles()?.toList().orEmpty() }
         drives.filter { it.isDirectory && it.totalSpace > 0 && it.canWrite() }.forEach { val f = File(it, "1-wave"); l += Place(f.path, if (windows) "Drive ${it.path.take(2)}" else it.name, f.path, it.usableSpace) }; return l }
     private fun room(f: File): Long { var x: File? = f; while (x != null && !x.exists()) x = x.parentFile; return x?.usableSpace ?: -1 }
     override fun placed(id: String) = places().firstOrNull { it.id == id } ?: File(id).let { Place(id, it.name.ifEmpty { id }, it.path, room(it)) }
     override val picksPlace get() = true; override val reveals get() = true
-    override fun reveal(file: String?, place: String) { val f = file?.let(::File)?.takeIf { it.exists() }; val d = f?.parentFile ?: place(place).apply { mkdirs() }; Thread { runCatching { if (windows) (if (f != null) ProcessBuilder("explorer.exe", "/select,${f.path}") else ProcessBuilder("explorer.exe", d.path)).start()
+    override fun reveal(file: String?, place: String) { val f = file?.let(::File)?.takeIf { it.exists() }; val d = f?.parentFile ?: place(place).apply { mkdirs() }; if (mac) return Mac.reveal(f, d); Thread { runCatching { if (windows) (if (f != null) ProcessBuilder("explorer.exe", "/select,${f.path}") else ProcessBuilder("explorer.exe", d.path)).start()
         else if (f == null || ProcessBuilder("dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems", "array:string:${f.toURI().toString().replaceFirst("file:/", "file:///").replace(",", "%2C")}", "string:").redirectErrorStream(true).start().let { it.inputStream.readBytes(); it.waitFor() } != 0) ProcessBuilder("xdg-open", d.path).start() } }.start() }
     /** The bar on the app's button in the taskbar or the dock, and a word when all has arrived. */
     var dock: ((Loading?) -> Unit)? = null; var notes: ((String, String) -> Unit)? = null; private val bar by lazy { runCatching { java.awt.Taskbar.getTaskbar().takeIf { it.isSupported(java.awt.Taskbar.Feature.PROGRESS_VALUE_WINDOW) } }.getOrNull() }
-    override fun loading(l: Loading?) { val w = window; if (w != null) bar?.let { b -> runCatching { if (l == null || l.left == 0 && !l.paused) b.setWindowProgressState(w, java.awt.Taskbar.State.OFF) else { b.setWindowProgressState(w, if (l.paused) java.awt.Taskbar.State.PAUSED else java.awt.Taskbar.State.NORMAL); b.setWindowProgressValue(w, (l.share * 100).toInt().coerceIn(0, 100)) } } }; dock?.invoke(l) }
+    override fun loading(l: Loading?) { if (mac) return Mac.progress(l?.takeIf { it.left > 0 || it.paused }?.share); val w = window; if (w != null) bar?.let { b -> runCatching { if (l == null || l.left == 0 && !l.paused) b.setWindowProgressState(w, java.awt.Taskbar.State.OFF) else { b.setWindowProgressState(w, if (l.paused) java.awt.Taskbar.State.PAUSED else java.awt.Taskbar.State.NORMAL); b.setWindowProgressValue(w, (l.share * 100).toInt().coerceIn(0, 100)) } } }; dock?.invoke(l) }
     override fun loaded(last: Track, count: Int) { if (window?.isActive == true) return; val s = if (count > 1) "$count songs are on this computer" else "“${last.title}” is on this computer"
-        if (windows) notes?.invoke("Downloads", s) else Thread { runCatching { ProcessBuilder("notify-send", "-a", "1-wave", "-i", "1-wave", "Downloads", s).start() } }.start() }
+        if (mac) Mac.say("Downloads", s) else if (windows) notes?.invoke("Downloads", s) else Thread { runCatching { ProcessBuilder("notify-send", "-a", "1-wave", "-i", "1-wave", "Downloads", s).start() } }.start() }
 
     override suspend fun store(song: File, t: Track, codec: String, place: String): String {
         val lyrics = withTimeoutOrNull(8000) { runCatching { LyricsFinder.find(t) }.getOrNull() }
@@ -142,7 +142,7 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
         return f
     }
     private fun fetchReader(f: File): File? {
-        val arm = System.getProperty("os.arch") in listOf("aarch64", "arm64"); val name = if (windows) (if (arm) "yt-dlp_arm64.exe" else "yt-dlp.exe") else if (arm) "yt-dlp_linux_aarch64" else "yt-dlp_linux"; val at = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/"
+        val arm = System.getProperty("os.arch") in listOf("aarch64", "arm64"); val name = if (windows) (if (arm) "yt-dlp_arm64.exe" else "yt-dlp.exe") else if (mac) "yt-dlp_macos" else if (arm) "yt-dlp_linux_aarch64" else "yt-dlp_linux"; val at = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/"
         return runCatching {
             fun get(u: String) = Net.media.newCall(Net.request(u)).execute().use { r -> if (!r.isSuccessful) throw HttpError(r.code, u); r.body.bytes() }
             val want = String(get(at + "SHA2-256SUMS")).lines().first { it.endsWith("  $name") }.substringBefore(' '); val b = get(at + name)
@@ -158,10 +158,11 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
 
     // ---- updates
     private val image = System.getenv("APPIMAGE")
-    override fun updateFile(names: List<String>): String? { val arm = System.getProperty("os.arch") in listOf("aarch64", "arm64")
+    override fun updateFile(names: List<String>): String? { if (mac) return Mac.release(names); val arm = System.getProperty("os.arch") in listOf("aarch64", "arm64")
         return names.firstOrNull { n -> when { windows -> n.endsWith("-Setup.exe") && ("ARM64" in n) == arm; image != null -> n.endsWith(".AppImage"); else -> n.endsWith(".deb") } } }
     override fun install(file: File) {
         when {
+            mac -> Thread({ Mac.install(file) { kotlin.system.exitProcess(0) } }, "update").start()
             windows -> { ProcessBuilder(file.path, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH=1").start(); kotlin.system.exitProcess(0) }
             image != null -> { val t = File(image); val n = File("$image.new"); try { file.copyTo(n, true); n.setExecutable(true); if (!n.renameTo(t)) throw java.io.IOException("${t.parent} can't be written to") } catch (e: Exception) { n.delete(); throw e }; ProcessBuilder(t.path).start(); kotlin.system.exitProcess(0) }
             else -> Thread({ val ok = runCatching { ProcessBuilder("pkexec", "apt-get", "install", "-y", file.path).inheritIO().start().waitFor() == 0 }.getOrDefault(false); if (ok) { ProcessBuilder("/opt/1-wave/bin/1-wave").start(); kotlin.system.exitProcess(0) } else open(file.parent) }, "update").start()
@@ -178,6 +179,8 @@ internal object LocalOrder {
     private val library by lazy {
         runCatching {
             val name = System.mapLibraryName("wave_sort")
+            // On a Mac it lies signed inside the app: a copy unpacked elsewhere could be turned away.
+            System.getProperty("bbmplay.native")?.let { File(it, name) }?.takeIf { it.isFile }?.let { return@runCatching com.sun.jna.Native.load(it.path, SortLibrary::class.java) }
             val stream = LocalOrder::class.java.getResourceAsStream("/native/$name") ?: return@runCatching null
             val file = stream.use { src ->
                 val path = kotlin.io.path.createTempFile("wave-sort-", "-" + name).toFile()

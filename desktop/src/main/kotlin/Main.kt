@@ -108,6 +108,7 @@ private var instanceLock: java.nio.channels.FileLock? = null
 internal var main: Desk? = null
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 fun main(args: Array<String>) {
+    if (Desk.mac) Mac.prepare()
     System.setProperty("skiko.vsync.enabled", "true"); /* Room for a whole page of covers on the graphics chip: with less it lets go of pictures that are still in sight and sends them again and again. */ /* A chip without memory of its own takes it from the computer: half on a small one. */ val ram = if (Desk.windows) runCatching { com.sun.jna.platform.win32.WinBase.MEMORYSTATUSEX().also { com.sun.jna.platform.win32.Kernel32.INSTANCE.GlobalMemoryStatusEx(it) }.ullTotalPhys.toLong() }.getOrDefault(0L) else 0L; System.setProperty("skiko.gpu.resourceCacheLimit", "${(if (ram in 1..(10L shl 30)) 256L else 512L) shl 20}"); System.setProperty("awt.application.name", "1-wave"); System.setProperty("sun.awt.X11.XWMClass", "1-wave")
     runCatching { val f = Class.forName("sun.awt.X11.XToolkit").getDeclaredField("awtAppClassName"); f.isAccessible = true; f.set(null, "1-wave") }
     val desk = Desk(); desk.dir.mkdirs(); val words = Handed(desk.dir)
@@ -140,7 +141,9 @@ fun main(args: Array<String>) {
         }.collectAsState(app.player.state.value.playing)
         val tray = rememberTrayState()
         val title = q.current?.takeIf { playing }?.let { "${it.title} • ${it.artist}" } ?: "1-wave"; var life by remember { mutableIntStateOf(0) }; val falls = remember { ArrayDeque<Long>() }
-        fun quit() { runCatching { app.player.pause() }; runCatching { app.library.save() }; exitApplication() }; fun front() { shown = true; small = false; st.isMinimized = false; desk.window?.toFront() }
+        fun quit() { runCatching { app.player.pause() }; runCatching { app.library.save() }; exitApplication() }; fun front() { shown = true; small = false; st.isMinimized = false; if (Desk.mac) Mac.front(); desk.window?.toFront() }
+        // On a Mac an app stays in the Dock when its window is closed, and the music plays on; Command-Q ends it.
+        if (Desk.mac) LaunchedEffect(Unit) { Mac.answer({ front() }, { front(); app.nav.open = false; app.nav.go(Page.SettingsPage) }) { app.player.pause(); app.library.save() } }
         LaunchedEffect(Unit) { desk.notes = { a, b -> tray.sendNotification(Notification(a, b)) }; snapshotFlow { Triple(st.size, st.placement, st.position) }.collectLatest { (z, p, o) -> delay(600); if (st.isMinimized) return@collectLatest; if (p != WindowPlacement.Fullscreen) box.putBoolean("max", p == WindowPlacement.Maximized); if (p == WindowPlacement.Floating && z.isSpecified) { box.putInt("mw", z.width.value.toInt()); box.putInt("mh", z.height.value.toInt()); if (o.isSpecified) { box.putInt("mx", o.x.value.toInt()); box.putInt("my", o.y.value.toInt()) } } } }
         // The large window makes room for the small one, and waits in the taskbar.
         
@@ -150,11 +153,12 @@ fun main(args: Array<String>) {
         // A fault in one picture must never end the music: it is written down, and the window is drawn anew from the start page.
         val guard = remember { WindowExceptionHandlerFactory { w -> WindowExceptionHandler { e -> fault(desk, e); val now = System.currentTimeMillis(); falls.addLast(now); while (falls.isNotEmpty() && now - falls.first() > 20_000) falls.removeFirst(); if (falls.size > 4) { app.library.save(); kotlin.system.exitProcess(1) }; app.nav.studio = 0; app.light = true; app.nav.fresh(); life++ } } }
         CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides guard) { key(life) {
-            val closeWindow: () -> Unit = { quit() }
+            val closeWindow: () -> Unit = { if (Desk.mac) shown = false else quit() }
         val custom = remember { life == 0 && System.getenv("ONEWAVE_NATIVE_FRAME") != "1" && !System.getProperty("os.name").startsWith("Mac") }
         Window(closeWindow, st, shown, title, Mark, undecorated = custom, onKeyEvent = { app.nav.keys?.invoke(it) == true }) {
                 val look by remember { app.library.data.map { it.settings.look }.distinctUntilChanged() }.collectAsState(app.library.data.value.settings.look); val night = look.night(androidx.compose.foundation.isSystemInDarkTheme()); val frame = remember(look, night) { themePaint(look, night, false, null) }
                 if (!custom) LaunchedEffect(night) { bar(window, night) }
+                if (Desk.mac) { remember(window) { Mac.dress(window) }; MacMenu(app, playing, closeWindow, { st.isMinimized = true }) { small = true } }
                 LaunchedEffect(Unit) {
                     if (starting != null) {
                         repeat(3) { withFrameNanos { } }
@@ -175,6 +179,7 @@ fun main(args: Array<String>) {
                 CompositionLocalProvider(androidx.compose.ui.platform.LocalPlatformPrefetchScheduler provides Ahead, LocalAwake provides (shown && !st.isMinimized), LocalPaint provides frame) {
                 Column(Modifier.fillMaxSize()) {
                     if (custom && st.placement != WindowPlacement.Fullscreen) WaveTitle(st, title, night, appTypeface(app, app.library.data.collectAsState().value.settings.appFont), { Ways(app.nav, it) }, closeWindow)
+                    if (Desk.mac && st.placement != WindowPlacement.Fullscreen) MacTitle(title, night, appTypeface(app, app.library.data.collectAsState().value.settings.appFont))
                     Box(Modifier.fillMaxWidth().weight(1f)) { CompositionLocalProvider(LocalWays provides (custom && st.placement != WindowPlacement.Fullscreen)) { BbmApp(app) }; Opening(app) }
                 }
             }

@@ -17,11 +17,14 @@ import org.freedesktop.dbus.types.Variant
 object MediaKeys {
     /** Set by the window: brings it to the front. */
     var raise: () -> Unit = {}; var quit: () -> Unit = {}
-    /** Windows: the system's own media panel once there is a window; the plain keys only where that fails. */
-    fun panel(app: Bbm, w: java.awt.Window) { if (Desk.windows) Thread({ synchronized(this) { shown?.leave(); shown = null }; runCatching { val s = Smtc(app, w); s.follow(); synchronized(this) { shown = s }; note(app, "on") }.onFailure { note(app, it.stackTraceToString()); if (!plain) { plain = true; runCatching { windows(app) } } } }, "media-panel").apply { isDaemon = true; start() } }
+    /** Held here, as macOS calls into it for as long as the app runs. */
+    private var playing: NowPlaying? = null
+    /** Windows and macOS: the system's own media panel once there is a window; on Windows the plain keys only where that fails. */
+    fun panel(app: Bbm, w: java.awt.Window) { if (Desk.mac && playing == null) runCatching { NowPlaying(app).also { playing = it }.follow { note(app, it?.stackTraceToString() ?: "on") } }.onFailure { note(app, it.stackTraceToString()) }
+        if (Desk.windows) Thread({ synchronized(this) { shown?.leave(); shown = null }; runCatching { val s = Smtc(app, w); s.follow(); synchronized(this) { shown = s }; note(app, "on") }.onFailure { note(app, it.stackTraceToString()); if (!plain) { plain = true; runCatching { windows(app) } } } }, "media-panel").apply { isDaemon = true; start() } }
     /** It hangs on its window: a window that is drawn anew after a fault needs one of its own. */ private var shown: Smtc? = null; @Volatile private var plain = false
     private fun note(app: Bbm, t: String) { runCatching { java.io.File(app.platform.dir, "panel.txt").writeText(t) } }
-    fun start(app: Bbm) { Thread({ runCatching { if (!Desk.windows) linux(app) } }, "media-keys").apply { isDaemon = true; start() } }
+    fun start(app: Bbm) { Thread({ runCatching { if (!Desk.windows && !Desk.mac) linux(app) } }, "media-keys").apply { isDaemon = true; start() } }
     private fun on(app: Bbm, f: () -> Unit) { app.scope.launch { f() } }
 
     private fun windows(app: Bbm) {

@@ -1,0 +1,76 @@
+# Builds the app for the Mac, starts it on a real one and keeps the disk image under the run's "Artifacts". Nothing is published from here.
+# It works without any secret; macOS then asks to allow the app at its first start. With these repository secrets it is signed, and checked by Apple:
+#   MAC_CERTIFICATE            the "Developer ID Application" certificate with its key, a .p12 file in Base64
+#   MAC_CERTIFICATE_PASSWORD   the password of that file
+#   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD   the account, its team and a password made for this app at account.apple.com
+name: macOS
+on:
+  push:
+    paths: ["desktop/**", "shared/**", "packaging/**", "gradle/**", "gradle.properties", ".github/workflows/macos.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  mac:
+    name: Apple silicon, ${{ matrix.runner }}
+    # Two versions of macOS: the app is tried on both, and where GitHub has no free machine of one kind, the other still gives an installer.
+    strategy:
+      fail-fast: false
+      matrix: { runner: [macos-15, macos-26] }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/cache@v5
+        id: kept
+        with: { path: tools-mac, key: "sound-macos-arm64-${{ matrix.runner }}-${{ hashFiles('packaging/sound.sh') }}" }
+      - name: FFmpeg
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: bash packaging/sound.sh macos-arm64 tools-mac/ffmpeg "$RUNNER_TEMP/src"
+      - run: tools-mac/ffmpeg -hide_banner -version | head -n 1; otool -L tools-mac/ffmpeg; echo "$PWD/tools-mac" >> "$GITHUB_PATH"
+      # GitHub's free Mac has 7 GB: the 5 GB that gradle.properties allows, taken once by Gradle and once by Kotlin, don't fit.
+      - run: mkdir -p ~/.gradle; printf 'org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8\nkotlin.compiler.execution.strategy=in-process\n' >> ~/.gradle/gradle.properties
+      - run: bash gradlew --no-daemon -Pdesktop :desktop:classpath
+      - run: bash packaging/app.sh macos-arm64 tools-mac/ffmpeg app
+      - name: Certificate
+        env:
+          MAC_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+        run: |
+          [ -n "$MAC_CERTIFICATE" ] || { echo "::notice::No certificate: macOS will ask to allow the app at its first start"; exit 0; }
+          chain="$RUNNER_TEMP/sign.keychain-db"; pass="$(uuidgen)"; printf %s "$MAC_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/sign.p12"
+          security create-keychain -p "$pass" "$chain"; security set-keychain-settings -lut 21600 "$chain"; security unlock-keychain -p "$pass" "$chain"
+          security import "$RUNNER_TEMP/sign.p12" -k "$chain" -P "$MAC_CERTIFICATE_PASSWORD" -T /usr/bin/codesign; rm "$RUNNER_TEMP/sign.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$chain" > /dev/null; security list-keychains -d user -s "$chain" login.keychain-db
+          who="$(security find-identity -v -p codesigning "$chain" | sed -n 's/.*"\(Developer ID Application: .*\)".*/\1/p' | head -n 1)"
+          [ -n "$who" ] || { echo "The certificate is not a valid Developer ID Application certificate"; exit 1; }
+          echo "MAC_IDENTITY=$who" >> "$GITHUB_ENV"
+      - name: Sign and make the disk image
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: bash packaging/mac.sh app dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: "1-wave-macos-arm64-${{ matrix.runner }}", path: dist/, if-no-files-found: error }
+      - name: Install, start and end it
+        run: bash packaging/try-mac.sh dist/*.dmg "$RUNNER_TEMP/seen"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with: { name: "picture-macos-arm64-${{ matrix.runner }}", path: "${{ runner.temp }}/seen/", if-no-files-found: ignore }
+      # The same tests as on Windows and Linux, and those of the Mac's own parts.
+      - run: bash gradlew --no-daemon -Pdesktop :desktop:test --tests '*KeepTest*' --tests '*MacTest*' --tests '*SoundTest*' --tests '*TasteTest*' --tests '*ReadTest*' --tests '*LatinTest*' --tests '*VoiceTest*' --tests '*LoadTest*' --tests '*PlayerTest*' --tests '*EngineTest.aBroken*' --tests '*EngineTest.gapless*' --tests '*EngineTest.cross*' --tests '*EngineTest.seeks*' --tests '*EngineTest.says*'
+      # Chance or not: the tests that wait for the network, three times over. The run stays failed.
+      - if: failure()
+        run: for _ in 1 2 3; do bash gradlew --no-daemon -Pdesktop :desktop:test --rerun --tests '*LoadTest*' || true; done
+      - if: always()
+        run: security delete-keychain "$RUNNER_TEMP/sign.keychain-db" 2>/dev/null || true

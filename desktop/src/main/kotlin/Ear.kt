@@ -68,7 +68,7 @@ internal class Ear(private val dir: File, private val lib: VoiceLibrary? = libra
     override suspend fun hear(draft: (String) -> Unit, loud: (Float) -> Unit): List<String> = withContext(Dispatchers.IO) { val job = currentCoroutineContext(); job.ensureActive(); stop = false; val lib = lib ?: throw Voice.Deaf("no engine")
         mic().use { from -> ears = from; try { synchronized(lock) { val m = load(lib); if (lib.wave_voice_start(m) != 1) return@withContext emptyList(); var heard = 0; var silent = true; var shown = ""
             while (!stop) { job.ensureActive(); val s = from.read() ?: break; heard += s.size; val power = sqrt(s.fold(0f) { a, x -> a + x * x } / s.size)
-                if (power > 0f) silent = false else if (silent && heard > 16_000 * 2) throw Voice.Deaf("only silence")
+                if (power > 0f) silent = false else if (silent && heard > 16_000 * PATIENCE) throw Voice.Deaf("only silence")
                 loud(((20 * log10(power + 1e-6f) + 50) / 38).coerceIn(0f, 1f))
                 val end = lib.wave_voice_push(m, s, s.size); val now = text(lib.wave_voice_draft(m)); if (now != shown) { shown = now; draft(now) }
                 if (end != 0) break; if (shown.isEmpty() && heard > 16_000 * 8) break }
@@ -76,11 +76,16 @@ internal class Ear(private val dir: File, private val lib: VoiceLibrary? = libra
             text(lib.wave_voice_finish(m)).lines().filter { it.isNotBlank() } } } finally { ears = null } } }
 
     companion object {
+        /** Seconds of nothing at all before the microphone counts as off. A Mac asks first whether the app may listen, and is silent until the answer. */
+        private val PATIENCE = if (Desk.mac) 7 else 2
         // One fixed state of the makers' own files. The Hindi pack also understood English and Punjabi names best.
         private const val HOST = "https://raw.githubusercontent.com/dkaraush/tinyasr/b96f6cd1c8d98f86b74098f58cad70a89b64b7c6/models/"
         private val PARTS = listOf(Part("hi-mr-ur.tzf.gz", 31_845_599, "5f537351717b1770462a9d5b5c073e02a8f861b7610afcf517f7b7127cff3840"), Part("silero_vad.onnx.gz", 1_936_861, "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"))
         /** Null where this build has no speech engine; the search is then the same as before. */
-        internal val library: VoiceLibrary? by lazy { runCatching { val name = System.mapLibraryName("wave_voice"); val from: InputStream = Ear::class.java.getResourceAsStream("/native/$name") ?: return@runCatching null
+        internal val library: VoiceLibrary? by lazy { runCatching { val name = System.mapLibraryName("wave_voice")
+            // On a Mac it lies signed inside the app, like wave_sort.
+            System.getProperty("bbmplay.native")?.let { File(it, name) }?.takeIf { it.isFile }?.let { return@runCatching Native.load(it.path, VoiceLibrary::class.java) }
+            val from: InputStream = Ear::class.java.getResourceAsStream("/native/$name") ?: return@runCatching null
             val f = kotlin.io.path.createTempFile("wave-voice-", "-$name").toFile(); f.deleteOnExit(); from.use { a -> f.outputStream().use { a.copyTo(it) } }; Native.load(f.absolutePath, VoiceLibrary::class.java) }.getOrNull() }
     }
 }
