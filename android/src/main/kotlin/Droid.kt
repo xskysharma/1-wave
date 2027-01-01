@@ -74,10 +74,6 @@ class MainActivity : ComponentActivity() {
             f(Picked(name ?: "Imported songs") { from.openInputStream(u) ?: throw java.io.IOException("This file can't be opened") })
         }
     }
-    /** A film lies on its side and has the screen to itself. A tablet, a fold and a television stay as they are held. */
-    fun wide(on: Boolean) { if (BuildConfig.TV) return; val narrow = resources.configuration.smallestScreenWidthDp < 600
-        requestedOrientation = if (on && narrow) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply { systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; val bars = androidx.core.view.WindowInsetsCompat.Type.systemBars(); if (on) hide(bars) else show(bars) } }
     fun openFile(kinds: Array<String> = arrayOf("*/*"), f: (Picked) -> Unit) { fileDone = f; runCatching { pickAny.launch(kinds) }.onFailure { fileDone = null; app.say("No file picker on this device") } }
     private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
         val f = textDone
@@ -241,9 +237,6 @@ class Droid(private val c: Context) : Platform, CarOptions {
     override fun font(weight: FontWeight) = Font(when (weight.weight) { 400 -> R.font.figtree_400; 500 -> R.font.figtree_500; 600 -> R.font.figtree_600; 700 -> R.font.figtree_700; else -> R.font.figtree_800 }, weight)
     override val exact get() = android.os.Build.VERSION.SDK_INT >= 34
     override fun engine(cache: SongCache, key: (Track) -> String): Engine = ExoEngine(c, cache, key, BuildConfig.TV, ::decoded)
-    override val films = listOf("H264", "VP9")
-    @androidx.compose.runtime.Composable override fun Film(show: Cinema.Show, modifier: androidx.compose.ui.Modifier, ready: () -> Unit) = FilmScreen(show, modifier, ready)
-    override fun wide(on: Boolean) { activity?.wide(on) }
     override fun metered() = c.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true
     private fun go(i: Intent) = runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     /** A television often has no browser: then the address itself is shown. */

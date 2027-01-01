@@ -28,7 +28,7 @@ import kotlin.math.*
 
 /** Reads songs from the app's own cache, which fetches what is missing. */
 @OptIn(UnstableApi::class)
-internal class SongSource(private val entry: (Uri) -> SongCache.Entry?) : BaseDataSource(true) {
+private class SongSource(private val entry: (Uri) -> SongCache.Entry?) : BaseDataSource(true) {
     private var e: SongCache.Entry? = null; private var at = 0L; private var left = 0L; private var uri: Uri? = null
     override fun open(s: DataSpec): Long { transferInitializing(s); uri = s.uri; val x = entry(s.uri) ?: throw IOException("This song has gone"); x.hold(); e = x
         val size = try { x.size() } catch (_: InterruptedException) { throw InterruptedIOException() }

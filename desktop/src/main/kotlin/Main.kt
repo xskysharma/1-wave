@@ -161,7 +161,7 @@ fun main(args: Array<String>) {
                         withContext(Dispatchers.IO) { starting.delete() }
                     }
                 }
-                LaunchedEffect(Unit) { desk.window = window; var was = st.placement; desk.wider = { on -> if (on) { if (st.placement != WindowPlacement.Fullscreen) { was = st.placement; st.placement = WindowPlacement.Fullscreen } } else if (st.placement == WindowPlacement.Fullscreen) st.placement = was }; MediaKeys.raise = { front() }; MediaKeys.quit = { quit() }; MediaKeys.panel(app, window); window.minimumSize = Room.least(Room.first()); while (true) { val t = withContext(Dispatchers.IO) { words.take() }; if (t.isNotEmpty()) { front(); t.filter { it.isNotBlank() }.forEach { app.link(it) } }; delay(700) } }
+                LaunchedEffect(Unit) { desk.window = window; MediaKeys.raise = { front() }; MediaKeys.quit = { quit() }; MediaKeys.panel(app, window); window.minimumSize = Room.least(Room.first()); while (true) { val t = withContext(Dispatchers.IO) { words.take() }; if (t.isNotEmpty()) { front(); t.filter { it.isNotBlank() }.forEach { app.link(it) } }; delay(700) } }
                 // It opens as it was left, also when it filled the screen.
                 val large = remember { life == 0 && ends == 0 && box.getBoolean("max", false) }; LaunchedEffect(Unit) { if (large) { withFrameNanos { }; st.placement = WindowPlacement.Maximized } }
                 // A second screen that is unplugged, or another scale, must not leave the keys where nobody sees them.

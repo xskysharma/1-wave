@@ -5,9 +5,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 /** The sound of a song, found and ready to be played. */
-data class Stream(val url: String, val codec: String, val kbps: Int = 0, val headers: Map<String, String> = emptyMap(), val until: Long = Long.MAX_VALUE, val size: Long = 0, val hls: Boolean = false,
-    /** Of a moving picture, which has no sound: its size, and how many pictures a second. 0 for sound. */
-    val width: Int = 0, val height: Int = 0, val fps: Int = 0) {
+data class Stream(val url: String, val codec: String, val kbps: Int = 0, val headers: Map<String, String> = emptyMap(), val until: Long = Long.MAX_VALUE, val size: Long = 0, val hls: Boolean = false) {
     val local get() = !url.startsWith("http")
 }
 /** A song ready to be played, and how the one before goes over into it. */

@@ -147,8 +147,8 @@ object YtMusic {
                 if (title != null) moods += title to nav
                 return@mapNotNull null
             }
-            shelf(s)
-        }.filter { it.entries.isNotEmpty() }
+            shelf(s)?.songs()
+        }
         val chips = box.first("chipCloudRenderer")["chips"].list.mapNotNull { c ->
             val r = c["chipCloudChipRenderer"]; val b = r.at("navigationEndpoint", "browseEndpoint")
             Mood(r["text"].text ?: return@mapNotNull null, 0, b["browseId"].str ?: return@mapNotNull null, b["params"].str)
@@ -257,8 +257,11 @@ object YtMusic {
         if (artists.isEmpty()) runs.joinToString("") { it["text"].str.orEmpty() }.split(" • ").map { it.trim() }
             .firstOrNull { it.isNotEmpty() && it !in WORDS && !TIME.matches(it) && !COUNT.containsMatchIn(it) }?.let { s -> s.split(", ", " & ").forEach { artists += Ref(it) } }
         val type = watch.first("musicVideoType").str
-        return Track(id, title, artists, album, art, seconds(time), explicit, video = type != null && type != "MUSIC_VIDEO_TYPE_ATV", year = year)
+        return Track(id, plain(title), artists, album, art, seconds(time), explicit, video = type != null && type != "MUSIC_VIDEO_TYPE_ATV", year = year)
     }
+    /** "Song (Official Video)" is a song here. */
+    internal fun plain(title: String) = title.replace(VIDEO, "").trim().ifEmpty { title }
+    private val VIDEO = Regex("""(?i)\s*[(\[](?:(?:official|full|hd|4k|uhd|music|lyrics?|lyrical|original|new)\s+)*video(?:\s+(?:song|hd|4k|clip))*[)\]]""")
     private val TIME = Regex("(\\d+:)?\\d{1,2}:\\d{2}"); private val YEAR = Regex("(19|20)\\d\\d")
     private val COUNT = Regex("^[\\d.,]+\\s?[KMB]?\\s+(views|plays|subscribers|monthly)", RegexOption.IGNORE_CASE)
     private val WORDS = setOf("Song", "Video", "Album", "Single", "EP", "Artist", "Playlist", "Episode", "Podcast")
@@ -286,10 +289,6 @@ object YtMusic {
         val whose = (top as? Tile)?.card?.takeIf { it.kind == Kind.Artist }?.let { listOf(Ref(it.title, it.id)) }; val rows = rows0.map { if (whose != null && it is Song && it.track.artists.isEmpty()) Song(it.track.copy(artists = whose)) else it }
         return Results(top, rows.distinctBy { it.key }.filter { it.key != top?.key }, token(shelf))
     }
-    /** Music videos for these words, and whether each is the artist's own official one. */
-    suspend fun clips(text: String): List<Pair<Track, Boolean>> { val d = ask("search") { put("query", text); put("params", SearchKind.Videos.params) }
-        val own = d.all("watchEndpoint").filter { it.first("musicVideoType").str == "MUSIC_VIDEO_TYPE_OMV" }.mapNotNullTo(HashSet()) { it["videoId"].str }
-        return d.all("musicResponsiveListItemRenderer").mapNotNull { (row(it) as? Song)?.track }.distinctBy { it.id }.map { it to (it.id in own) } }
     suspend fun searchMore(token: String): Results {
         val c = more("search", token).first("musicShelfContinuation")
         return Results(null, entries(c["contents"]), token(c))
@@ -327,7 +326,7 @@ object YtMusic {
             h["monthlyListenerCount"].text ?: h.first("subscriberCountText").text?.let { "$it subscribers" },
             h["description"].text ?: d.first("musicDescriptionShelfRenderer")["description"].text,
             entries(top["contents"]).filterIsInstance<Song>().map { it.track }, browseOf(top.at("title", "runs", 0)) ?: browseOf(top["bottomEndpoint"], false),
-            sections.filter { it["musicCarouselShelfRenderer"] != null }.mapNotNull(::shelf).filter { it.entries.isNotEmpty() },
+            sections.filter { it["musicCarouselShelfRenderer"] != null }.mapNotNull { shelf(it)?.songs() },
             h["startRadioButton"].first("playlistId").str, h["playButton"].first("playlistId").str,
         )
     }
@@ -345,7 +344,7 @@ object YtMusic {
         return Collection(
             card.copy(title = title, art = art, subtitle = h["subtitle"].text ?: card.subtitle), tracks,
             h.first("musicDescriptionShelfRenderer")["description"].text, h["secondSubtitle"].text.orEmpty(), token(shelf),
-            d.all("musicCarouselShelfRenderer").mapNotNull { shelf(buildJsonObject { put("musicCarouselShelfRenderer", it) }) }.filter { it.entries.isNotEmpty() }, by,
+            d.all("musicCarouselShelfRenderer").mapNotNull { shelf(buildJsonObject { put("musicCarouselShelfRenderer", it) })?.songs() }, by,
         )
     }
     suspend fun collectionMore(token: String): Pair<List<Track>, String?> {
