@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** A phone without keys at its foot: a swipe from the edge is Back, one across the page leads to the next section, and rows keep what is theirs. */
+/** A phone without keys at its foot: a swipe from the edge is Back, one across the page leads to the next section, whatever lies under the finger. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xhdpi")
 class SwipeTest {
@@ -57,14 +57,29 @@ class SwipeTest {
         ui { app.player.play(songs(4), 0, "Test"); app.nav.show() }; assertTrue(app.nav.open); rule.onNodeWithContentDescription("Volume and controls").performClick(); pass(900); assertTrue(app.nav.menu)
         back(); assertFalse(app.nav.menu); assertTrue(app.nav.open); back(); assertFalse(app.nav.open); assertEquals(Page.Explore, app.nav.current.page); back(); assertEquals(Page.Home, app.nav.current.page); assertFalse(app.nav.leaves) }
 
-    @Test fun aSwipeTurnsTheSectionAndRowsKeepTheirs() { ready()
-        // The heading over a row is free ground.
-        across("Mixed for you", true); assertEquals(Page.Explore, app.nav.current.page)
-        // The large cards move by themselves, and at their beginning the page turns back.
-        val row = at("Release 1"); across(row, true); assertEquals("the row moved", Page.Explore, app.nav.current.page); across(row, false); assertEquals("and back", Page.Explore, app.nav.current.page)
-        repeat(3) { if (app.nav.current.page == Page.Explore) across("New releases", false) }; assertEquals(Page.Home, app.nav.current.page)
-        across("90s Bollywood Dance", false); assertEquals("nothing lies before Home", Page.Home, app.nav.current.page); across("90s Bollywood Dance", true); assertEquals(Page.Home, app.nav.current.page)
-        across("Liked", true); assertEquals("the three cards are free ground", Page.Explore, app.nav.current.page); across("Explore", true); assertEquals(Page.Mine, app.nav.current.page) }
+    /** Covers, singers, songs, moods: wherever the hand begins, the section turns, and both ways. */
+    @Test fun aSwipeAnywhereTurnsTheSection() { ready(); filled(); ui { app.player.pause() }
+        fun there(x: String) = rule.onAllNodes(hasText(x), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        for (x in listOf("Liked", "Podcasts", "Your playlists", "Evening drive", "Your artists", "Singer 1", "New releases", "Release 1", "Recently played", "Song 3")) {
+            // The bars at the foot are no part of the page.
+            repeat(8) { if (!there(x) || at(x) > high() * 0.72f) { rule.onRoot().performTouchInput { swipe(Offset(width * 0.03f, height * 0.6f), Offset(width * 0.03f, height * 0.45f), 400) }; pass(700) } }
+            across(x, true); assertEquals("from $x", Page.Explore, app.nav.current.page); across("Release 1", false); assertEquals("back over the large cards", Page.Home, app.nav.current.page) }
+        across("Song 3", false); assertEquals("nothing lies before Home", Page.Home, app.nav.current.page)
+        ui { app.nav.go(Page.Explore) }; across("Explore", true); assertEquals(Page.Mine, app.nav.current.page) }
+
+    /** An open foldable: the same rows, more of each, and nothing in them takes the swipe. */
+    @Test @Config(qualifiers = "w740dp-h840dp-xhdpi") fun aSwipeTurnsTheSectionOnAFoldToo() { ready(); filled(); ui { app.player.pause() }
+        for (x in listOf("Your playlists", "Evening drive", "Singer 1")) { repeat(8) { if (rule.onAllNodes(hasText(x), useUnmergedTree = true).fetchSemanticsNodes().isEmpty() || at(x) > high() * 0.72f) { rule.onRoot().performTouchInput { swipe(Offset(width * 0.02f, height * 0.6f), Offset(width * 0.02f, height * 0.45f), 400) }; pass(700) } }
+            across(x, true); assertEquals("from $x", Page.Explore, app.nav.current.page); across("Release 1", false); assertEquals(Page.Home, app.nav.current.page) } }
+
+    /** Home is short at first; an arrow opens a row where it stands, and the key at the end brings the whole feed. */
+    @Test fun theRestOfHomeWaitsForATouch() { ready(); filled(); fun there(x: String) = rule.onAllNodes(hasText(x), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        fun down() { rule.onRoot().performTouchInput { swipe(Offset(width * 0.03f, height * 0.65f), Offset(width * 0.03f, height * 0.25f), 500) }; pass(900) }
+        fun find(x: String) { repeat(12) { if (!there(x) || at(x) > high() * 0.72f) down() }; assertTrue(x, there(x)) }
+        rule.onNodeWithText("More", useUnmergedTree = true).performClick(); pass(900); assertTrue("every mood is in the sheet", there("Sleep")); back()
+        find("Your artists"); assertFalse(there("Singer 5")); rule.onNodeWithContentDescription("Show all and edit, Your artists").performClick(); pass(900); assertTrue(there("Singer 5")); assertTrue(there("Edit artists")); rule.onNodeWithContentDescription("Show less, Your artists").performClick(); pass(900); assertFalse(there("Singer 5"))
+        find("Show more"); val end = at("Show more"); fun below() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Heading), useUnmergedTree = true).fetchSemanticsNodes().count { it.boundsInRoot.bottom > end - 60f }
+        assertEquals("the page ends here", 0, below()); rule.onNodeWithText("Show more", useUnmergedTree = true).performClick(); pass(900); assertFalse(there("Show more")); assertTrue("and now goes on", below() > 0) }
 
     /** One's own lists take the place of the first covers; an arrow leads to all of them, and nothing lies on the pictures. */
     @Test fun ownListsLeadTheRows() { ready(); fun there(x: String) = rule.onAllNodes(hasText(x), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -73,14 +88,17 @@ class SwipeTest {
         rule.onNodeWithContentDescription("See all, Your playlists").performClick(); pass(900); assertEquals(Page.Mine, app.nav.current.page); back(); assertEquals(Page.Home, app.nav.current.page)
         rule.onNodeWithText("Evening drive", useUnmergedTree = true).performClick(); pass(900); assertTrue(app.nav.current.page is Page.OwnList) }
 
-    /** A row at its beginning gives the page the swipe. */
-    @Test fun aRowAtItsBeginningTurnsBack() { ready(); ui { app.nav.go(Page.Explore) }; across("Release 1", false); assertEquals(Page.Home, app.nav.current.page) }
+    private fun high() = rule.onRoot().fetchSemanticsNode().boundsInRoot.height
+    /** Someone who has used the app for a while. */
+    private fun filled() {
+        ui { songs(8).reversed().forEach { app.library.like(it) }; songs(7).reversed().forEach { app.library.played(it) }; app.library.editQueued { songs(5).drop(1) }; listOf("Evening drive", "Gym", "Rain").forEachIndexed { i, n -> app.library.create(n, songs(8).drop(i * 2).take(if (i == 0) 5 else 1)) }; app.library.settings { it.copy(favouriteArtists = (1..5).map { i -> Card(Kind.Artist, "UCa$i", "Singer $i", art = sleeve(i + 3)) }) }; app.player.play(listOf(Track("https://radio.example/a", "kishorekumarradio", listOf(Ref("India • Hindi")), art = sleeve(3), source = Source.Radio))) }; ui { app.player.pause() } }
 
     private fun pictures(n: String, looks: List<Look>) { ready()
-        ui { songs(8).reversed().forEach { app.library.like(it) }; app.library.editQueued { songs(5).drop(1) }; listOf("Evening drive", "Gym", "Rain").forEachIndexed { i, n -> app.library.create(n, songs(8).drop(i * 2).take(if (i == 0) 5 else 1)) }; app.library.settings { it.copy(favouriteArtists = (1..5).map { i -> Card(Kind.Artist, "UCa$i", "Singer $i", art = sleeve(i + 3)) }) }; app.player.play(listOf(Track("https://radio.example/a", "kishorekumarradio", listOf(Ref("India • Hindi")), art = sleeve(3), source = Source.Radio))) }; ui { app.player.pause() }
-        for (l in looks) { app.library.settings { it.copy(look = l) }; repeat(4) { pass(900); Thread.sleep(120) }; snap("space-$n-$l"); rule.onRoot().performTouchInput { swipe(Offset(width * 0.03f, height * 0.75f), Offset(width * 0.03f, height * 0.12f), 900) }; repeat(3) { pass(900); Thread.sleep(80) }; snap("space-$n-$l-below"); ui { app.nav.go(Page.Home) } } }
+        filled()
+        for (l in looks) { app.library.settings { it.copy(look = l) }; repeat(4) { pass(900); Thread.sleep(120) }; snap("space-$n-$l"); rule.onRoot().performTouchInput { swipe(Offset(width * 0.03f, height * 0.75f), Offset(width * 0.03f, height * 0.12f), 900) }; repeat(3) { pass(900); Thread.sleep(80) }; snap("space-$n-$l-below"); rule.onRoot().performTouchInput { swipe(Offset(width * 0.03f, height * 0.75f), Offset(width * 0.03f, height * 0.12f), 900) }; repeat(3) { pass(900); Thread.sleep(80) }; snap("space-$n-$l-end"); ui { app.nav.go(Page.Explore) }; repeat(3) { pass(900); Thread.sleep(80) }; snap("space-$n-$l-explore"); ui { app.nav.go(Page.Home) } } }
     @Test fun homeInEveryTheme() = pictures("phone", Look.entries.filter { it != Look.System })
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun homeSmall() = pictures("small", listOf(Look.Cream))
     @Test @Config(qualifiers = "w380dp-h420dp-xhdpi") fun homeFlip() = pictures("flip", listOf(Look.Cream))
     @Test @Config(qualifiers = "w740dp-h840dp-xhdpi") fun homeFold() = pictures("fold", listOf(Look.Cream, Look.Black))
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun homeSideways() = pictures("side", listOf(Look.Cream))
 }
