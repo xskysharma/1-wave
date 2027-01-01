@@ -1,11 +1,10 @@
 package app.bbmplay.ui
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
@@ -19,8 +18,8 @@ import app.bbmplay.data.*
 import app.bbmplay.data.Card
 import kotlinx.coroutines.*
 
-/** Home and Explore as they stand on an upright phone. Tablets, televisions and computers have a layout of their own. */
-@Composable internal fun phoneLook() = LocalForm.current == Form.Phone && !LocalWide.current
+/** Home and Explore as they stand on a phone, upright, sideways or unfolded. What is so wide that the library stands beside the page, televisions and computers have a layout of their own. */
+@Composable internal fun phoneLook() = LocalForm.current == Form.Phone && !(LocalWide.current && LocalLibraryRail.current)
 
 /** Starts an album or a playlist without opening it first. */
 private suspend fun playCard(app: Bbm, c: Card) {
@@ -54,39 +53,47 @@ private suspend fun playCard(app: Bbm, c: Card) {
     }
 }
 
-/** The name of a section and, where there is more of it, an arrow that leads there. */
-@Composable internal fun PhoneHeading(title: String, more: (() -> Unit)? = null, action: String = "See all") {
+/** The name of a section and, where there is more of it, an arrow: it leads there, or opens the rest right here ([open] says whether it is). */
+@Composable internal fun PhoneHeading(title: String, more: (() -> Unit)? = null, action: String = "See all", open: Boolean? = null) {
     Row(Modifier.fillMaxWidth().padding(start = side(), end = side() - 10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         T(title, Type.head.copy(fontSize = 22.sp, lineHeight = 28.sp), Modifier.weight(1f).semantics { heading() }, lines = 2)
-        if (more != null) Box(Modifier.heightIn(min = 48.dp).tap(RoundedCornerShape(16.dp), label = "$action, $title", onClick = more).semantics { contentDescription = "$action, $title" }.widthIn(min = 48.dp), contentAlignment = Alignment.CenterEnd) { Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 26.dp, paint.text, Modifier.padding(end = 6.dp)) }
+        if (more != null) { val sign = when (open) { null -> Icons.AutoMirrored.Rounded.KeyboardArrowRight; true -> Icons.Rounded.KeyboardArrowUp; false -> Icons.Rounded.KeyboardArrowDown }; val says = (if (open == true) "Show less" else action) + ", " + title
+            Box(Modifier.heightIn(min = 48.dp).tap(RoundedCornerShape(16.dp), label = says, onClick = more).semantics { contentDescription = says }.widthIn(min = 48.dp), contentAlignment = Alignment.CenterEnd) { Ic(sign, 26.dp, paint.text, Modifier.padding(end = 6.dp)) } }
+    }
+}
+
+/** As many things as stand side by side, each at least [least] wide and never fewer than [few] across. Nothing here moves sideways: a hand that sweeps over it turns the section. [open] shows all of them, row below row. */
+@Composable private fun Still(count: Int, least: Dp, few: Int, open: Boolean, gap: Dp = 14.dp, edge: Dp = side(), /** Rows while it is closed. */ rows: Int = 1, tile: @Composable (Int, Dp) -> Unit) = Room { room ->
+    val n = across(room, least, few, gap, edge); val w = (room - edge * 2 - gap * (n - 1)) / n
+    Column(Modifier.fillMaxWidth().padding(horizontal = edge), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        for (r in 0 until ((count + n - 1) / n).coerceAtMost(if (open) Int.MAX_VALUE else rows)) Row(horizontalArrangement = Arrangement.spacedBy(gap)) { for (i in r * n until minOf((r + 1) * n, count)) key(i) { tile(i, w) } }
+    } }
+private fun across(room: Dp, least: Dp, few: Int, gap: Dp, edge: Dp) = ((room - edge * 2 + gap) / (least + gap)).toInt().coerceAtLeast(few)
+private val CoverLeast = 104.dp
+
+/** The moods that fit in one line, the chosen one always among them, and a key that shows them all. */
+@Composable internal fun PhoneMoodLine(moods: List<Mood>, chosen: Int, pick: (Int?) -> Unit) {
+    val menu = LocalMenu.current; val names = moods.map { it.title }
+    androidx.compose.ui.layout.Layout({ names.forEachIndexed { i, n -> key(n) { Chip(n, i == chosen) { pick(if (i == chosen) null else i) } } }
+        Chip("More", false) { menu(Menu.Pick("What are you in the mood for?", listOf("Everything") + names, chosen + 1) { pick((it - 1).takeIf { i -> i >= 0 }) }) } }, Modifier.fillMaxWidth().padding(horizontal = side()).focusGroup()) { parts, room ->
+        val gap = 10.dp.roundToPx(); val l = parts.map { it.measure(room.copy(minWidth = 0, minHeight = 0)) }; val more = l.last(); val pills = l.dropLast(1)
+        fun fit(first: Int?, width: Int): List<Int> { var left = width; val take = mutableListOf<Int>(); for (i in listOfNotNull(first) + pills.indices.filter { it != first }) { left -= pills[i].width; if (left < 0) break; take += i; left -= gap }; return take }
+        val all = fit(null, room.maxWidth).size == pills.size; var show = if (all) pills.indices.toList() else fit(null, room.maxWidth - more.width - gap)
+        if (!all && chosen in pills.indices && chosen !in show) show = fit(chosen, room.maxWidth - more.width - gap)
+        layout(room.maxWidth, l.maxOf { it.height }) { var x = 0; for (i in show) { pills[i].placeRelative(x, 0); x += pills[i].width + gap }; if (!all) more.placeRelative(x, 0) }
     }
 }
 @Composable internal fun shelfMore(s: Shelf): (() -> Unit)? { val nav = LocalApp.current.nav
     return s.more?.let { m -> { nav.go(if (m.browse.startsWith("UC")) Page.ArtistPage(m.browse, s.title) else if (m.browse.startsWith("VL")) Page.Opened(Card(Kind.Playlist, m.browse, s.title, params = m.params)) else Page.Listing(s.title, m)) } } }
 
-/** What can stand as a large card: an album or a list with a picture. New things first, then what is kept. */
-internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): List<Card> = (shelves.asSequence().flatMap { it.entries.asSequence() }.filterIsInstance<Tile>().map { it.card } + saved.asSequence())
-    .filter { (it.kind == Kind.Album || it.kind == Kind.Playlist) && !it.art.isNullOrBlank() }.distinctBy { it.id }.take(most).toList()
-
-/** Large pictures that lead the page, one at a time with the next one looking in. */
-@Composable internal fun PhoneHero(cards: List<Card>) {
-    val app = LocalApp.current; val menu = LocalMenu.current; val low = LocalLow.current; val st = rememberLazyListState(); val shape = RoundedCornerShape(26.dp)
-    Room { room -> val w = if (cards.size > 1) (room * 0.56f).coerceIn(200.dp, 280.dp) else (room - side() * 2).coerceAtMost(280.dp); /* As square as the pictures are: nothing in them is cut, neither a headline nor the round badge of a ready-made list. */ val h = if (low) 160.dp else w
-        LazyRow(Modifier.grab(st, true, fling = rememberSnapFlingBehavior(st)), st, PaddingValues(horizontal = side(), vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), flingBehavior = rememberSnapFlingBehavior(st)) {
-            items(cards.size, key = { cards[it].id }) { i -> val c = cards[i]
-                Box(Modifier.size(w, h).raisedCard(shape).tap(shape, sink = 0.98f, hold = { menu(Menu.ForCard(c)) }, label = "Open ${c.title}") { app.open(c) }) {
-                    // Where a low screen leaves no room for all of it, that badge goes first.
-                    Art(c.art, Modifier.fillMaxSize(), shape, 960, icon(c.kind), if (low && c.kind == Kind.Playlist) Alignment.BottomCenter else Alignment.Center)
-                    CoverVeil(c.art, shape, 0.50f)
-                    Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 15.dp, end = 11.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
-                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            T(c.title, Type.title.copy(fontSize = 19.sp, lineHeight = 23.sp, letterSpacing = (-0.4).sp), color = Color.White, lines = 2)
-                            val sub = c.subtitle.ifBlank { c.kind.name }; T(sub, Type.small, Modifier.padding(top = 3.dp), Color.White.copy(.90f))
-                        }
-                        PlayDisc(c, 44.dp, dark = true)
-                    }
-                }
-            }
+/** A large picture with its name on its foot. */
+@Composable private fun BigCard(c: Card, w: Dp) { val app = LocalApp.current; val menu = LocalMenu.current; val shape = RoundedCornerShape(24.dp)
+    Box(Modifier.size(w).raisedCard(shape).tap(shape, sink = 0.98f, hold = { menu(Menu.ForCard(c)) }, label = "Open ${c.title}") { app.open(c) }) {
+        // As square as the pictures are: nothing in them is cut, neither a headline nor the round badge of a ready-made list.
+        Art(c.art, Modifier.fillMaxSize(), shape, 720, icon(c.kind)); CoverVeil(c.art, shape, 0.50f)
+        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 13.dp, end = 7.dp, bottom = 9.dp), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f).padding(end = 4.dp, bottom = 3.dp)) { T(c.title, Type.item.copy(fontSize = 15.5.sp, lineHeight = 19.sp), color = Color.White, lines = 2); T(c.subtitle.ifBlank { c.kind.name }, Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 2.dp), Color.White.copy(.90f)) }
+            PlayDisc(c, 38.dp, dark = true)
         }
     }
 }
@@ -111,89 +118,85 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
     }
 }
 
-/** How wide a cover stands in a row of Home, and how round. */
-@Composable private fun tileWide() = if (LocalLow.current) 112.dp else 138.dp
-private val TileShape = RoundedCornerShape(22.dp)
+private val TileShape = RoundedCornerShape(20.dp)
 /** A picture and its name below it: nothing lies on the picture. A longer press offers all the rest, playing it at once too. */
-@Composable private fun QuietTile(title: String, sub: String?, open: String, hold: () -> Unit, go: () -> Unit, picture: @Composable (Dp) -> Unit) { val w = tileWide()
+@Composable private fun QuietTile(w: Dp, title: String, sub: String?, open: String, hold: () -> Unit, go: () -> Unit, picture: @Composable (Dp) -> Unit) {
     Column(Modifier.width(w).tap(TileShape, sink = 0.97f, label = open, hold = hold, onClick = go)) { picture(w)
-        T(title, Type.item.copy(fontSize = 14.5.sp), Modifier.padding(top = 9.dp)); if (!sub.isNullOrBlank()) T(sub, Type.small.copy(fontSize = 12.5.sp), color = paint.soft) } }
-@Composable private fun CardTile(c: Card) { val app = LocalApp.current; val menu = LocalMenu.current
+        T(title, Type.item.copy(fontSize = 14.sp, lineHeight = 18.sp), Modifier.padding(top = 9.dp), lines = 2); if (!sub.isNullOrBlank()) T(sub, Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 1.dp), color = paint.soft) } }
+@Composable private fun CardTile(c: Card, w: Dp) { val app = LocalApp.current; val menu = LocalMenu.current
     // The singer of an album is told, all else speaks for itself.
     val by = if (c.kind == Kind.Album) c.subtitle.split(" • ").lastOrNull { x -> x.any { !it.isDigit() } } else null
-    QuietTile(c.title, by, "Open ${c.title}", { menu(Menu.ForCard(c)) }, { app.open(c) }) { w -> Art(c.art, Modifier.size(w), TileShape, 480, icon(c.kind)) } }
+    QuietTile(w, c.title, by, "Open ${c.title}", { menu(Menu.ForCard(c)) }, { app.open(c) }) { Art(c.art, Modifier.size(w), TileShape, 480, icon(c.kind)) } }
 
-/** The lists one has made and those one keeps. */
+/** The lists one has made and those one keeps. The arrow leads to all of them. */
 @Composable internal fun PhonePlaylists(own: List<Playlist>, kept: List<Card>) {
-    val app = LocalApp.current; val menu = LocalMenu.current; val st = rememberLazyListState()
+    val app = LocalApp.current; val menu = LocalMenu.current
     Column { PhoneHeading("Your playlists", { app.nav.go(Page.Mine) })
-        LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            items(own.size, key = { "own" + own[it].id }) { i -> val l = own[i]; QuietTile(l.name, null, "Open ${l.name}", { menu(listMenu(app, l.name, l.tracks, l, menu)) }, { app.nav.go(Page.OwnList(l.id)) }) { w -> Cover(l, w, TileShape) } }
-            items(kept.size, key = { "kept" + kept[it].id }) { CardTile(kept[it]) }
-        }
+        Still(own.size + kept.size, CoverLeast, 3, false) { i, w ->
+            if (i < own.size) { val l = own[i]; QuietTile(w, l.name, null, "Open ${l.name}", { menu(listMenu(app, l.name, l.tracks, l, menu)) }, { app.nav.go(Page.OwnList(l.id)) }) { Cover(l, w, TileShape) } }
+            else CardTile(kept[i - own.size], w) }
     }
 }
 
 @Composable internal fun PhoneRecents(recent: List<Track>) {
-    val app = LocalApp.current; val menu = LocalMenu.current; val st = rememberLazyListState()
+    val app = LocalApp.current; val menu = LocalMenu.current; var open by rememberSaveable { mutableStateOf(false) }
     // The song in the player is on the page and in the bar already; it is not shown a third time.
     val q by app.player.queue.collectAsState(); val now = q.current?.id ?: recent.firstOrNull()?.id
-    val picks = remember(recent, now) { recent.filter { it.id != now }.distinctBy { it.id }.take(16) }; if (picks.isEmpty()) return
-    Column { PhoneHeading("Recently played")
-        LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            items(picks.size, key = { picks[it].id }) { i -> val t = picks[i]
-                QuietTile(t.title, t.artist, "Play ${t.title}", { menu(Menu.ForSong(t)) }, { app.player.play(picks, i, "Play it again") }) { w -> Art(t.art, Modifier.size(w), TileShape, 480) }
-            }
-        }
-    }
+    val picks = remember(recent, now) { recent.filter { it.id != now }.distinctBy { it.id }.take(18) }; if (picks.isEmpty()) return
+    Room { room -> val more = picks.size > across(room, CoverLeast, 3, 14.dp, side())
+        Column { PhoneHeading("Recently played", if (more) ({ open = !open }) else null, "Show all", open)
+            Still(picks.size, CoverLeast, 3, open) { i, w -> val t = picks[i]
+                QuietTile(w, t.title, t.artist, "Play ${t.title}", { menu(Menu.ForSong(t)) }, { app.player.play(picks, i, "Play it again") }) { Art(t.art, Modifier.size(w), TileShape, 480) } }
+        } }
 }
 
-@Composable internal fun PhoneArtists(artists: List<Card>, fresh: Boolean, edit: () -> Unit, circle: @Composable (Card) -> Unit) {
+@Composable internal fun PhoneArtists(artists: List<Card>, fresh: Boolean, edit: () -> Unit, circle: @Composable (Card, Dp) -> Unit) {
     if (artists.isEmpty()) { val shape = RoundedCornerShape(26.dp)
         Row(Modifier.padding(horizontal = side()).fillMaxWidth().raisedCard(shape).tap(shape, sink = 0.985f, label = "Pick artists", onClick = edit).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Sign(Icons.Rounded.Person, 48.dp); Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { T("Make it yours", Type.item); T("Pick the artists you love", Type.small, color = paint.soft, lines = 2) }; Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 24.dp, paint.soft) }
         return }
-    val st = rememberLazyListState()
-    Column { PhoneHeading(if (fresh) "Top artists" else "Your artists", edit, if (fresh) "Pick artists" else "Edit")
-        LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side() - 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { items(artists.size) { circle(artists[it]) } } }
+    var open by rememberSaveable { mutableStateOf(false) }
+    Column { if (fresh) PhoneHeading("Top artists", edit, "Pick artists") else PhoneHeading("Your artists", { open = !open }, "Show all and edit", open)
+        // The field that answers is a little wider than the picture, so the first picture still stands in line with the heading.
+        Still(artists.size, 92.dp, 4, open && !fresh, 0.dp, side() - 8.dp) { i, w -> circle(artists[i], w - 16.dp) }
+        if (open && !fresh) Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) { Pill("Edit artists", Icons.Rounded.Edit, onClick = edit) } }
 }
 
-/** A shelf: songs as soft rows, four to a hand's width; singers round; albums and lists as large covers. */
-@Composable internal fun PhoneShelf(s: Shelf) {
-    val app = LocalApp.current; val st = rememberLazyListState()
-    val songs = remember(s.entries) { s.entries.filterIsInstance<Song>() }
-    if (s.entries.isEmpty()) return
-    Column(Modifier.fillMaxWidth()) {
-        PhoneHeading(s.title, shelfMore(s))
-        if (songs.size > s.entries.size / 2 && songs.size > 3 && (songs.size >= 24 || songs.none { it.track.video && it.track.art.orEmpty().contains("ytimg") })) {
-            val rows = 4; val tracks = remember(songs) { songs.map { it.track } }; val snap = rememberSnapFlingBehavior(st)
-            Room { room -> val w = if (songs.size > rows) room - side() * 2 - 14.dp else room - side() * 2
-                LazyRow(Modifier.grab(st, true, fling = snap), st, PaddingValues(start = side() - 6.dp, end = side() - 6.dp, bottom = 10.dp), flingBehavior = snap) { items((songs.size + rows - 1) / rows) { c -> Column(Modifier.width(w + 12.dp)) {
-                    for (i in c * rows until minOf((c + 1) * rows, songs.size)) SongRow(tracks[i], number = songs[i].rank, pad = 6.dp, card = true) { app.player.play(tracks, i, s.title, after = After.Similar) } } } } }
-        } else LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            items(s.entries.size) { i -> when (val e = s.entries[i]) {
-                is Song -> VideoTile(e.track, 226.dp) { app.player.playSong(e.track, s.title) }
-                is Tile -> if (e.card.kind == Kind.Artist) FaceTile(e.card, 116.dp) else CardTile(e.card)
+/** A shelf: songs as soft rows, four of them; singers round; albums and lists as covers in one line, or [big] with their names on them. The arrow leads to all of it. */
+@Composable internal fun PhoneShelf(s: Shelf, big: Boolean = false) {
+    val app = LocalApp.current; if (s.entries.isEmpty()) return
+    val songs = remember(s.entries) { s.entries.filterIsInstance<Song>() }; var open by rememberSaveable(s.title) { mutableStateOf(false) }; val away = shelfMore(s)
+    val list = songs.size > s.entries.size / 2 && songs.size > 3 && (songs.size >= 24 || songs.none { it.track.video && it.track.art.orEmpty().contains("ytimg") })
+    val faces = s.entries.all { it is Tile && it.card.kind == Kind.Artist }; val least = if (list) 320.dp else if (big || songs.isNotEmpty()) 146.dp else if (faces) 84.dp else CoverLeast; val few = if (list) 1 else if (big || songs.isNotEmpty()) 2 else 3; val rows = if (list) 4 else 1
+    Room { room -> val gap = if (list) 12.dp else 14.dp; val edge = if (list) side() - 6.dp else side(); val n = across(room, least, few, gap, edge); val rest = s.entries.size > n * rows
+        Column(Modifier.fillMaxWidth()) {
+            if (away != null) PhoneHeading(s.title, away) else PhoneHeading(s.title, if (rest) ({ open = !open }) else null, "Show all", open)
+            if (list) { val tracks = remember(songs) { songs.map { it.track } }; val deep = if (open) (songs.size + n - 1) / n else rows
+                // Read downwards, column beside column.
+                Row(Modifier.fillMaxWidth().padding(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(gap)) { for (c in 0 until n) Column(Modifier.weight(1f)) {
+                    for (i in c * deep until minOf((c + 1) * deep, songs.size)) key(i) { SongRow(tracks[i], number = songs[i].rank, pad = 6.dp, card = true) { app.player.play(tracks, i, s.title, after = After.Similar) } } } } }
+            else Still(s.entries.size, least, few, open && away == null, gap, edge) { i, w -> when (val e = s.entries[i]) {
+                is Song -> VideoTile(e.track, if (e.track.video) w else w * 1.35f) { app.player.playSong(e.track, s.title) }
+                is Tile -> if (e.card.kind == Kind.Artist) FaceTile(e.card, w) else if (big) BigCard(e.card, w) else CardTile(e.card, w)
             } }
-        }
-    }
+        } }
 }
 
 /** The ways out of Explore. */
 @Composable internal fun PhoneDoors() {
     val app = LocalApp.current; val shape = RoundedCornerShape(24.dp)
     val doors = listOf(Triple("New releases", Icons.Rounded.NewReleases, Page.Listing("New releases", More("FEmusic_new_releases_albums"))), Triple("Radio", Icons.Rounded.Radio, Page.RadioPage), Triple("Free FLAC music", Icons.Rounded.Stadium, Page.ConcertsPage), Triple("Studio", Icons.Rounded.Tune, Page.Studio))
-    Column(Modifier.padding(horizontal = side()), verticalArrangement = Arrangement.spacedBy(10.dp)) { doors.chunked(2).forEach { r -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) { r.forEach { (name, icon, to) ->
-        Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = 68.dp).raisedCard(shape).tap(shape, label = name) { app.nav.go(to) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Sign(icon); T(name, Type.item.copy(fontSize = 15.sp), Modifier.padding(start = 11.dp), lines = 2) } } } } }
+    Room { room -> Column(Modifier.padding(horizontal = side()), verticalArrangement = Arrangement.spacedBy(10.dp)) { doors.chunked(if (room > 680.dp) 4 else 2).forEach { r -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) { r.forEach { (name, icon, to) ->
+        Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = 68.dp).raisedCard(shape).tap(shape, label = name) { app.nav.go(to) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Sign(icon); T(name, Type.item.copy(fontSize = 15.sp), Modifier.padding(start = 11.dp), lines = 2) } } } } } }
 }
 
 /** Moods and genres, each on its own colour. */
 @Composable internal fun PhoneMoods(l: List<Mood>) {
     val app = LocalApp.current; val p = paint; val shape = RoundedCornerShape(20.dp)
-    Column(Modifier.padding(horizontal = side()), verticalArrangement = Arrangement.spacedBy(10.dp)) { l.chunked(2).forEach { r -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Room { room -> val n = ((room - side() * 2) / 160.dp).toInt().coerceIn(2, 4); Column(Modifier.padding(horizontal = side()), verticalArrangement = Arrangement.spacedBy(10.dp)) { l.chunked(n).forEach { r -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         r.forEach { m -> val (a, b) = moodGround(Color(m.color).copy(alpha = 1f), p.dark)
             Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp).tap(shape, label = m.title) { app.nav.go(Page.Listing(m.title, More(m.browse, m.params))) }.clip(shape).background(Brush.linearGradient(listOf(a, b))).padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) { T(m.title, Type.item.copy(fontSize = 15.5.sp), color = p.text, lines = 2) } }
-        if (r.size == 1) Spacer(Modifier.weight(1f)) } } }
+        repeat(n - r.size) { Spacer(Modifier.weight(1f)) } } } } }
 }
 /** A mood's colour, deep enough for white words at night and pale enough for dark ones by day. */
 internal fun moodGround(c: Color, dark: Boolean): Pair<Color, Color> = if (dark) calm(lerp(c, Color.Black, .30f), .13f).let { it to lerp(it, Color.Black, .35f) } else lerp(c, Color.White, .62f) to lerp(c, Color.White, .80f)
