@@ -204,7 +204,7 @@ private fun HomeFeed(regionKey: String) {
             is Load.Done -> { val l = sifted(s.v.shelves + later).filter { it !== lead && it != lead }; if (calm) { if (l.isNotEmpty() || repeat.size >= 6) item("more") { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Pill("Show more", Icons.Rounded.KeyboardArrowDown) { whole = true } } } } else { items(l.size) { PhoneShelf(l[it]) }; if (next != null) item { Busy() } } }
         }
     } else
-    Rows(Modifier.fillMaxSize(), st, pads(), verticalArrangement = Arrangement.spacedBy(if (LocalLow.current) 14.dp else if (rail) 28.dp else if (form == Form.Phone) 26.dp else 20.dp)) {
+    Rows(Modifier.fillMaxSize(), st, pads(), verticalArrangement = Arrangement.spacedBy(if (LocalLow.current) 14.dp else if (rail) 38.dp else if (form == Form.Phone) 26.dp else 20.dp)) {
         item { HomeHead() }
         if (choosing) item("artist-picker") {
             val shelves = (home.state.value as? Load.Done)?.v?.shelves.orEmpty()
@@ -220,11 +220,11 @@ private fun HomeFeed(regionKey: String) {
         // The song that plays is in the bar at the foot of a large screen, and is not shown a second time.
         if (!((rail || tv) && playingNow)) item("current-track") { ContinueCard() }
         if (featured.isNotEmpty()) {
-            item("album-stage") { AlbumStage(featured.first().card) }
-            if (featured.size > 1) item("album-rail") {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    ShelfView(Shelf("Featured albums", featured.drop(1)), poster = true, tile = if (tv) tile() else ((maxWidth - side() * 2 - 60.dp) / 5).coerceIn(160.dp, 232.dp))
-                }
+            // A television opens with one large picture; a window with a quiet row of covers.
+            if (tv) item("album-stage") { AlbumStage(featured.first().card) }
+            if (rail) item("album-rail") { ShelfView(Shelf("Featured albums", featured)) }
+            else if (featured.size > 1) item("album-rail") {
+                ShelfView(Shelf("Featured albums", featured.drop(1)), poster = true)
             }
         }
         // In a window these stand in the sidebar.
@@ -232,7 +232,7 @@ private fun HomeFeed(regionKey: String) {
         if (!choosing && selected == null) {
             item("preferences") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = side()), verticalAlignment = Alignment.CenterVertically) {
-                    T(if (favourites.isEmpty()) "Make it yours" else "Your artists", Type.head.copy(fontSize = 22.sp, lineHeight = 28.sp), Modifier.weight(1f).padding(start = 4.dp))
+                    T(if (favourites.isEmpty()) "Make it yours" else "Your artists", Type.head.copy(fontSize = 22.sp, lineHeight = 28.sp), Modifier.weight(1f).padding(start = if (tv) 4.dp else 0.dp))
                     Pill(if (favourites.isEmpty()) "Pick artists" else "Edit") {
                         editing = true
                         sc.launch { st.scrollToItem(0) }
@@ -342,35 +342,23 @@ private fun RecentCovers(recent: List<Track>) {
     val snap = rememberSnapFlingBehavior(state)
     val p = paint
     Column {
-        Row(Modifier.fillMaxWidth().padding(horizontal = side()), verticalAlignment = Alignment.CenterVertically) {
-            T("Recently played", Type.head, Modifier.weight(1f))
-            val at by remember(state) { derivedStateOf { state.firstVisibleItemIndex } }; T((at + 1).coerceAtMost(picks.size).toString() + " / " + picks.size, Type.tag, color = p.soft)
-        }
-        Spacer(Modifier.height(12.dp))
+        Steps(state, LocalForm.current == Form.Desk && LocalWide.current, false) { Heading("Recently played") }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val w = ((maxWidth - side() * 2 - 14.dp) / 2).coerceIn(116.dp, 188.dp)
+            val rail = LocalLibraryRail.current; val apart = if (rail) 22.dp else 14.dp; val room = maxWidth - side() * 2 + apart
+            val w = if (rail) room / (room / (176.dp + apart)).roundToInt().coerceAtLeast(2) - apart else ((maxWidth - side() * 2 - 14.dp) / 2).coerceIn(116.dp, 188.dp)
             LazyRow(Modifier.grab(state, true, fling = snap), state = state, flingBehavior = snap, contentPadding = PaddingValues(horizontal = side(), vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                horizontalArrangement = Arrangement.spacedBy(apart)) {
                 items(picks.size, key = { picks[it].id }) { i ->
                     val track = picks[i]
                     val sh = RoundedCornerShape(20.dp)
-                    Column(Modifier.width(w).raisedCard(sh).padding(8.dp).tap(sh, label = track.title, hold = { menu(Menu.ForSong(track)) }) {
+                    // The cover with its name below. A long press or a right click opens the menu.
+                    Column(Modifier.width(w).tap(sh, label = track.title, hold = { menu(Menu.ForSong(track)) }) {
                         app.player.play(picks, i, "Play it again")
                     }) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-                            Art(track.art, Modifier.fillMaxSize(), sh, 448)
-                            Box(Modifier.size(44.dp).background(Color.Black.copy(.42f), CircleShape)
-                                .border(1.dp, Color.White.copy(.38f), CircleShape), contentAlignment = Alignment.Center) {
-                                Ic(Icons.Rounded.PlayArrow, 26.dp, Color.White)
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                                T(track.title, Type.item)
-                                T(track.artist, Type.small, color = p.soft)
-                            }
-                            RoundB(Icons.Rounded.MoreHoriz, "More", 44.dp, 21.dp) { menu(Menu.ForSong(track)) }
-                        }
+                        Art(track.art, Modifier.fillMaxWidth().aspectRatio(1f), sh, 448)
+                        Spacer(Modifier.height(9.dp))
+                        T(track.title, Type.item.copy(fontSize = 14.sp))
+                        T(track.artist, Type.small.copy(fontSize = 12.5.sp), color = p.soft)
                     }
                 }
             }

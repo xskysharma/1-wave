@@ -243,10 +243,10 @@ private fun PlayerBar(app: Bbm, w: Dp, panel: Boolean) {
         if (!slim) { val far = 38.dp; val roomy = w >= 900.dp
             Row(Modifier.padding(start = 3.dp), verticalAlignment = Alignment.CenterVertically) { if (w >= 800.dp) Way(Icons.Rounded.Shuffle, if (q.shuffled) "Shuffle is on" else "Shuffle", q.shuffled, far, false, false) { app.player.toggleShuffle() }; Spacer(Modifier.width(4.dp)); SoftB(Icons.Rounded.SkipPrevious, "Previous", 40.dp, 22.dp) { app.player.previous() }; Spacer(Modifier.width(8.dp)); GlowPlay(50.dp); Spacer(Modifier.width(8.dp)); SoftB(Icons.Rounded.SkipNext, "Next", 40.dp, 22.dp) { app.player.next() }; Spacer(Modifier.width(4.dp)); if (w >= 800.dp) Way(if (q.repeat == Repeat.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat: ${q.repeat.name.lowercase()}", q.repeat != Repeat.Off, far, false, true) { app.player.cycleRepeat() } }
             Spacer(Modifier.width(10.dp)); val sh = RoundedCornerShape(20.dp)
-            Row(Modifier.weight(1f).fillMaxHeight().padding(vertical = 6.dp).seekSurface(t, "Open the player", hold = { menu(Menu.ForSong(t, playing = true)) }) { nav.show() }.hoverable(over).clip(sh).background(if (p.dark) Color.White.copy(0.07f) else Color.White.copy(0.55f)).padding(start = 5.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.fillMaxHeight().padding(vertical = 2.dp).aspectRatio(1f).origin(true)) { Art(t.art, Modifier.fillMaxSize(), RoundedCornerShape(15.dp), 240, if (t.live) Icons.Rounded.Radio else Icons.Rounded.MusicNote); large(26.dp) }; Spacer(Modifier.width(11.dp))
+            Row(Modifier.weight(1f).fillMaxHeight().padding(vertical = 6.dp).seekSurface(t, "Open the player", hold = { menu(Menu.ForSong(t, playing = true)) }) { nav.show() }.hoverable(over).clip(sh).padding(start = 5.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.fillMaxHeight().padding(vertical = 2.dp).aspectRatio(1f).origin(true)) { Art(t.art, Modifier.fillMaxSize(), RoundedCornerShape(15.dp), 240, if (t.live) Icons.Rounded.Radio else Icons.Rounded.MusicNote); large(26.dp) }; Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { T(t.title, Type.item.copy(fontSize = 15.5.sp, lineHeight = 19.sp)) }; if (!t.live) { Spacer(Modifier.width(8.dp)); TimeText(pos, dur, left = !roomy, style = Type.tag.copy(letterSpacing = 0.sp)); if (roomy) T(" / " + time(dur), Type.tag.copy(letterSpacing = 0.sp), color = p.faint) } }
                     val e = s.error; if (e != null) T(e, Type.small, color = p.accent) else T(t.artist, Type.small.copy(fontSize = 13.5.sp, lineHeight = 17.sp), color = paint.soft); WaveBar(slim = true, tall = 16.dp) }
-                if (roomy) RoundB(Icons.Rounded.KeyboardArrowUp, "Open full player", 38.dp, 24.dp, p.text) { nav.show() }; Heart(t, 38.dp); if (desk && !t.live && w >= 720.dp) Dislike(t) }
+                Spacer(Modifier.width(8.dp)); Heart(t, 38.dp); if (desk && !t.live && w >= 720.dp) Dislike(t) }
             Spacer(Modifier.width(8.dp)) }
         else Row(Modifier.weight(1f).seekSurface(t, "Open the player", hold = { menu(Menu.ForSong(t, playing = true)) }) { nav.show() }.hoverable(over), verticalAlignment = Alignment.CenterVertically) { val z = if (low) 40.dp else 50.dp; Art(t.art, Modifier.size(z).origin(true), CircleShape, 240, if (t.live) Icons.Rounded.Radio else Icons.Rounded.MusicNote); Spacer(Modifier.width(13.dp)); Column(Modifier.weight(1f, false)) { T(t.title, Type.item); val e = s.error; if (e != null) T(e, Type.small, color = p.accent) else T(t.artist, Type.small, color = paint.soft) }; if (w >= 490.dp) Heart(t, 40.dp); if (desk && !t.live && w >= 550.dp) Dislike(t) }
         if (slim) Row(verticalAlignment = Alignment.CenterVertically) { if (w >= 290.dp) SoftB(Icons.Rounded.SkipPrevious, "Previous", 38.dp, 21.dp) { app.player.previous() }; Spacer(Modifier.width(6.dp)); GlowPlay(if (low) 42.dp else 48.dp); RoundB(Icons.Rounded.SkipNext, "Next", 48.dp, 26.dp) { app.player.next() }; if (w >= 460.dp && !t.live) RoundB(Icons.Rounded.Lyrics, "Lyrics", 42.dp, 22.dp, p.soft) { side("lyrics") }; if (w >= 398.dp) RoundB(Icons.AutoMirrored.Rounded.QueueMusic, "Up next", 40.dp, 22.dp, p.soft) { side("queue") } }
@@ -254,10 +254,10 @@ private fun PlayerBar(app: Bbm, w: Dp, panel: Boolean) {
         Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             if (t.lossless && w > 940.dp) { Tag(if (t.highResolution) "HI-RES" else "LOSSLESS"); Spacer(Modifier.width(6.dp)) }
             RoundB(Icons.Rounded.Lyrics, "Lyrics", bit, 20.dp, if (nav.side == "lyrics" && panel) p.accent else p.soft) { side("lyrics") }; RoundB(Icons.AutoMirrored.Rounded.QueueMusic, "Up next", bit, 21.dp, if (nav.side == "queue" && panel) p.accent else p.soft) { side("queue") }; RoundB(Icons.Rounded.Tune, "Controls", bit, 20.dp, if (d.sound.flat) p.soft else p.accent) { menu(Menu.Controls) }
-            if (app.casts && (w >= 900.dp || app.cast.on != null)) RoundB(Icons.Rounded.Cast, app.cast.on?.let { "Playing on ${it.name}" } ?: "Play on another device", bit, 20.dp, if (app.cast.on != null || app.cast.joining != null) p.accent else p.soft) { menu(CastSheet) }
+            // Other devices and the small player are in Controls; here a device shows only while it plays.
+            if (app.casts && (app.cast.on != null || app.cast.joining != null)) RoundB(Icons.Rounded.Cast, app.cast.on?.let { "Playing on ${it.name}" } ?: "Play on another device", bit, 20.dp, if (app.cast.on != null || app.cast.joining != null) p.accent else p.soft) { menu(CastSheet) }
             if (desk && panel) { val shown = d.settings.songPanel && nav.side.let { it == null || it == "cover" }
                 RoundB(Icons.Rounded.PanelRight, if (shown) "Hide the Now playing panel" else "Show the Now playing panel", bit, 19.dp, if (shown) p.accent else p.soft) { nav.side = null; app.library.settings { it.copy(songPanel = !shown) } } }
-            if (app.platform.floats) RoundB(Icons.Rounded.PictureInPictureAlt, "Small player", bit, 19.dp, p.soft) { app.platform.float() }
             if (desk) { val v = app.cast.level ?: d.settings.volume; val was = remember { floatArrayOf(0.6f) }; /* Only where it comes to rest, not what it passes on the way down to nothing. */ LaunchedEffect(v) { if (v > 0f) { delay(400); was[0] = v } }; RoundB(if (v == 0f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, "Mute", bit, 20.dp, p.soft) { if (v > 0) { was[0] = v; app.player.volume(0f) } else app.player.volume(was[0]) }
                 if (!tight) Slide(v, 0f..1f, "Volume", Modifier.width(if (w >= 900.dp) 96.dp else 70.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); if (e.type == PointerEventType.Scroll) { val y = e.changes.first().scrollDelta.y; app.player.volume((app.player.volume - y * 0.04f).coerceIn(0f, 1f)) } } } }, step = 0.05f, thick = 5.dp) { app.player.volume(it) } }
         } }
@@ -404,9 +404,10 @@ private fun DesktopLibrary(app: Bbm, modifier: Modifier, slim: Boolean, /** A lo
     val round = RoundedCornerShape(12.dp)
     @Composable fun Line(name: String, /** Left out, the blue ring of the search. */ icon: ImageVector?, active: Boolean = false, fill: Color = Color.Transparent, soft: Boolean = false, go: () -> Unit) {
         Row(Modifier.fillMaxWidth().height(if (tight) 34.dp else 40.dp).then(if (slim) Modifier.named(name) else Modifier).tap(round, label = name, onClick = go).semantics { contentDescription = name; selected = active }
-            .clip(round).then(if (active) Modifier.litPill(round) else Modifier.background(fill)).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon == null) WaveRing(21.dp) else Ic(icon, 20.dp, if (active) p.onAccent else if (soft) p.soft else p.text.copy(.82f))
-            if (!slim) T(name, Type.item.copy(fontSize = 14.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium), Modifier.padding(start = 13.dp), if (active) p.onAccent else if (soft) p.soft else p.text)
+            .clip(round).background(fill).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Where one is says the colour alone; nothing is filled.
+            if (icon == null) WaveRing(21.dp) else Ic(icon, 20.dp, if (active) p.accent else if (soft) p.soft else p.text.copy(.82f))
+            if (!slim) T(name, Type.item.copy(fontSize = 14.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium), Modifier.padding(start = 13.dp), if (active) p.accent else if (soft) p.soft else p.text)
         }
     }
     @Composable fun Links(l: List<Tab>) = l.forEach { x -> Line(x.name, x.icon, app.nav.current.page == x.page) { app.nav.go(x.page) } }
@@ -417,8 +418,8 @@ private fun DesktopLibrary(app: Bbm, modifier: Modifier, slim: Boolean, /** A lo
         }
     }
     val fold = { app.library.settings { it.copy(slimSidebar = !slim) } }
-    val shape = RoundedCornerShape(22.dp)
-    Column(modifier.width(width).clip(shape).background(if (p.dark) Color.White.copy(if (p.pure) .07f else .045f) else Color.White.copy(.42f)).border(1.dp, p.edge, shape).padding(12.dp)) {
+    // It stands on the page itself, without a box around it.
+    Column(modifier.width(width).padding(start = if (slim) 12.dp else 8.dp, end = 12.dp, top = 12.dp)) {
         if (slim) RoundB(Icons.Rounded.PanelLeft, "Wide sidebar", 44.dp, 20.dp, p.soft, onClick = fold)
         else Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Logo(36.dp)
@@ -440,17 +441,16 @@ private fun DesktopLibrary(app: Bbm, modifier: Modifier, slim: Boolean, /** A lo
                 val title = titles.getValue(list.id)
                 Row(Modifier.fillMaxWidth().then(if (slim) Modifier.named(title) else Modifier).tap(round, label = title, hold = { menu(Menu.Name(list)) }) { app.nav.go(page) }
                     .semantics { contentDescription = title; selected = page == app.nav.current.page }
-                    .clip(round).background(if (page == app.nav.current.page) p.text.copy(.14f) else Color.Transparent)
-                    .padding(horizontal = 4.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    .clip(round).padding(horizontal = 4.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     Cover(list, 36.dp)
                     if (!slim) Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                        T(title, Type.item.copy(fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium))
+                        T(title, Type.item.copy(fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = if (page == app.nav.current.page) FontWeight.Bold else FontWeight.Medium), color = if (page == app.nav.current.page) p.accent else p.text)
                         T(songCount(list.tracks.size), Type.small.copy(fontSize = 12.5.sp, lineHeight = 16.sp), color = p.soft)
                     }
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().padding(bottom = 8.dp).height(1.dp).background(p.line))
+        Spacer(Modifier.height(8.dp))
         Links(tools)
     }
 }
