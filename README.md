@@ -85,6 +85,7 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 
 ## What's new in 2.0.28
 
+- **Home on phones.** Shorter and calmer. Swipe anywhere on Home or Explore to change the section: the rows no longer catch your finger.
 
 ## What's new in 2.0.27
 
